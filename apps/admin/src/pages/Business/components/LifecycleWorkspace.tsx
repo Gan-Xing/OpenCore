@@ -60,7 +60,6 @@ type FormatMessage = (
   values?: Record<string, number | string>,
 ) => string;
 
-const DEFAULT_ACTOR = 'admin';
 const MESSAGE_PREFIX = 'pages.business.lifecycle.';
 const POOL_TARGET_TYPES = ['lead', 'customer'] as const;
 const POOL_STATUSES = [
@@ -279,9 +278,7 @@ export function LifecycleWorkspace({
                 size="small"
                 type="text"
                 onClick={async () => {
-                  await claimOpenCoreBusinessPoolEntry(row.id, {
-                    actor: DEFAULT_ACTOR,
-                  });
+                  await claimOpenCoreBusinessPoolEntry(row.id, {});
                   message.success(
                     formatMessage(
                       lifecycleMessageId('messages.claimed'),
@@ -308,8 +305,7 @@ export function LifecycleWorkspace({
                   setOwnerAction('assign');
                   setAssignTarget(row);
                   assignForm.setFieldsValue({
-                    actor: DEFAULT_ACTOR,
-                    toOwner: row.assignedTo ?? row.owner ?? DEFAULT_ACTOR,
+                    toOwner: row.assignedTo ?? row.owner ?? '',
                   });
                 }}
               />
@@ -329,8 +325,7 @@ export function LifecycleWorkspace({
                   setOwnerAction('transfer');
                   setAssignTarget(row);
                   assignForm.setFieldsValue({
-                    actor: DEFAULT_ACTOR,
-                    toOwner: row.owner ?? row.assignedTo ?? DEFAULT_ACTOR,
+                    toOwner: row.owner ?? row.assignedTo ?? '',
                   });
                 }}
               />
@@ -342,9 +337,7 @@ export function LifecycleWorkspace({
                 'Recycle this resource?',
               )}
               onConfirm={async () => {
-                await recycleOpenCoreBusinessPoolEntry(row.id, {
-                  actor: DEFAULT_ACTOR,
-                });
+                await recycleOpenCoreBusinessPoolEntry(row.id, {});
                 message.success(
                   formatMessage(
                     lifecycleMessageId('messages.recycled'),
@@ -476,7 +469,6 @@ export function LifecycleWorkspace({
                 onClick={() => {
                   setStageTarget(row);
                   stageForm.setFieldsValue({
-                    actor: DEFAULT_ACTOR,
                     toStage: row.lifecycleStage,
                   });
                 }}
@@ -528,7 +520,6 @@ export function LifecycleWorkspace({
             type="primary"
             onClick={() => {
               enterForm.setFieldsValue({
-                actor: DEFAULT_ACTOR,
                 targetType: 'lead',
               });
               setEnterModalOpen(true);
@@ -692,13 +683,6 @@ export function LifecycleWorkspace({
             <Input />
           </Form.Item>
           <Form.Item
-            label={formatMessage(lifecycleMessageId('fields.actor'), 'Actor')}
-            name="actor"
-            rules={[{ required: true }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item
             label={formatMessage(lifecycleMessageId('fields.reason'), 'Reason')}
             name="reason"
           >
@@ -756,13 +740,6 @@ export function LifecycleWorkspace({
             <Input />
           </Form.Item>
           <Form.Item
-            label={formatMessage(lifecycleMessageId('fields.actor'), 'Actor')}
-            name="actor"
-            rules={[{ required: true }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item
             label={formatMessage(lifecycleMessageId('fields.reason'), 'Reason')}
             name="reason"
           >
@@ -812,13 +789,6 @@ export function LifecycleWorkspace({
             <Select
               options={enumOptions(LIFECYCLE_STAGES, formatMessage, 'stage')}
             />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(lifecycleMessageId('fields.actor'), 'Actor')}
-            name="actor"
-            rules={[{ required: true }]}
-          >
-            <Input />
           </Form.Item>
           <Form.Item
             label={formatMessage(lifecycleMessageId('fields.reason'), 'Reason')}

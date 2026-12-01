@@ -192,29 +192,34 @@ export type BusinessLifecycleExportQueryRequest = PageRequest & {
 export type EnterBusinessPoolRequest = {
   targetType: BusinessPoolTargetType;
   targetId: string;
-  actor: string;
+  /** @deprecated The server records the authenticated user. */
+  actor?: string;
   reason?: string;
   source?: string;
 };
 
 export type ClaimBusinessPoolEntryRequest = {
-  actor: string;
+  /** @deprecated The server records the authenticated user. */
+  actor?: string;
   reason?: string;
 };
 
 export type AssignBusinessPoolEntryRequest = {
   toOwner: string;
-  actor: string;
+  /** @deprecated The server records the authenticated user. */
+  actor?: string;
   reason?: string;
 };
 
 export type RecycleBusinessPoolEntryRequest = {
-  actor: string;
+  /** @deprecated The server records the authenticated user. */
+  actor?: string;
   reason?: string;
 };
 
 export type ChangeBusinessLifecycleStageRequest = {
   toStage: BusinessLifecycleStage;
-  actor: string;
+  /** @deprecated The server records the authenticated user. */
+  actor?: string;
   reason?: string;
 };
