@@ -56,19 +56,23 @@ The public smoke verifies:
 The script does not print passwords, bearer tokens, database URLs, Redis URLs,
 S3 keys or other secrets.
 
-## Fixed Public Targets
+## Release targets
 
-Defaults:
+The gate deploys and checks the following URLs by default.
 
-- API: `http://144.217.243.161:39172`
-- Admin: `http://144.217.243.161:39174`
+- API: `http://127.0.0.1:39172`
+- Admin: `http://127.0.0.1:39174`
 
-Overrides:
+Set `OPENCORE_DEPLOY_API_PORT` and `OPENCORE_DEPLOY_ADMIN_PORT` to use custom
+local ports. For a deployment opened from other computers, export the
+browser-reachable host or the full URLs before running the gate. Explicit
+release URLs take precedence over the corresponding deploy URLs.
 
 ```bash
-OPENCORE_RELEASE_PUBLIC_HOST=144.217.243.161
-OPENCORE_RELEASE_PUBLIC_API_BASE_URL=http://144.217.243.161:39172
-OPENCORE_RELEASE_PUBLIC_ADMIN_BASE_URL=http://144.217.243.161:39174
+export OPENCORE_RELEASE_PUBLIC_HOST=opencore.example.com
+# For a reverse proxy with separate API and Admin origins:
+export OPENCORE_RELEASE_PUBLIC_API_BASE_URL=https://api.example.com
+export OPENCORE_RELEASE_PUBLIC_ADMIN_BASE_URL=https://admin.example.com
 OPENCORE_SMOKE_ADMIN_USERNAME=admin
 OPENCORE_SMOKE_ADMIN_PASSWORD=...
 OPENCORE_RELEASE_REQUIRED_ROLE_CODES=admin

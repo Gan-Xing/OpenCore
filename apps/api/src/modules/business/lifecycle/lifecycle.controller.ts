@@ -6,9 +6,13 @@ import {
   Patch,
   Post,
   Query,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuditOperation } from '@opencore/audit';
+import { createApiErrorBody } from '@opencore/common';
+import type { SecurityRequestWithAuth } from '@opencore/security';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
 import {
   AssignBusinessPoolEntryDto,
@@ -69,8 +73,14 @@ export class BusinessLifecycleController {
   @RequirePermission('business:lifecycle:create')
   @AuditOperation({ action: 'enter-pool', resource: 'business.lifecycle' })
   @ApiOkResponse({ type: BusinessPoolEntryDto })
-  enterPool(@Body() body: EnterBusinessPoolDto): Promise<BusinessPoolEntryDto> {
-    return this.repository.enterPool(body);
+  enterPool(
+    @Body() body: EnterBusinessPoolDto,
+    @Req() request: SecurityRequestWithAuth,
+  ): Promise<BusinessPoolEntryDto> {
+    return this.repository.enterPool({
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('pool/:id/claim')
@@ -84,8 +94,12 @@ export class BusinessLifecycleController {
   claimPoolEntry(
     @Param('id') id: string,
     @Body() body: ClaimBusinessPoolEntryDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<BusinessPoolEntryDto> {
-    return this.repository.claimPoolEntry(id, body);
+    return this.repository.claimPoolEntry(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('pool/:id/assign')
@@ -99,8 +113,12 @@ export class BusinessLifecycleController {
   assignPoolEntry(
     @Param('id') id: string,
     @Body() body: AssignBusinessPoolEntryDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<BusinessPoolEntryDto> {
-    return this.repository.assignPoolEntry(id, body);
+    return this.repository.assignPoolEntry(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('pool/:id/transfer')
@@ -114,8 +132,12 @@ export class BusinessLifecycleController {
   transferPoolEntry(
     @Param('id') id: string,
     @Body() body: AssignBusinessPoolEntryDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<BusinessPoolEntryDto> {
-    return this.repository.transferPoolEntry(id, body);
+    return this.repository.transferPoolEntry(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('pool/:id/recycle')
@@ -129,8 +151,12 @@ export class BusinessLifecycleController {
   recyclePoolEntry(
     @Param('id') id: string,
     @Body() body: RecycleBusinessPoolEntryDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<BusinessPoolEntryDto> {
-    return this.repository.recyclePoolEntry(id, body);
+    return this.repository.recyclePoolEntry(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Get('customers')
@@ -153,8 +179,12 @@ export class BusinessLifecycleController {
   changeCustomerStage(
     @Param('id') id: string,
     @Body() body: ChangeBusinessLifecycleStageDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<BusinessLifecycleCustomerDto> {
-    return this.repository.changeCustomerStage(id, body);
+    return this.repository.changeCustomerStage(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Get('customers/:id/timeline')
@@ -193,4 +223,17 @@ export class BusinessLifecycleController {
   ): Promise<BusinessDuplicateGroupPageDto> {
     return this.repository.listDuplicateGroups(query);
   }
+}
+
+function authenticatedActor(request: SecurityRequestWithAuth): string {
+  const username = request.user?.username;
+  if (!username) {
+    throw new UnauthorizedException(
+      createApiErrorBody({
+        code: 'AUTH_USER_MISSING',
+        message: 'Missing authenticated user',
+      }),
+    );
+  }
+  return username;
 }

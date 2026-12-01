@@ -21569,36 +21569,50 @@
         "properties": {
           "targetType": { "type": "string", "enum": ["lead", "customer"] },
           "targetId": { "type": "string" },
-          "actor": { "type": "string" },
+          "actor": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Ignored. The authenticated session identifies the operator."
+          },
           "reason": { "type": "string" },
           "source": { "type": "string" }
         },
-        "required": ["targetType", "targetId", "actor"]
+        "required": ["targetType", "targetId"]
       },
       "ClaimBusinessPoolEntryDto": {
         "type": "object",
         "properties": {
-          "actor": { "type": "string" },
+          "actor": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Ignored. The authenticated session identifies the operator."
+          },
           "reason": { "type": "string" }
-        },
-        "required": ["actor"]
+        }
       },
       "AssignBusinessPoolEntryDto": {
         "type": "object",
         "properties": {
           "toOwner": { "type": "string" },
-          "actor": { "type": "string" },
+          "actor": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Ignored. The authenticated session identifies the operator."
+          },
           "reason": { "type": "string" }
         },
-        "required": ["toOwner", "actor"]
+        "required": ["toOwner"]
       },
       "RecycleBusinessPoolEntryDto": {
         "type": "object",
         "properties": {
-          "actor": { "type": "string" },
+          "actor": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Ignored. The authenticated session identifies the operator."
+          },
           "reason": { "type": "string" }
-        },
-        "required": ["actor"]
+        }
       },
       "BusinessLifecycleCustomerDto": {
         "type": "object",
@@ -21685,10 +21699,14 @@
               "archived"
             ]
           },
-          "actor": { "type": "string" },
+          "actor": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Ignored. The authenticated session identifies the operator."
+          },
           "reason": { "type": "string" }
         },
-        "required": ["toStage", "actor"]
+        "required": ["toStage"]
       },
       "BusinessLifecycleTimelineEventDto": {
         "type": "object",

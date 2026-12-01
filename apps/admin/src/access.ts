@@ -68,6 +68,10 @@ export default function access(initialState: InitialState = {}) {
     canCloseTickets: hasPermission('collaboration:ticket:close'),
     canDeleteTickets: hasPermission('collaboration:ticket:delete'),
     canReadApprovalLite: hasPermission('collaboration:approval-lite:read'),
+    canReadLifecycle: hasPermission('business:lifecycle:read'),
+    canCreateLifecycle: hasPermission('business:lifecycle:create'),
+    canUpdateLifecycle: hasPermission('business:lifecycle:update'),
+    canAssignLifecycle: hasPermission('business:lifecycle:assign'),
     canReadBusiness: hasAnyPermission(
       'business:core:read',
       'business:commerce:read',

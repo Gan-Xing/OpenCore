@@ -17,23 +17,19 @@ describe('createBusinessLifecycleClient', () => {
     await client.getSummary('token');
     await client.listPoolEntries('token', { page: 2, status: 'available' });
     await client.enterPool('token', {
-      actor: 'admin',
       targetId: 'lead_1',
       targetType: 'lead',
     });
-    await client.claimPoolEntry('token', 'entry_1', { actor: 'admin' });
+    await client.claimPoolEntry('token', 'entry_1', {});
     await client.assignPoolEntry('token', 'entry_1', {
-      actor: 'admin',
       toOwner: 'sales',
     });
     await client.transferPoolEntry('token', 'entry_1', {
-      actor: 'admin',
       toOwner: 'sales2',
     });
     await client.recyclePoolEntry('token', 'entry_1', { actor: 'admin' });
     await client.listCustomers('token', { lifecycleStage: 'in_progress' });
     await client.changeCustomerStage('token', 'customer_1', {
-      actor: 'admin',
       toStage: 'fulfillment',
     });
     await client.listCustomerTimeline('token', 'customer_1', { page: 1 });

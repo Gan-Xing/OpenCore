@@ -8,8 +8,12 @@ import {
 
 const smoke = createTypedSmokeRuntime();
 const { apiPrefix, checkDocs, clients, request, username } = smoke;
-const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const runStartedAt = Date.now();
+const runId = `${runStartedAt}_${Math.random().toString(36).slice(2, 8)}`;
 const runSafeId = runId.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+const dayMs = 24 * 60 * 60 * 1000;
+const tomorrow = new Date(runStartedAt + dayMs).toISOString();
+const yesterday = new Date(runStartedAt - dayMs).toISOString();
 
 async function main() {
   const created = {
@@ -89,7 +93,7 @@ async function main() {
       ],
       name: `Smoke Commerce Quote ${runId}`,
       owner: username,
-      validUntil: '2026-08-01T00:00:00.000Z',
+      validUntil: tomorrow,
     });
     created.quotes.push(assertString(quote.id, 'created quote id'));
     assertEqual(quote.status, 'draft', 'created quote status');
@@ -128,13 +132,24 @@ async function main() {
     const receivable = await clients.businessCommerce.createReceivable(token, {
       amount: '100.00',
       contractId: activeContract.id,
-      dueAt: '2026-08-15T00:00:00.000Z',
+      dueAt: tomorrow,
       name: `Smoke Commerce Receivable ${runId}`,
     });
     created.receivables.push(
       assertString(receivable.id, 'created receivable id'),
     );
     assertEqual(receivable.status, 'pending', 'created receivable status');
+
+    const overdueReceivable = await clients.businessCommerce.updateReceivable(
+      token,
+      receivable.id,
+      { dueAt: yesterday },
+    );
+    assertEqual(
+      overdueReceivable.status,
+      'overdue',
+      'past-due receivable status',
+    );
 
     const paidReceivable =
       await clients.businessCommerce.recordReceivablePayment(

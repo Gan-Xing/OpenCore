@@ -436,8 +436,12 @@ export class EnterBusinessPoolDto {
   @ApiProperty()
   targetId!: string;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    description: 'Ignored. The authenticated session identifies the operator.',
+  })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
@@ -447,8 +451,12 @@ export class EnterBusinessPoolDto {
 }
 
 export class ClaimBusinessPoolEntryDto {
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    description: 'Ignored. The authenticated session identifies the operator.',
+  })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
@@ -458,16 +466,24 @@ export class AssignBusinessPoolEntryDto {
   @ApiProperty()
   toOwner!: string;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    description: 'Ignored. The authenticated session identifies the operator.',
+  })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
 }
 
 export class RecycleBusinessPoolEntryDto {
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    description: 'Ignored. The authenticated session identifies the operator.',
+  })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
@@ -477,8 +493,12 @@ export class ChangeBusinessLifecycleStageDto {
   @ApiProperty({ enum: BUSINESS_LIFECYCLE_STAGES })
   toStage!: BusinessLifecycleStage;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({
+    deprecated: true,
+    required: false,
+    description: 'Ignored. The authenticated session identifies the operator.',
+  })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
