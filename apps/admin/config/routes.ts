@@ -272,7 +272,7 @@ export default [
         name: 'pool',
         path: '/business/pool',
         component: './Business/pool',
-        access: 'canReadBusiness',
+        access: 'canReadLifecycle',
       },
       {
         name: 'accounts',
@@ -296,7 +296,7 @@ export default [
         name: 'lifecycle',
         path: '/business/lifecycle',
         component: './Business/lifecycle',
-        access: 'canReadBusiness',
+        access: 'canReadLifecycle',
       },
       {
         name: 'tasks',

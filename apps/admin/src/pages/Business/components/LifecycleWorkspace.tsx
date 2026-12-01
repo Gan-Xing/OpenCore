@@ -272,7 +272,7 @@ export function LifecycleWorkspace({
             >
               <Button
                 disabled={
-                  !access.canUpdateBusiness || row.status !== 'available'
+                  !access.canUpdateLifecycle || row.status !== 'available'
                 }
                 icon={<CheckCircleOutlined />}
                 size="small"
@@ -297,7 +297,7 @@ export function LifecycleWorkspace({
               )}
             >
               <Button
-                disabled={!access.canAssignBusiness}
+                disabled={!access.canAssignLifecycle}
                 icon={<UserSwitchOutlined />}
                 size="small"
                 type="text"
@@ -317,7 +317,7 @@ export function LifecycleWorkspace({
               )}
             >
               <Button
-                disabled={!access.canAssignBusiness}
+                disabled={!access.canAssignLifecycle}
                 icon={<UserSwitchOutlined />}
                 size="small"
                 type="text"
@@ -331,7 +331,7 @@ export function LifecycleWorkspace({
               />
             </Tooltip>
             <Popconfirm
-              disabled={!access.canUpdateBusiness}
+              disabled={!access.canUpdateLifecycle}
               title={formatMessage(
                 lifecycleMessageId('actions.recycleConfirm'),
                 'Recycle this resource?',
@@ -355,7 +355,7 @@ export function LifecycleWorkspace({
                 )}
               >
                 <Button
-                  disabled={!access.canUpdateBusiness}
+                  disabled={!access.canUpdateLifecycle}
                   icon={<RetweetOutlined />}
                   size="small"
                   type="text"
@@ -462,7 +462,7 @@ export function LifecycleWorkspace({
               )}
             >
               <Button
-                disabled={!access.canUpdateBusiness}
+                disabled={!access.canUpdateLifecycle}
                 icon={<RetweetOutlined />}
                 size="small"
                 type="text"
@@ -494,7 +494,7 @@ export function LifecycleWorkspace({
         width: 130,
       },
     ],
-    [access.canUpdateBusiness, formatMessage, stageForm],
+    [access.canUpdateLifecycle, formatMessage, stageForm],
   );
 
   const title = routeTitle(routeKey, formatMessage);
@@ -514,7 +514,7 @@ export function LifecycleWorkspace({
         />,
         routeKey === 'pool' ? (
           <Button
-            disabled={!access.canCreateBusiness}
+            disabled={!access.canCreateLifecycle}
             icon={<PlusOutlined />}
             key="enter"
             type="primary"

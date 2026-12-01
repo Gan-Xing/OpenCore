@@ -33,6 +33,34 @@ describe('access', () => {
     expect(result.canReadRoles).toBe(false);
   });
 
+  it('keeps sales permissions separate from lifecycle actions', () => {
+    const permissions = [
+      'business:sales:create',
+      'business:sales:update',
+      'business:sales:assign',
+      'business:lifecycle:read',
+    ];
+    expect(access({ permissions })).toMatchObject({
+      canReadLifecycle: true,
+      canCreateLifecycle: false,
+      canUpdateLifecycle: false,
+      canAssignLifecycle: false,
+    });
+  });
+
+  it.each([
+    ['read', 'canReadLifecycle'],
+    ['create', 'canCreateLifecycle'],
+    ['update', 'canUpdateLifecycle'],
+    ['assign', 'canAssignLifecycle'],
+  ])('grants lifecycle %s with the matching permission', (action, key) => {
+    const permissions = [`business:lifecycle:${action}`];
+    expect(access({ permissions })).toHaveProperty(key, true);
+    expect(
+      access({ permissions: [`business:sales:${action}`] }),
+    ).toHaveProperty(key, false);
+  });
+
   it('does not grant formal routes without explicit permission codes', () => {
     const result = access(undefined);
 

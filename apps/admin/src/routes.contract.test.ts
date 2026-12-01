@@ -52,6 +52,15 @@ describe('Admin routes', () => {
     );
   });
 
+  it.each(['/business/pool', '/business/lifecycle'])(
+    'requires lifecycle read access for %s',
+    (path) => {
+      expect(flatRoutes.find((route) => route.path === path)).toMatchObject({
+        access: 'canReadLifecycle',
+      });
+    },
+  );
+
   it('registers the system notices route', () => {
     expect(flatRoutes).toEqual(
       expect.arrayContaining([
