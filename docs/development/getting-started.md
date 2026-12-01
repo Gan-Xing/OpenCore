@@ -10,8 +10,12 @@
 ## 安装依赖
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 ```
+
+依赖版本覆盖和补丁统一配置在 `pnpm-workspace.yaml`。更新锁文件后运行 `pnpm audit --prod` 和 `pnpm audit`，分别检查生产依赖和整个工作区。
+
+升级 Umi 或 React Router 时，同时验证管理后台的生产构建、页面跳转和返回导航。Umi 的两个路由补丁处理 webpack 子路径解析和服务端的 `StaticRouter` 导入。升级 MinIO 时运行 `pnpm nx test file`，其中的通知流测试覆盖 CommonJS 和 ESM 入口。`decode-uri-component` 的补丁保留了旧版 `query-string` 所需的同步调用方式。
 
 ## 常用命令
 

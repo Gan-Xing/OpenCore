@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,13 @@ import {
 } from './index';
 
 describe('@opencore/file', () => {
+  it('loads the native MinIO notification parser through both package exports', () => {
+    execFileSync(process.execPath, [
+      '--test',
+      join(__dirname, '../tests/minio-notifications.cjs'),
+    ]);
+  });
+
   it('normalizes file storage options from env with local defaults', () => {
     expect(readFileStorageOptionsFromEnv({})).toMatchObject({
       driver: 'local',
