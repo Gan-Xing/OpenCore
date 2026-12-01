@@ -133,7 +133,10 @@ export const TenantSwitcher: React.FC = () => {
   const activeMembershipId = currentUser?.activeMembership?.id;
   const tenantOptions = currentUser?.tenantOptions ?? [];
 
-  if (!currentUser || tenantOptions.length <= 1) {
+  if (
+    !currentUser ||
+    (currentUser.accessMode !== 'platform-visit' && tenantOptions.length <= 1)
+  ) {
     return null;
   }
 
@@ -200,6 +203,7 @@ export const TenantSwitcher: React.FC = () => {
         type="text"
         className={styles.action}
         aria-label={switchLabel}
+        disabled={tenantOptions.length === 0}
         title={switchLabel}
       >
         <SwapOutlined />
