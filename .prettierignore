@@ -6,3 +6,5 @@
 .telegram-inbox/
 prisma/migrations/
 .env.example
+# Keep pnpm's generated lockfile in its native format.
+/pnpm-lock.yaml
