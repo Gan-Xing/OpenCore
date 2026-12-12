@@ -207,6 +207,8 @@ export default defineConfig({
   requestRecord: {},
   exportStatic: {},
   define: {
+    'process.env.OPENCORE_DISTRIBUTION_PROFILE':
+      process.env.OPENCORE_DISTRIBUTION_PROFILE === 'demo' ? 'demo' : '',
     'process.env.ADMIN_API_BASE_URL': process.env.ADMIN_API_BASE_URL,
     'process.env.CI': process.env.CI,
     'process.env.COMMIT_HASH': commitHash,

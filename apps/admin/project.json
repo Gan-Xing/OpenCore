@@ -15,6 +15,14 @@
     "build": {
       "cache": true,
       "executor": "nx:run-commands",
+      "inputs": [
+        "default",
+        "^default",
+        { "env": "OPENCORE_DISTRIBUTION_PROFILE" },
+        { "env": "ADMIN_API_BASE_URL" },
+        { "env": "COMMIT_HASH" },
+        { "env": "CF_PAGES_COMMIT_SHA" }
+      ],
       "outputs": ["{workspaceRoot}/apps/admin/dist"],
       "options": {
         "command": "pnpm build",

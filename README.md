@@ -2,6 +2,8 @@
 
 开放之源，万物之始。
 
+私有化交付候选版请先阅读[安装、演示与升级手册](docs/deployment/opencore-distribution.md)及[未完成事项](docs/quality-cycle/phase-2/status.md)。下文的本地开发、种子和发布门禁只适用于开发或隔离测试环境。
+
 OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**。它面向一人公司、小团队和现代企业应用开发，用一套代码库统一管理 API、官方后台中台、官网、移动端、小程序、桌面端、共享契约、SDK、模块注册表、代码生成器 OpenForge，以及 AI Native 能力预留。
 
 ## 当前阶段

@@ -3,6 +3,12 @@ set -euo pipefail
 
 case "${1:-}" in
   --delivery-install|--delivery-upgrade) delivery_mode="$1" ;;
+  --delivery-demo)
+    if [[ "${OPENCORE_DISTRIBUTION_MODE:-}" != demo || "${OPENCORE_DISTRIBUTION_PROFILE:-}" != demo ]]; then
+      echo 'Use pnpm opencore demo with an isolated demo configuration.' >&2
+      exit 2
+    fi
+    delivery_mode="$1" ;;
   "") delivery_mode="" ;;
   *) echo "Usage: $0 [--delivery-install|--delivery-upgrade]" >&2; exit 2 ;;
 esac
@@ -35,6 +41,16 @@ const packageJson = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 process.stdout.write(String(packageJson.version || '0.0.0'));
 NODE
 )"
+if [ -n "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
+  if [[ "$delivery_mode" != "--delivery-$OPENCORE_DISTRIBUTION_MODE" ||
+        ! "${OPENCORE_DISTRIBUTION_COMMIT:-}" =~ ^[a-f0-9]{40}$ ]]; then
+    echo 'Invalid distribution identity.' >&2
+    exit 2
+  fi
+  DEPLOY_GIT_COMMIT="${OPENCORE_DISTRIBUTION_COMMIT:0:7}"
+  DEPLOY_APP_VERSION="${OPENCORE_DISTRIBUTION_VERSION:?Missing release version}"
+  export COMMIT_HASH="$OPENCORE_DISTRIBUTION_COMMIT"
+fi
 DEPLOYMENT_ID="${DEPLOY_GIT_COMMIT}-${DEPLOY_BUILD_STAMP}"
 DEPLOY_SERVICES_STARTED=false
 
@@ -2069,7 +2085,10 @@ verify_admin_bundle_api_base_url() {
 }
 
 verify_public_admin_bundle() {
-  node - "$ADMIN_PUBLIC_BASE_URL" "$ADMIN_API_BASE_URL_VALUE" <<'NODE'
+  local probe_url="$ADMIN_PUBLIC_BASE_URL"
+  # A customer reverse proxy can be set up after the local release is ready.
+  if [ -n "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then probe_url="$ADMIN_HEALTH_URL"; fi
+  node - "$probe_url" "$ADMIN_API_BASE_URL_VALUE" <<'NODE'
 const adminBase = process.argv[2];
 const apiBase = process.argv[3].replace(/\/+$/, '');
 const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2517,7 +2536,9 @@ run_with_env() {
 append_deploy_cors_origins() {
   local admin_origins="http://127.0.0.1:$ADMIN_PORT,http://localhost:$ADMIN_PORT,$ADMIN_PUBLIC_BASE_URL"
 
-  if [ -n "${CORS_ORIGINS:-}" ]; then
+  if [ -n "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
+    export CORS_ORIGINS="$ADMIN_PUBLIC_BASE_URL"
+  elif [ -n "${CORS_ORIGINS:-}" ]; then
     export CORS_ORIGINS="$CORS_ORIGINS,$admin_origins"
   else
     export CORS_ORIGINS="$admin_origins"
@@ -2611,7 +2632,7 @@ handle_deploy_exit() {
 
   trap - EXIT
 
-  if [ "$status" -ne 0 ] && [ "$DEPLOY_SERVICES_STARTED" = "true" ]; then
+  if [ "$status" -ne 0 ] && [ "$DEPLOY_SERVICES_STARTED" = "true" ] && [ -z "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
     echo "OpenCore deploy failed after service startup; ensuring services remain available." >&2
     ensure_deployed_services_running || true
   fi
@@ -2625,7 +2646,8 @@ cd "$ROOT_DIR"
 
 if [ -n "$delivery_mode" ]; then
   run_with_env node - "$delivery_mode" <<'NODE'
-require('./tools/scripts/delivery.cjs').preflightDelivery(process.env, process.argv[2])
+const mode = process.argv[2];
+require('./tools/scripts/delivery.cjs').preflightDelivery(process.env, mode === '--delivery-demo' ? '--delivery-install' : mode)
   .catch(error => { console.error(error.message); process.exitCode = 1; });
 NODE
 fi
@@ -2647,19 +2669,43 @@ NX_DAEMON=false \
 pnpm exec nx build admin --skip-nx-cache
 verify_admin_bundle_api_base_url
 
+if [ -n "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
+  ensure_port_clear "$API_PORT"
+  ensure_port_clear "$ADMIN_PORT"
+fi
 echo "Applying Prisma migrations"
 run_with_env pnpm prisma:migrate
 
+if [ -n "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
+  run_with_env node - <<'NODE'
+const { Client } = require('pg');
+const { recordInstallation } = require('./tools/scripts/distribution/cli.cjs');
+(async () => {
+  const db = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 8000 });
+  try {
+    await db.connect();
+    await recordInstallation(db, process.env);
+  } finally {
+    await db.end();
+  }
+})().catch(() => { console.error('Failed to bind the installation identity.'); process.exitCode = 1; });
+NODE
+fi
 if [ "$delivery_mode" = "--delivery-install" ]; then
   echo "Initializing the installation administrator"
   run_with_env env OPENCORE_SEED_PROFILE=delivery pnpm prisma:seed
+elif [ "$delivery_mode" = "--delivery-demo" ]; then
+  echo "Initializing the isolated demonstration"
+  run_with_env env NODE_ENV=test OPENCORE_SEED_PROFILE=demo pnpm prisma:seed
 elif [ -z "$delivery_mode" ] && [ "${OPENCORE_DEPLOY_SEED:-true}" = "true" ]; then
   echo "Running Prisma seed"
   run_with_env pnpm prisma:seed
 fi
 
-stop_pid_file "$API_PID_FILE" "OpenCore API"
-stop_pid_file "$ADMIN_PID_FILE" "OpenCore Admin"
+if [ -z "${OPENCORE_DISTRIBUTION_MODE:-}" ]; then
+  stop_pid_file "$API_PID_FILE" "OpenCore API"
+  stop_pid_file "$ADMIN_PID_FILE" "OpenCore Admin"
+fi
 
 if ! ensure_port_clear "$API_PORT"; then
   echo "Fixed deploy API port $API_PORT is already in use. Stop that listener or set OPENCORE_DEPLOY_API_PORT explicitly." >&2

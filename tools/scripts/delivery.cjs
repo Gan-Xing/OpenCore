@@ -439,6 +439,7 @@ module.exports = {
   verify,
   digest,
   postgres,
+  storage,
   preflightDelivery,
 };
 if (require.main === module) {

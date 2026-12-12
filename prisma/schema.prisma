@@ -6,6 +6,15 @@ datasource db {
   provider = "postgresql"
 }
 
+// One installation may host many tenants. This record binds the database,
+// never an individual user or organization, to its delivery profile.
+model OpenCoreInstallation {
+  id             Int      @id @default(1)
+  installationId String   @db.Uuid
+  profile        String
+  createdAt      DateTime @default(now())
+}
+
 model User {
   id                       String                           @id @default(cuid())
   username                 String                           @unique

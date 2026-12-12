@@ -1,4 +1,17 @@
 export default {
+  'component.demo.warning': 'Demo environment · Do not enter real data',
+  'component.demo.guide': 'Explore the demo',
+  'component.demo.close': 'Close guide',
+  'component.demo.tickets': 'Tickets',
+  'component.demo.tickets.hint':
+    'Open a ticket to review its assignee and status history.',
+  'component.demo.reports': 'Reports',
+  'component.demo.reports.tickets':
+    'Filter tickets by status and compare rows with totals.',
+  'component.demo.reports.definitions': 'Review report definitions and owners.',
+  'component.demo.customers': 'Customers',
+  'component.demo.customers.hint':
+    'Find a customer and review the owner and account status.',
   'component.tagSelect.expand': 'Expand',
   'component.tagSelect.collapse': 'Collapse',
   'component.tagSelect.all': 'All',

@@ -34,6 +34,7 @@ import {
 import { createStyles } from 'antd-style';
 import React, { startTransition, useEffect, useState } from 'react';
 import { Footer } from '@/components';
+import { DemoBanner } from '@/components/DemoBanner';
 import { registrySummary, shellMenuItems } from '@/core/shellRegistry';
 import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
@@ -371,6 +372,7 @@ const Login: React.FC = () => {
             await handleSubmit(values);
           }}
         >
+          <DemoBanner />
           {loginError && <LoginMessage content={loginError} />}
           <ProFormText
             name="username"

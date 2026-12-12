@@ -18,6 +18,7 @@ import {
   TenantSwitcher,
   VersionDropdown,
 } from '@/components';
+import { DemoBanner } from '@/components/DemoBanner';
 import {
   registrySummary,
   shellMenuItems,
@@ -206,6 +207,9 @@ export const layout: RunTimeLayoutConfig = ({
               href={initialState?.settings?.logo ?? defaultSettings.logo}
             />
           </Helmet>
+          {initialState?.currentUser && (
+            <DemoBanner permissions={initialState.permissions} />
+          )}
           {children}
           {isDev ? (
             <SettingDrawer

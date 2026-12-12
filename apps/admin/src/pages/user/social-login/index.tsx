@@ -10,6 +10,7 @@ import { Alert, App, Button, Result, Space, Spin, Typography } from 'antd';
 import { createStyles } from 'antd-style';
 import React, { startTransition, useEffect, useMemo, useState } from 'react';
 import { Footer } from '@/components';
+import { DemoBanner } from '@/components/DemoBanner';
 import { registrySummary, shellMenuItems } from '@/core/shellRegistry';
 import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
@@ -166,6 +167,7 @@ const SocialLogin: React.FC = () => {
         </title>
       </Helmet>
       <main className={styles.panel}>
+        <DemoBanner />
         <Space align="center">
           <img
             src={initialState?.settings?.logo ?? Settings.logo}
