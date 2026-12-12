@@ -8,6 +8,47 @@ const { join } = require('node:path');
 const { Readable } = require('node:stream');
 const { backup, restore, verify, digest } = require('./delivery.cjs');
 
+test('Prisma CLI ignores local demo settings in delivery and production', async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), 'opencore-prisma-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const demoUrl = 'postgresql://localhost:5432/demo';
+  await writeFile(
+    join(cwd, '.env.opencore.local'),
+    `DATABASE_URL=${demoUrl}\nLOCAL_MARKER=demo\n`,
+  );
+  function config(env) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '-r',
+        require.resolve('ts-node/register/transpile-only'),
+        '-e',
+        `const config = require(process.argv[1]).default;
+         console.log(JSON.stringify([config.datasource, process.env.LOCAL_MARKER]));`,
+        join(__dirname, '../../prisma.config.ts'),
+      ],
+      {
+        cwd,
+        encoding: 'utf8',
+        env: {
+          TS_NODE_SKIP_PROJECT: 'true',
+          TS_NODE_COMPILER_OPTIONS:
+            '{"module":"commonjs","moduleResolution":"node10"}',
+          ...env,
+        },
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  assert.deepEqual(config({ OPENCORE_SEED_PROFILE: 'delivery' }), [null, null]);
+  assert.deepEqual(config({ NODE_ENV: 'production' }), [null, null]);
+  assert.deepEqual(config({ NODE_ENV: 'development' }), [
+    { url: demoUrl },
+    'demo',
+  ]);
+});
+
 test('deployment reports the final failed smoke check exit status', () => {
   const script = readFileSync(
     join(__dirname, 'deploy-local-opencore.sh'),

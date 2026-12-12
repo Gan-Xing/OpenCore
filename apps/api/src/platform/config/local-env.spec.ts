@@ -24,13 +24,6 @@ describe('delivery environment isolation', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('keeps Prisma CLI off the demo database for an explicit delivery installation', async () => {
-    process.env.OPENCORE_SEED_PROFILE = 'delivery';
-    const { default: config } = await import('../../../../../prisma.config');
-    expect(config.datasource).toBeUndefined();
-    expect(process.env.LOCAL_MARKER).toBeUndefined();
-  });
-
   it.each([
     ['API', loadRuntimeConfig],
     ['database', readDatabaseOptionsFromEnv],
