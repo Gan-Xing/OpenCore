@@ -1,4 +1,5 @@
 export type OpenApiDriftStatus = {
+  swaggerPath: string | null;
   status: 'configured' | 'invalid' | 'missing';
   snapshotPath: string;
   exportCommand: string;

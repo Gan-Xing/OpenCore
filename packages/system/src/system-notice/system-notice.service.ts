@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { PageResult } from '@opencore/common';
 import type {
   CreateSystemNoticeFromTemplateDto,
@@ -257,6 +257,18 @@ export class SystemNoticeService {
     type: SystemNoticeRealtimeEventType,
     noticeIds: readonly string[] = [],
   ): Promise<void> {
+    // Never reveal identifiers of admin-only, scheduled or private notices
+    // to other subscribers, even if their snapshots are otherwise empty.
+    if (type === 'notice.published') {
+      for (const id of noticeIds) {
+        try {
+          await this.repository.getNoticeInboxItem(userId, id);
+        } catch (error) {
+          if (error instanceof NotFoundException) return;
+          throw error;
+        }
+      }
+    }
     this.realtime.publish(
       userId,
       await this.createRealtimeEvent(userId, type, noticeIds),

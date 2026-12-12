@@ -8,6 +8,7 @@ import {
   createRoleUserAssignment,
   createUserRoleAssignment,
   createSystemUserPageRecord,
+  matchesSystemUserDataScope,
   normalizeAssignUserRolesInput,
   normalizeCreateSystemUserInput,
   normalizeAssignRoleUsersInput,
@@ -79,7 +80,7 @@ export class SeedSystemUserRepository extends SystemUserRepository {
 
         return (
           matchesUserFilters(user, filters) &&
-          matchesDataScope(user, filters.dataScope)
+          matchesSystemUserDataScope(user, filters.dataScope)
         );
       })
       .map(cloneSystemUserSummary)
@@ -503,24 +504,6 @@ function cloneUser(user: SystemUserRecord): SystemUserRecord {
     roleCodes: [...user.roleCodes],
     postCodes: [...user.postCodes],
   };
-}
-
-function matchesDataScope(
-  user: SystemUserRecord,
-  dataScope: ReturnType<typeof normalizeListSystemUsersQuery>['dataScope'],
-): boolean {
-  if (dataScope.type === 'all') {
-    return true;
-  }
-
-  if (dataScope.type === 'none') {
-    return false;
-  }
-
-  return (
-    Boolean(dataScope.userIds?.includes(user.id)) ||
-    Boolean(user.deptId && dataScope.deptIds?.includes(user.deptId))
-  );
 }
 
 function matchesUserFilters(

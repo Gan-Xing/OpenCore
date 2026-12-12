@@ -152,7 +152,7 @@ export async function deliverOutboxMessage(input: {
   const adapter = getProviderAdapter(input.provider);
 
   if (adapter === 'sandbox') {
-    return { status: 'sent' };
+    return { status: 'failed', error: sandboxError(input.channel) };
   }
 
   if (input.channel === 'sms' && adapter === 'http') {
@@ -181,6 +181,9 @@ async function assertDeliveryAdapterConfig(
   const adapter = getProviderAdapter(provider);
 
   if (adapter === 'sandbox') {
+    if (provider.type === 'mail' || provider.type === 'sms') {
+      throw new Error(sandboxError(provider.type));
+    }
     return;
   }
 
@@ -292,6 +295,25 @@ async function deliverSmsHttpMessage(input: {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+// Security codes must never appear in the operator-visible outbox or its history.
+export function createTransactionalSmtpSender(
+  providerConfig: Record<string, unknown>,
+  password?: string,
+) {
+  const config = normalizeMailSmtpProviderConfig({ config: providerConfig });
+  if (config.username && !password?.trim()) {
+    throw new Error('SMTP password is required for authenticated delivery.');
+  }
+  return async (message: { to: string; subject: string; text: string }) => {
+    const transport = createMailSmtpTransport(config, password, undefined);
+    try {
+      await transport.sendMail({ ...message, from: config.from });
+    } finally {
+      transport.close?.();
+    }
+  };
 }
 
 async function deliverMailSmtpMessage(input: {
@@ -481,7 +503,7 @@ function buildMailAttachments(message: IntegrationOutboxRecord): Array<{
 }
 
 function normalizeMailSmtpProviderConfig(
-  provider: IntegrationProviderRecord,
+  provider: Pick<IntegrationProviderRecord, 'config'>,
 ): MailSmtpProviderConfig {
   const config = provider.config;
   assertNoDeprecatedSmtpTlsConfig(config);
@@ -1154,6 +1176,11 @@ function normalizeHttpHeaderName(value: unknown): string {
   }
 
   return name;
+}
+
+function sandboxError(channel: 'mail' | 'sms'): string {
+  const adapter = channel === 'mail' ? 'SMTP' : 'HTTP';
+  return `Sandbox or missing adapter cannot deliver ${channel}. Configure an ${adapter} provider.`;
 }
 
 function getProviderAdapter(provider: IntegrationProviderRecord): string {

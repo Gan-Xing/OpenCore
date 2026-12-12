@@ -43,6 +43,36 @@ describe('@opencore/module-registry', () => {
     );
   });
 
+  it.each([
+    [
+      'optional.export-job',
+      'optional:export-job:read',
+      '/optional/export-jobs',
+    ],
+    ['integration.wechat', 'integration:wechat:read', '/integrations/wechat'],
+    [
+      'integration.billing-design',
+      'integration:billing-design:read',
+      '/integrations/billing-design',
+    ],
+  ])(
+    'keeps the %s design API without shipping a menu or route',
+    (code, permission, path) => {
+      const definition = findModuleByCode(code);
+      expect(definition?.permissions.map((entry) => entry.code)).toContain(
+        permission,
+      );
+      expect(definition?.admin).toBeUndefined();
+      expect(collectMenuTree().map((entry) => entry.path)).not.toContain(path);
+    },
+  );
+
+  it('keeps live ticket reporting and WebSocket diagnostics reachable', () => {
+    expect(collectMenuTree().map((entry) => entry.path)).toEqual(
+      expect.arrayContaining(['/optional/reports', '/integrations/websocket']),
+    );
+  });
+
   it('traces every menu permission to a registered permission code', () => {
     const permissionCodes = new Set(collectPermissionCodes());
 

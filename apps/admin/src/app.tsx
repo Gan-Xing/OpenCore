@@ -2,7 +2,7 @@ import { LinkOutlined } from '@ant-design/icons';
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
 import { SettingDrawer } from '@ant-design/pro-components';
 import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
-import { getIntl, history, Link } from '@umijs/max';
+import { getIntl, Helmet, history, Link } from '@umijs/max';
 import { ConfigProvider } from 'antd';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -28,6 +28,7 @@ import {
   toAdminCurrentUser,
   type AdminCurrentUser,
 } from '@/services/opencore/auth';
+import { getAdminToken } from '@/services/opencore/token';
 import { getOpenCoreAdminRuntimeConfig } from '@/services/opencore/runtimeConfig';
 import type { SystemConfigRuntimeSummary } from '@opencore/sdk';
 import useShadcnTheme from '@/theme/shadcnTheme';
@@ -39,13 +40,8 @@ dayjs.extend(relativeTime);
 const isDev = process.env.NODE_ENV === 'development';
 const loginPath = '/user/login';
 const socialLoginPath = '/user/social-login';
-const publicPaths = new Set([
-  loginPath,
-  socialLoginPath,
-  '/403',
-  '/404',
-  '/500',
-]);
+const errorPaths = new Set(['/403', '/404', '/500']);
+const publicPaths = new Set([loginPath, socialLoginPath, ...errorPaths]);
 const fallbackAdminTitle = defaultSettings.title ?? 'OpenCore Admin';
 
 function isPublicPath(pathname: string): boolean {
@@ -57,7 +53,7 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export type AdminInitialState = {
-  settings?: Partial<LayoutSettings>;
+  settings?: Partial<LayoutSettings> & { logo?: string };
   currentUser?: AdminCurrentUser;
   permissions: readonly string[];
   menus: readonly ShellMenuItem[];
@@ -112,11 +108,16 @@ export async function getInitialState(): Promise<AdminInitialState> {
     settings: {
       ...(defaultSettings as Partial<LayoutSettings>),
       title: runtimeConfig?.adminTitle ?? fallbackAdminTitle,
+      logo: runtimeConfig?.adminLogo ?? defaultSettings.logo,
     },
     settingDrawerOpen: false,
   };
 
-  if (!isPublicPath(location.pathname)) {
+  // A direct visit to an error URL still needs the existing session for client-side navigation home.
+  if (
+    !isPublicPath(location.pathname) ||
+    (errorPaths.has(location.pathname) && getAdminToken())
+  ) {
     const currentUser = await fetchUserInfo();
 
     return {
@@ -149,7 +150,9 @@ export const layout: RunTimeLayoutConfig = ({
       const localeEnabled =
         (initialState?.settings as { locale?: boolean })?.locale !== false;
       return [
-        <DocLink key="doc" />,
+        initialState?.permissions.includes('core:dashboard:read') && (
+          <DocLink key="doc" />
+        ),
         <NoticeBell key="notice" />,
         <TenantSwitcher key="tenant" />,
         <VersionDropdown key="version" />,
@@ -158,12 +161,23 @@ export const layout: RunTimeLayoutConfig = ({
     },
     avatarProps: {
       src: initialState?.currentUser?.avatar,
-      title: initialState?.currentUser?.name ?? 'OpenCore User',
+      title: (
+        <span
+          className="opencore-account-label"
+          title={
+            initialState?.currentUser?.name ??
+            initialState?.currentUser?.username
+          }
+        >
+          {initialState?.currentUser?.name ??
+            initialState?.currentUser?.username}
+        </span>
+      ),
       render: (_, avatarChildren) => (
         <AvatarDropdown>{avatarChildren}</AvatarDropdown>
       ),
     },
-    footerRender: () => <Footer />,
+    footerRender: () => <Footer productName={initialState?.settings?.title} />,
     onPageChange: () => {
       const { location } = history;
 
@@ -173,26 +187,6 @@ export const layout: RunTimeLayoutConfig = ({
         );
       }
     },
-    bgLayoutImgList: [
-      {
-        src: 'https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/D2LWSqNny4sAAAAAAAAAAAAAFl94AQBr',
-        left: 85,
-        bottom: 100,
-        height: '303px',
-      },
-      {
-        src: 'https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/C2TWRpJpiC0AAAAAAAAAAAAAFl94AQBr',
-        bottom: -68,
-        right: -45,
-        height: '303px',
-      },
-      {
-        src: 'https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/F6vSTbj8KpYAAAAAAAAAAAAAFl94AQBr',
-        bottom: 0,
-        left: 0,
-        width: '331px',
-      },
-    ],
     links: isDev
       ? [
           <Link key="openapi" to="/tools/openapi" target="_blank">
@@ -206,6 +200,12 @@ export const layout: RunTimeLayoutConfig = ({
     childrenRender: (children) => {
       return (
         <>
+          <Helmet>
+            <link
+              rel="icon"
+              href={initialState?.settings?.logo ?? defaultSettings.logo}
+            />
+          </Helmet>
           {children}
           {isDev ? (
             <SettingDrawer

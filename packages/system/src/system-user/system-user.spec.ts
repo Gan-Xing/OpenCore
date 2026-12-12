@@ -5,11 +5,24 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@opencore/database';
-import { hashSystemUserPassword } from './system-user.password';
+import { verifySystemUserPassword } from './system-user.password';
 import { PrismaSystemUserRepository } from './system-user.prisma-repository';
 import { SeedSystemUserRepository } from './system-user.seed-repository';
 import { SystemUserService } from './system-user.service';
 import { SYSTEM_USER_EXPORT_CONTENT_TYPE } from './system-user.repository';
+
+// The CRUD scenarios intentionally execute real password derivation on every
+// create, reset and verification, including the PostgreSQL integration cases.
+jest.setTimeout(30_000);
+
+function matchesPassword(password: string) {
+  return {
+    asymmetricMatch: (stored: unknown) =>
+      typeof stored === 'string' &&
+      stored.startsWith('pbkdf2-sha256$') &&
+      verifySystemUserPassword(password, stored),
+  };
+}
 
 describe('@opencore/system system-user', () => {
   it('supports seeded user CRUD and export previews', async () => {
@@ -986,7 +999,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('initial-password'),
+        passwordHash: matchesPassword('initial-password'),
       });
 
       await expect(
@@ -1011,7 +1024,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('updated-password'),
+        passwordHash: matchesPassword('updated-password'),
       });
       await expect(
         service.updateUserProfile(user.id, {
@@ -1027,7 +1040,7 @@ describe('@opencore/system system-user', () => {
         prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
       ).resolves.toMatchObject({
         displayName: 'Updated Profile User',
-        passwordHash: hashSystemUserPassword('updated-password'),
+        passwordHash: matchesPassword('updated-password'),
       });
       const avatarInput = {
         avatarUrl: `/api/core/users/${user.id}/avatar?v=prisma`,
@@ -1177,7 +1190,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('reset-password'),
+        passwordHash: matchesPassword('reset-password'),
         forcePasswordChange: true,
       });
       await expect(
@@ -1204,7 +1217,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: user.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('self-password'),
+        passwordHash: matchesPassword('self-password'),
         forcePasswordChange: false,
       });
 
@@ -1456,7 +1469,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: imported.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('import-password'),
+        passwordHash: matchesPassword('import-password'),
       });
 
       const updateResult = await service.importUsers({
@@ -1491,7 +1504,7 @@ describe('@opencore/system system-user', () => {
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: imported.id } }),
       ).resolves.toMatchObject({
-        passwordHash: hashSystemUserPassword('updated-import-password'),
+        passwordHash: matchesPassword('updated-import-password'),
       });
     });
 

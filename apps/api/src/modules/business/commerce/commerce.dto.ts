@@ -737,6 +737,13 @@ export class RecordBusinessReceivablePaymentDto {
   @ApiProperty()
   amount!: string;
 
+  @ApiProperty({
+    required: false,
+    description:
+      'Paid total observed before submitting, to reject duplicate or stale payments.',
+  })
+  expectedPaidAmount?: string;
+
   @ApiProperty({ required: false })
   actor?: string;
 }

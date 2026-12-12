@@ -4,6 +4,8 @@ export type RequestContext = {
   requestId: string;
   traceId: string;
   actorUserId?: string;
+  actorUsername?: string;
+  actorPermissionCodes?: readonly string[];
   accessMode?: string;
   membershipId?: string;
   tenantId?: string;
@@ -25,7 +27,12 @@ export function getRequestContext(): RequestContext | undefined {
 export function setRequestActorContext(
   context: Pick<
     RequestContext,
-    'accessMode' | 'actorUserId' | 'membershipId' | 'tenantId'
+    | 'accessMode'
+    | 'actorPermissionCodes'
+    | 'actorUserId'
+    | 'actorUsername'
+    | 'membershipId'
+    | 'tenantId'
   >,
 ): void {
   const store = requestContextStorage.getStore();

@@ -4,6 +4,12 @@ import { dirname, resolve } from 'node:path';
 export const LOCAL_REDIS_ENV_FILE = '.env.opencore.local';
 
 export function loadLocalRedisEnv(startDirectory = process.cwd()): void {
+  const env = process.env;
+  if (
+    env.NODE_ENV === 'production' ||
+    env.OPENCORE_SEED_PROFILE?.trim() === 'delivery'
+  )
+    return;
   const envPath = findLocalRedisEnvPath(startDirectory);
 
   if (!envPath) {
@@ -28,8 +34,8 @@ export function loadLocalRedisEnv(startDirectory = process.cwd()): void {
     const key = trimmed.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(trimmed.slice(separatorIndex + 1).trim());
 
-    if (!process.env[key]) {
-      process.env[key] = value;
+    if (env[key] === undefined) {
+      env[key] = value;
     }
   }
 }

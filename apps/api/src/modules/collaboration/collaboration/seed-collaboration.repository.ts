@@ -45,6 +45,7 @@ const ROOT_TENANT_ID = 'tenant_root';
 
 @Injectable()
 export class SeedCollaborationRepository extends CollaborationRepository {
+  private readonly noticeReads = new Map<string, string>();
   private messages: MessageRecord[] = seedMessages.map((message) => ({
     ...message,
   }));
@@ -137,11 +138,13 @@ export class SeedCollaborationRepository extends CollaborationRepository {
   ): Promise<PageResult<NoticeRecord>> {
     const tenantId = resolveCurrentTenantId();
     return createPage(
-      this.notices.filter(
-        (notice) =>
-          notice.tenantId === tenantId &&
-          matchesOptional(notice.status, query.status),
-      ),
+      this.notices
+        .filter(
+          (notice) =>
+            notice.tenantId === tenantId &&
+            matchesOptional(notice.status, query.status),
+        )
+        .map((notice) => this.withReceipt(notice)),
       query,
     );
   }
@@ -165,7 +168,32 @@ export class SeedCollaborationRepository extends CollaborationRepository {
   }
 
   async getNotice(id: string): Promise<NoticeRecord> {
-    return { ...this.findNotice(id) };
+    return this.withReceipt(this.findNotice(id));
+  }
+
+  async markNoticeRead(id: string): Promise<NoticeRecord> {
+    const notice = this.findNotice(id);
+    requireRecord(
+      notice.status === 'published' ? notice : undefined,
+      'Notice',
+      id,
+    );
+    const key = this.receiptKey(notice);
+    if (!this.noticeReads.has(key))
+      this.noticeReads.set(key, new Date().toISOString());
+    return this.withReceipt(notice);
+  }
+
+  private receiptKey(notice: NoticeRecord) {
+    return JSON.stringify([
+      notice.tenantId,
+      notice.id,
+      getRequestContext()?.actorUserId,
+    ]);
+  }
+
+  private withReceipt(notice: NoticeRecord): NoticeRecord {
+    return { ...notice, readAt: this.noticeReads.get(this.receiptKey(notice)) };
   }
 
   async publishNotice(id: string): Promise<NoticeRecord> {

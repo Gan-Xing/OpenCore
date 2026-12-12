@@ -16,7 +16,7 @@ import {
   ProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import { useAccess, useIntl } from '@umijs/max';
+import { useAccess, useIntl, useModel } from '@umijs/max';
 import type {
   SystemConfigSecretVersionSummary,
   SystemConfigSummary,
@@ -72,6 +72,7 @@ import {
   ReadOnlyDetailDrawer,
   type DetailField,
 } from '../shared/ReadOnlyDetailDrawer';
+import { BrandLogoPicker } from './components/BrandLogoPicker';
 
 type ConfigValueType = SystemConfigSummary['valueType'];
 type ConfigVisibility = SystemConfigSummary['visibility'];
@@ -96,15 +97,15 @@ type EnvironmentOverrideFormValues = {
 
 type SecretRotationFormValues = {
   reason?: string;
-  rotatedBy?: string;
   value: string;
 };
 
 type VaultRotationFormValues = {
   reason?: string;
-  rotatedBy?: string;
 };
 
+const titleKey = 'opencore.admin.title';
+const logoKey = 'opencore.admin.logo';
 const featureFlagConfigKeyPattern =
   /^feature\.[a-z0-9]+(?:[.-][a-z0-9]+)*\.enabled$/;
 const featureFlagRolloutConfigKeyPattern =
@@ -235,6 +236,17 @@ function formatAudienceRules(
 
 function renderValue(record: SystemConfigSummary) {
   const value = formatConfigValue(record);
+  if (record.key === logoKey && record.visibility === 'public') {
+    return (
+      <img
+        width={32}
+        height={32}
+        alt={record.name}
+        src={value.startsWith('data:image/png;base64,') ? value : '/logo.svg'}
+        style={{ objectFit: 'contain' }}
+      />
+    );
+  }
   return (
     <Typography.Text
       type={record.visibility === 'secret' ? 'secondary' : undefined}
@@ -251,6 +263,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export default function ConfigPage() {
   const intl = useIntl();
   const access = useAccess();
+  const { initialState, setInitialState } = useModel('@@initialState');
+  const canUpdate =
+    initialState?.permissions.includes('core:config:update') ?? false;
+  const canEditBrand =
+    canUpdate && initialState?.currentUser?.activeTenant?.id === 'tenant_root';
   const canExportSystemConfig = Boolean(access.canExportSystemConfig);
   const [form] = Form.useForm<ConfigFormValues>();
   const [environmentForm] = Form.useForm<EnvironmentOverrideFormValues>();
@@ -261,6 +278,9 @@ export default function ConfigPage() {
   const [loadError, setLoadError] = useState<string>();
   const [selectedDetail, setSelectedDetail] = useState<SystemConfigSummary>();
   const [editingConfig, setEditingConfig] = useState<SystemConfigSummary>();
+  const editingBrand =
+    editingConfig?.key === logoKey || editingConfig?.key === titleKey;
+  const [processingLogo, setProcessingLogo] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cacheRefreshing, setCacheRefreshing] = useState(false);
@@ -626,7 +646,7 @@ export default function ConfigPage() {
     {
       label: formatMessage('pages.system.config.fields.value', 'Value'),
       sensitive: record.visibility === 'secret',
-      value: formatConfigValue(record),
+      value: renderValue(record),
     },
     {
       label: formatMessage('pages.system.config.fields.type', 'Type'),
@@ -789,9 +809,9 @@ export default function ConfigPage() {
     }
   };
 
-  const openEditForm = async (record: SystemConfigSummary) => {
+  const openEditForm = async (key: string) => {
     try {
-      const fresh = await getOpenCoreSystemConfig(record.key);
+      const fresh = await getOpenCoreSystemConfig(key);
       setEditingConfig(fresh);
       form.setFieldsValue({
         category: fresh.category,
@@ -859,10 +879,29 @@ export default function ConfigPage() {
     setSubmitting(true);
     try {
       if (editingConfig) {
-        await updateOpenCoreSystemConfig(editingConfig.key, {
-          ...commonBody,
-          ...(preserveRedactedSecret ? {} : { value }),
-        });
+        const updated = await updateOpenCoreSystemConfig(
+          editingConfig.key,
+          editingBrand
+            ? { value, valueType: 'string', visibility: 'public', public: true }
+            : { ...commonBody, ...(preserveRedactedSecret ? {} : { value }) },
+        );
+        if (editingBrand) {
+          const image = updated.key === logoKey;
+          setInitialState(
+            (state) =>
+              state && {
+                ...state,
+                settings: {
+                  ...state.settings,
+                  [image ? 'logo' : 'title']: updated.value,
+                },
+                runtimeConfig: state.runtimeConfig && {
+                  ...state.runtimeConfig,
+                  [image ? 'adminLogo' : 'adminTitle']: updated.value,
+                },
+              },
+          );
+        }
         message.success(
           formatMessage(
             'pages.system.config.messages.updated',
@@ -944,6 +983,10 @@ export default function ConfigPage() {
     setValueReadingKey(record.key);
     try {
       const result = await getOpenCoreSystemConfigValue(record.key);
+      if (record.key === logoKey) {
+        message.info(renderValue({ ...record, value: result.value }));
+        return;
+      }
       message.info(
         formatMessage(
           'pages.system.config.messages.publicValueRead',
@@ -1060,7 +1103,6 @@ export default function ConfigPage() {
     setSecretVersionsError(undefined);
     secretRotationForm.setFieldsValue({
       reason: '',
-      rotatedBy: 'admin',
       value: '',
     });
     setSecretVersionsLoading(true);
@@ -1094,7 +1136,6 @@ export default function ConfigPage() {
     try {
       await rotateOpenCoreSystemConfigSecret(secretConfigTarget.key, {
         reason: values.reason?.trim() || undefined,
-        rotatedBy: values.rotatedBy?.trim() || undefined,
         value: values.value,
       });
       message.success(
@@ -1119,7 +1160,6 @@ export default function ConfigPage() {
     setVaultStatusError(undefined);
     vaultRotationForm.setFieldsValue({
       reason: '',
-      rotatedBy: 'admin',
     });
     setVaultStatusLoading(true);
     try {
@@ -1146,7 +1186,6 @@ export default function ConfigPage() {
     try {
       const result = await rotateOpenCoreSystemConfigVaultKey({
         reason: values.reason?.trim() || undefined,
-        rotatedBy: values.rotatedBy?.trim() || undefined,
       });
       setVaultStatus(result);
       message.success(
@@ -1632,7 +1671,7 @@ export default function ConfigPage() {
                 'Environment override {key}',
                 { key: record.key },
               )}
-              disabled={record.visibility !== 'public'}
+              disabled={!canUpdate || record.visibility !== 'public'}
               icon={<ApartmentOutlined />}
               onClick={() => void openEnvironmentOverride(record)}
               size="small"
@@ -1673,7 +1712,8 @@ export default function ConfigPage() {
                 { key: record.key },
               )}
               icon={<EditOutlined />}
-              onClick={() => void openEditForm(record)}
+              disabled={!canUpdate}
+              onClick={() => void openEditForm(record.key)}
               size="small"
             />
           </Tooltip>
@@ -1725,6 +1765,24 @@ export default function ConfigPage() {
     <PageContainer
       title={formatMessage('pages.system.config.title', 'System Config')}
       subTitle={formatMessage('pages.system.config.section', 'System Config')}
+      extra={
+        canEditBrand && (
+          <Space wrap>
+            <Button
+              data-brand-edit="title"
+              onClick={() => void openEditForm(titleKey)}
+            >
+              {formatMessage('pages.system.config.brand.title', 'System name')}
+            </Button>
+            <Button
+              data-brand-edit="logo"
+              onClick={() => void openEditForm(logoKey)}
+            >
+              {formatMessage('pages.system.config.brand.logo', 'System logo')}
+            </Button>
+          </Space>
+        )
+      }
     >
       {loadError ? (
         <Alert
@@ -1878,7 +1936,9 @@ export default function ConfigPage() {
           editingConfig ? 'Edit System Config' : 'New System Config',
         )}
         open={formOpen}
+        okButtonProps={{ disabled: processingLogo }}
         onCancel={() => {
+          if (processingLogo || submitting) return;
           setFormOpen(false);
           setEditingConfig(undefined);
         }}
@@ -1892,6 +1952,7 @@ export default function ConfigPage() {
       >
         <Form<ConfigFormValues> form={form} layout="vertical">
           <Form.Item
+            hidden={editingBrand}
             label={formatMessage('pages.system.config.fields.name', 'Name')}
             name="name"
             rules={[
@@ -1907,6 +1968,7 @@ export default function ConfigPage() {
             <Input maxLength={100} />
           </Form.Item>
           <Form.Item
+            hidden={editingBrand}
             label={formatMessage(
               'pages.system.config.fields.category',
               'Category',
@@ -1925,6 +1987,7 @@ export default function ConfigPage() {
             <Input maxLength={50} />
           </Form.Item>
           <Form.Item
+            hidden={editingBrand}
             label={formatMessage('pages.system.config.fields.key', 'Key')}
             name="key"
             rules={[
@@ -1940,11 +2003,21 @@ export default function ConfigPage() {
             <Input disabled={Boolean(editingConfig)} maxLength={120} />
           </Form.Item>
           <Form.Item
-            label={formatMessage('pages.system.config.fields.value', 'Value')}
+            label={
+              editingConfig?.key === logoKey
+                ? formatMessage('pages.system.config.brand.logo', 'System logo')
+                : editingConfig?.key === titleKey
+                  ? formatMessage(
+                      'pages.system.config.brand.title',
+                      'System name',
+                    )
+                  : formatMessage('pages.system.config.fields.value', 'Value')
+            }
             name="value"
             rules={[
               {
                 required: valueRequired,
+                whitespace: editingBrand,
                 message: formatMessage(
                   'pages.system.config.validation.valueRequired',
                   'Value is required.',
@@ -1952,9 +2025,20 @@ export default function ConfigPage() {
               },
             ]}
           >
-            <Input.TextArea rows={3} maxLength={500} />
+            {editingConfig?.key === logoKey ? (
+              <BrandLogoPicker onLoading={setProcessingLogo} />
+            ) : editingConfig?.key === titleKey ? (
+              <Input maxLength={80} showCount />
+            ) : (
+              <Input.TextArea rows={3} maxLength={500} />
+            )}
           </Form.Item>
-          <Space align="start" size="middle" wrap>
+          <Space
+            align="start"
+            size="middle"
+            wrap
+            style={editingBrand ? { display: 'none' } : undefined}
+          >
             <Form.Item
               label={formatMessage('pages.system.config.fields.type', 'Type')}
               name="valueType"
@@ -1990,6 +2074,7 @@ export default function ConfigPage() {
             </Form.Item>
           </Space>
           <Form.Item
+            hidden={editingBrand}
             label={formatMessage(
               'pages.system.config.fields.description',
               'Description',
@@ -1999,6 +2084,7 @@ export default function ConfigPage() {
             <Input.TextArea maxLength={240} rows={3} />
           </Form.Item>
           <Form.Item
+            hidden={editingBrand}
             label={formatMessage('pages.system.config.fields.remark', 'Remark')}
             name="remark"
           >
@@ -2013,7 +2099,9 @@ export default function ConfigPage() {
         )}
         open={Boolean(environmentConfigTarget)}
         confirmLoading={environmentOverrideSaving}
-        onCancel={() => setEnvironmentConfigTarget(undefined)}
+        onCancel={() => {
+          if (!processingLogo) setEnvironmentConfigTarget(undefined);
+        }}
         onOk={() => void saveEnvironmentOverride()}
         okText={formatMessage(
           'pages.system.config.environment.save',
@@ -2023,6 +2111,7 @@ export default function ConfigPage() {
           <Button
             key="delete"
             danger
+            disabled={processingLogo}
             loading={environmentOverrideSaving}
             onClick={() => void deleteEnvironmentOverride()}
           >
@@ -2033,6 +2122,7 @@ export default function ConfigPage() {
           </Button>,
           <Button
             key="cancel"
+            disabled={processingLogo}
             onClick={() => setEnvironmentConfigTarget(undefined)}
           >
             {formatMessage('pages.system.config.actions.cancel', 'Cancel')}
@@ -2040,6 +2130,7 @@ export default function ConfigPage() {
           <Button
             key="save"
             type="primary"
+            disabled={processingLogo}
             loading={environmentOverrideSaving}
             onClick={() => void saveEnvironmentOverride()}
           >
@@ -2096,7 +2187,14 @@ export default function ConfigPage() {
               },
             ]}
           >
-            <Input.TextArea rows={3} maxLength={500} />
+            {environmentConfigTarget?.key === logoKey ? (
+              <BrandLogoPicker onLoading={setProcessingLogo} />
+            ) : (
+              <Input.TextArea
+                rows={3}
+                maxLength={environmentConfigTarget?.key === titleKey ? 80 : 500}
+              />
+            )}
           </Form.Item>
           <Form.Item
             label={formatMessage(
@@ -2228,15 +2326,6 @@ export default function ConfigPage() {
             ]}
           >
             <Input.Password autoComplete="new-password" maxLength={500} />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.system.config.fields.rotatedBy',
-              'Rotated by',
-            )}
-            name="rotatedBy"
-          >
-            <Input maxLength={100} />
           </Form.Item>
           <Form.Item
             label={formatMessage('pages.system.config.fields.reason', 'Reason')}
@@ -2417,15 +2506,6 @@ export default function ConfigPage() {
           layout="vertical"
           style={{ marginBlockStart: 16 }}
         >
-          <Form.Item
-            label={formatMessage(
-              'pages.system.config.fields.rotatedBy',
-              'Rotated by',
-            )}
-            name="rotatedBy"
-          >
-            <Input maxLength={100} />
-          </Form.Item>
           <Form.Item
             label={formatMessage('pages.system.config.fields.reason', 'Reason')}
             name="reason"

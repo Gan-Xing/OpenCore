@@ -92,6 +92,7 @@ run_with_env() {
       if [ "$#" -gt 0 ] && [ "$1" = "run_tools_ts_script" ]; then
         shift
         env "${env_args[@]}" \
+          TS_NODE_TRANSPILE_ONLY=true \
           TS_NODE_PROJECT="$ROOT_DIR/tools/scripts/tsconfig.json" \
           TS_NODE_COMPILER_OPTIONS='{"moduleResolution":"node10","module":"commonjs","customConditions":null}' \
           node -r ts-node/register -r tsconfig-paths/register "$@"
@@ -111,6 +112,9 @@ run_tools_ts_script() {
     TS_NODE_COMPILER_OPTIONS='{"moduleResolution":"node10","module":"commonjs","customConditions":null}' \
     node -r ts-node/register -r tsconfig-paths/register "$@"
 }
+
+# Check the full smoke tree once before starting any scenario.
+pnpm smoke:typed:check
 
 if ! ensure_port_clear "$SMOKE_PORT"; then
   echo "Fixed smoke port $SMOKE_PORT is already in use. Stop that listener or set OPENCORE_SMOKE_PORT explicitly." >&2

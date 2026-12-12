@@ -1567,26 +1567,7 @@ export const moduleRegistry = [
       'S11',
       [{ action: 'read', title: 'Read' }],
     ),
-    menus: [
-      defineMenu(
-        'optional.export-jobs',
-        'Export Jobs',
-        '/optional/export-jobs',
-        'optional:export-job:read',
-        710,
-        'S11',
-      ),
-    ],
-    admin: {
-      basePath: '/optional/export-jobs',
-      routes: [
-        {
-          path: '/optional/export-jobs',
-          title: 'Export Jobs',
-          permissionCode: 'optional:export-job:read',
-        },
-      ],
-    },
+    menus: [],
   },
   {
     code: 'integration.provider',
@@ -1757,26 +1738,7 @@ export const moduleRegistry = [
     permissions: definePermissions('integration', 'wechat', 'WeChat', 'S12', [
       { action: 'read', title: 'Read' },
     ]),
-    menus: [
-      defineMenu(
-        'integrations.wechat',
-        'WeChat',
-        '/integrations/wechat',
-        'integration:wechat:read',
-        840,
-        'S12',
-      ),
-    ],
-    admin: {
-      basePath: '/integrations/wechat',
-      routes: [
-        {
-          path: '/integrations/wechat',
-          title: 'WeChat',
-          permissionCode: 'integration:wechat:read',
-        },
-      ],
-    },
+    menus: [],
   },
   {
     code: 'integration.websocket',
@@ -1834,25 +1796,6 @@ export const moduleRegistry = [
       'S12',
       [{ action: 'read', title: 'Read' }],
     ),
-    menus: [
-      defineMenu(
-        'integrations.billing-design',
-        'Payment',
-        '/integrations/billing-design',
-        'integration:billing-design:read',
-        860,
-        'S12',
-      ),
-    ],
-    admin: {
-      basePath: '/integrations/billing-design',
-      routes: [
-        {
-          path: '/integrations/billing-design',
-          title: 'Payment',
-          permissionCode: 'integration:billing-design:read',
-        },
-      ],
-    },
+    menus: [],
   },
 ] as const satisfies readonly ModuleDefinition[];

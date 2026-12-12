@@ -3,11 +3,13 @@ import {
   type AuthenticatedUser,
   type BindSocialAuthLoginRequest,
   type CompleteSocialAuthRequest,
+  type ConfirmPasswordRecoveryRequest,
   type LoginRequest,
   type LoginResult,
   type LoginResponse,
   type LogoutResponse,
   type PlatformVisitTenantRequest,
+  type SelectTenantRequest,
   type SocialAuthFlowSummary,
   type SocialAuthProviderSummary,
   type SocialAuthResultSummary,
@@ -37,6 +39,13 @@ export type AdminCurrentUser = AuthenticatedUser & {
 };
 
 const authClient = createRbacClient(opencoreSdkRequest);
+const loginClient = createRbacClient((path, options) =>
+  request(`/api${path}`, {
+    data: options?.body,
+    method: options?.method,
+    skipErrorHandler: true,
+  }),
+);
 
 export function toAdminCurrentUser(user: AuthenticatedUser): AdminCurrentUser {
   return {
@@ -49,16 +58,30 @@ export function toAdminCurrentUser(user: AuthenticatedUser): AdminCurrentUser {
 
 export async function loginToOpenCore(
   requestBody: LoginRequest,
+  remember = true,
 ): Promise<LoginResult> {
-  const session = await request<LoginResult>('/api/auth/login', {
-    data: requestBody,
-    method: 'POST',
-    skipErrorHandler: true,
-  });
+  const session = await loginClient.login(requestBody);
   if (session.status === 'authenticated') {
-    setAdminToken(session.accessToken);
+    setAdminToken(session.accessToken, remember);
   }
   return session;
+}
+
+export async function selectOpenCoreLoginTenant(
+  body: SelectTenantRequest,
+  remember: boolean,
+): Promise<LoginResponse> {
+  const session = await loginClient.selectTenant(body);
+  setAdminToken(session.accessToken, remember);
+  return session;
+}
+
+export function requestPasswordRecovery(email: string) {
+  return loginClient.requestPasswordRecovery({ email });
+}
+
+export function confirmPasswordRecovery(body: ConfirmPasswordRecoveryRequest) {
+  return loginClient.confirmPasswordRecovery(body);
 }
 
 export async function queryCurrentOpenCoreUser(): Promise<LoginResponse> {

@@ -11,7 +11,8 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { NoticeSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
+import { MemberSelect } from './MemberSelect';
 import {
   Alert,
   Button,
@@ -32,6 +33,7 @@ import {
   getOpenCoreNotice,
   listOpenCoreNotices,
   publishOpenCoreNotice,
+  markOpenCoreNoticeRead,
 } from '@/services/opencore/platform';
 import {
   CurrentPageExportButton,
@@ -47,8 +49,7 @@ import { ReadOnlyDetailDrawer } from '../shared/ReadOnlyDetailDrawer';
 
 type NoticeFormValues = {
   body: string;
-  createdBy: string;
-  targetAudience: string;
+  targetAudience: string[];
   title: string;
   validFrom?: string;
   validTo?: string;
@@ -75,13 +76,6 @@ function statusColor(status: NoticeSummary['status']): string {
   if (status === 'draft') return 'gold';
   if (status === 'published') return 'green';
   return 'default';
-}
-
-function splitAudience(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
 }
 
 function countByStatus(
@@ -176,6 +170,16 @@ function createExportColumns(
 
 export default function NoticesPage() {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const username = initialState?.currentUser?.username ?? '';
+  const canCreate = Boolean(
+    username &&
+    initialState?.permissions.includes(NOTICE_CREATE_PERMISSION_MARKER),
+  );
+  const canUpdate = Boolean(
+    username &&
+    initialState?.permissions.includes(NOTICE_UPDATE_PERMISSION_MARKER),
+  );
   const [form] = Form.useForm<NoticeFormValues>();
   const [rows, setRows] = useState<readonly NoticeSummary[]>([]);
   const [selected, setSelected] = useState<NoticeSummary>();
@@ -308,8 +312,7 @@ export default function NoticesPage() {
   const openCreateForm = () => {
     form.setFieldsValue({
       body: '',
-      createdBy: 'admin',
-      targetAudience: 'admin',
+      targetAudience: [],
       title: '',
       validFrom: '',
       validTo: '',
@@ -319,7 +322,7 @@ export default function NoticesPage() {
 
   const submitForm = async () => {
     const values = await form.validateFields();
-    const targetAudience = splitAudience(values.targetAudience);
+    const targetAudience = values.targetAudience;
     if (targetAudience.length === 0) {
       message.error(
         formatMessage(
@@ -334,7 +337,7 @@ export default function NoticesPage() {
     try {
       const created = await createOpenCoreNotice({
         body: values.body.trim(),
-        createdBy: values.createdBy.trim(),
+        createdBy: username,
         targetAudience,
         title: values.title.trim(),
         validFrom: values.validFrom?.trim() || undefined,
@@ -360,6 +363,26 @@ export default function NoticesPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const markRead = async (record: NoticeSummary) => {
+    if (actingNoticeId) return;
+    setActingNoticeId(record.id);
+    try {
+      setSelected(await markOpenCoreNoticeRead(record.id));
+      await loadNotices();
+    } catch (error: unknown) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : formatMessage(
+              'pages.collaboration.messages.messages.markReadFailure',
+              'Unable to mark message read.',
+            ),
+      );
+    } finally {
+      setActingNoticeId(undefined);
     }
   };
 
@@ -502,6 +525,34 @@ export default function NoticesPage() {
             type="link"
           />
         </Tooltip>,
+        record.status === 'published' &&
+        record.targetAudience.includes(username) &&
+        (!record.validFrom || Date.parse(record.validFrom) <= Date.now()) &&
+        (!record.validTo || Date.parse(record.validTo) > Date.now()) ? (
+          record.readAt ? (
+            <Tag key="read" color="green">
+              {formatMessage(
+                'pages.collaboration.messages.status.read',
+                'Read',
+              )}
+            </Tag>
+          ) : (
+            <Button
+              key="read"
+              size="small"
+              type="link"
+              loading={actingNoticeId === record.id}
+              onClick={() => void markRead(record)}
+            >
+              {formatMessage(
+                'pages.collaboration.messages.actions.markRead',
+                'Mark read',
+              )}
+            </Button>
+          )
+        ) : null,
+        canUpdate &&
+        record.createdBy === username &&
         record.status === 'draft' ? (
           <Button
             icon={<FileDoneOutlined />}
@@ -518,6 +569,8 @@ export default function NoticesPage() {
             )}
           </Button>
         ) : null,
+        canUpdate &&
+        record.createdBy === username &&
         record.status !== 'archived' ? (
           <Button
             icon={<InboxOutlined />}
@@ -616,6 +669,7 @@ export default function NoticesPage() {
           <Button
             icon={<PlusOutlined />}
             key="create"
+            disabled={!canCreate}
             onClick={openCreateForm}
             title={NOTICE_CREATE_PERMISSION_MARKER}
             type="primary"
@@ -635,6 +689,13 @@ export default function NoticesPage() {
       />
       <ReadOnlyDetailDrawer
         fields={[
+          {
+            label: formatMessage(
+              'pages.collaboration.messages.fields.readAt',
+              'Read at',
+            ),
+            value: selected?.readAt,
+          },
           {
             label: formatMessage('pages.collaboration.common.fields.id', 'ID'),
             value: selected?.id,
@@ -751,23 +812,13 @@ export default function NoticesPage() {
           </Form.Item>
           <Form.Item
             label={formatMessage(
-              'pages.collaboration.notices.fields.createdBy',
-              'Created By',
-            )}
-            name="createdBy"
-            rules={[requiredRule]}
-          >
-            <Input maxLength={80} />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
               'pages.collaboration.notices.fields.audience',
               'Audience',
             )}
             name="targetAudience"
             rules={[requiredRule]}
           >
-            <Input maxLength={240} />
+            <MemberSelect mode="multiple" />
           </Form.Item>
           <Form.Item
             label={formatMessage(

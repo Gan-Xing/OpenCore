@@ -15,6 +15,7 @@ import { OnlineUserService } from '@opencore/online-user';
 import type { OnlineUserSessionRecord } from '@opencore/online-user';
 import { SchedulerService } from '@opencore/scheduler';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
+import { requireRequestActor } from '../../core/rbac/request-actor';
 import {
   CacheClearResultDto,
   CacheKeyDeleteResultDto,
@@ -104,7 +105,10 @@ export class OperationsController {
   dispatchDueJobs(
     @Body() body: DispatchDueJobsDto,
   ): Promise<SchedulerDispatchResultDto> {
-    return this.scheduler.dispatchDueJobs(body);
+    return this.scheduler.dispatchDueJobs({
+      ...body,
+      actor: requireRequestActor(),
+    });
   }
 
   @Post('monitor/jobs/worker/claim')
@@ -114,7 +118,10 @@ export class OperationsController {
   claimQueuedJobs(
     @Body() body: ClaimQueuedJobsDto,
   ): Promise<SchedulerWorkerResultDto> {
-    return this.scheduler.claimQueuedJobs(body);
+    return this.scheduler.claimQueuedJobs({
+      ...body,
+      actor: requireRequestActor(),
+    });
   }
 
   @Get('monitor/jobs/:code')
@@ -168,7 +175,10 @@ export class OperationsController {
     @Param('code') code: string,
     @Body() body: TriggerJobDto,
   ): Promise<JobRunLogDto> {
-    return this.scheduler.triggerJob(code, body);
+    return this.scheduler.triggerJob(code, {
+      ...body,
+      actor: requireRequestActor(),
+    });
   }
 
   @Get('monitor/jobs/:code/runs')

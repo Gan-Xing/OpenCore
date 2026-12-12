@@ -20,6 +20,7 @@ import {
   createSystemNoticePageResult,
   createSystemNoticeFromTemplateInput,
   getSystemNoticeDeliveryProvider,
+  resolveSystemNoticeRecipient,
   isSystemNoticeVisibleInInbox,
   normalizeCreateSystemNoticeInput,
   normalizeCreateSystemNoticeTemplateInput,
@@ -736,7 +737,11 @@ export class SeedSystemNoticeRepository extends SystemNoticeRepository {
 
   private listVisibleInboxNotices(userId: string): SystemNoticeInboxRecord[] {
     return this.notices
-      .filter((notice) => isSystemNoticeVisibleInInbox(notice))
+      .filter(
+        (notice) =>
+          isSystemNoticeVisibleInInbox(notice) &&
+          this.deliveries.has(createDeliveryKey(notice.id, userId)),
+      )
       .map((notice) =>
         createSystemNoticeInboxRecord(
           notice,
@@ -803,7 +808,10 @@ function createDeliveryRecord(
     status: 'delivered',
     provider,
     providerStatus: providerState.providerStatus,
-    recipient: createSeedNoticeDeliveryRecipient(channel, user),
+    recipient:
+      channel === 'in_app'
+        ? undefined
+        : resolveSystemNoticeRecipient(channel, user),
     attemptCount: providerState.attemptCount,
     title: notice.title,
     content: notice.content,
@@ -821,21 +829,6 @@ function createDeliveryRecord(
     createdAt: deliveredAt,
     updatedAt: deliveredAt,
   };
-}
-
-function createSeedNoticeDeliveryRecipient(
-  channel: SystemNoticeDeliveryChannel,
-  user: SystemUserRecord,
-): string | undefined {
-  if (channel === 'mail') {
-    return `${user.username}@opencore.local`;
-  }
-
-  if (channel === 'sms') {
-    return '+15550000001';
-  }
-
-  return undefined;
 }
 
 function compareNoticeDeliveries(

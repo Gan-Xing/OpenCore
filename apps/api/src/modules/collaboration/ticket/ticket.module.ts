@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '@opencore/database';
+import { FileModule } from '@opencore/file';
 import { PrismaTicketRepository } from './prisma-ticket.repository';
 import { TicketController } from './ticket.controller';
 import { TicketRepository } from './ticket.repository';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, FileModule],
   controllers: [TicketController],
   providers: [
     {

@@ -15,10 +15,16 @@ import {
   type PrismaTransactionClient,
 } from '@opencore/database';
 import { listModules } from '@opencore/module-registry';
-import { hashSystemUserPassword } from '@opencore/system';
+import {
+  hashSystemUserPassword,
+  TENANT_OWNER_ROLE,
+  tenantOwnerPermissions,
+  tenantCapacityReached,
+} from '@opencore/system';
 import type { Prisma } from '@prisma/client';
 import type {
   CreateTenantMemberDto,
+  CreateTenantOwnerDto,
   CreateTenantPlanDto,
   CreateTenantDto,
   SetTenantStatusDto,
@@ -187,23 +193,46 @@ export class TenantFoundationService {
     await this.assertTenantCodeAvailable(code);
     await this.assertTenantSlugAvailable(slug);
 
-    const tenant = await this.prisma.tenant.create({
-      data: {
-        accountLimit,
-        code,
-        contactMobile: normalizeTenantNullableText(body.contactMobile),
-        contactName: normalizeTenantNullableText(body.contactName),
-        createdByUserId: requestContext?.actorUserId,
-        expiresAt: status === 'expired' && !expiresAt ? new Date() : expiresAt,
-        name,
-        planId,
-        slug,
-        status,
-      },
-      select: { id: true },
-    });
+    const owner =
+      body.owner === undefined ? undefined : normalizeTenantOwner(body.owner);
+    const data = {
+      accountLimit,
+      code,
+      contactMobile: normalizeTenantNullableText(body.contactMobile),
+      contactName: normalizeTenantNullableText(body.contactName),
+      createdByUserId: requestContext?.actorUserId,
+      expiresAt: status === 'expired' && !expiresAt ? new Date() : expiresAt,
+      name,
+      planId,
+      slug,
+      status,
+    };
 
-    return this.findTenantDto(tenant.id);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const tenant = await tx.tenant.create({ data, select: { id: true } });
+        if (owner) {
+          await provisionTenantOwner(tx, tenant.id, planId, owner);
+        }
+        return toTenantDto(
+          await tx.tenant.findUniqueOrThrow({
+            where: { id: tenant.id },
+            include: tenantIncludes,
+          }),
+        );
+      });
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+        // Concurrent submissions may race the two preflight checks above.
+        await this.assertTenantCodeAvailable(code);
+        await this.assertTenantSlugAvailable(slug);
+        throw tenantBadRequest(
+          'TENANT_OWNER_ALREADY_EXISTS',
+          'The administrator account or email is already in use.',
+        );
+      }
+      throw error;
+    }
   }
 
   async updateTenant(
@@ -253,28 +282,44 @@ export class TenantFoundationService {
       ? await this.resolveTenantPlanId(body.planCode ?? null)
       : undefined;
 
-    await this.prisma.tenant.update({
-      where: { id },
-      data: {
-        ...(accountLimitProvided
-          ? { accountLimit: normalizeTenantAccountLimit(body.accountLimit) }
-          : {}),
-        ...(code === undefined ? {} : { code }),
-        ...(contactMobileProvided
-          ? { contactMobile: normalizeTenantNullableText(body.contactMobile) }
-          : {}),
-        ...(contactNameProvided
-          ? { contactName: normalizeTenantNullableText(body.contactName) }
-          : {}),
-        ...(expiresAtProvided
-          ? { expiresAt: normalizeTenantExpiresAt(body.expiresAt) }
-          : {}),
-        ...(nameProvided
-          ? { name: normalizeTenantRequiredText(body.name, 'name') }
-          : {}),
-        ...(planProvided ? { planId } : {}),
-        ...(slug === undefined ? {} : { slug }),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.tenant.update({
+        where: { id },
+        data: {
+          ...(accountLimitProvided
+            ? { accountLimit: normalizeTenantAccountLimit(body.accountLimit) }
+            : {}),
+          ...(code === undefined ? {} : { code }),
+          ...(contactMobileProvided
+            ? { contactMobile: normalizeTenantNullableText(body.contactMobile) }
+            : {}),
+          ...(contactNameProvided
+            ? { contactName: normalizeTenantNullableText(body.contactName) }
+            : {}),
+          ...(expiresAtProvided
+            ? { expiresAt: normalizeTenantExpiresAt(body.expiresAt) }
+            : {}),
+          ...(nameProvided
+            ? { name: normalizeTenantRequiredText(body.name, 'name') }
+            : {}),
+          ...(planProvided ? { planId } : {}),
+          ...(slug === undefined ? {} : { slug }),
+        },
+      });
+
+      if (planProvided) {
+        const modules = planId
+          ? await tx.tenantPlanModule.findMany({
+              where: { planId },
+              select: { moduleCode: true },
+            })
+          : [];
+        await refreshOwnerPermissions(
+          tx,
+          { tenantId: id },
+          modules.map(({ moduleCode }) => moduleCode),
+        );
+      }
     });
 
     return this.findTenantDto(id);
@@ -443,6 +488,7 @@ export class TenantFoundationService {
 
       if (moduleCodes) {
         await writePlanModules(tx, id, moduleCodes);
+        await refreshOwnerPermissions(tx, { planId: id }, moduleCodes);
       }
     });
 
@@ -490,10 +536,15 @@ export class TenantFoundationService {
       rootMembershipPostCount,
     ] = await Promise.all([
       this.prisma.user.findMany({
-        select: {
-          id: true,
-          username: true,
+        where: {
+          OR: [
+            { tenantMemberships: { some: { tenantId: ROOT_TENANT_ID } } },
+            { tenantMemberships: { none: {} } },
+            { roles: { some: {} } },
+            { posts: { some: {} } },
+          ],
         },
+        select: { id: true, username: true },
         orderBy: { username: 'asc' },
       }),
       this.prisma.tenantMembership.findMany({
@@ -571,7 +622,7 @@ export class TenantFoundationService {
     body: CreateTenantMemberDto,
   ): Promise<TenantMemberDto> {
     const id = normalizeTenantRecordId(tenantId);
-    const tenant = await this.findTenantForMemberControl(id);
+    await this.assertTenantExists(id);
     const status = normalizeMemberLifecycleStatus(body.status ?? 'invited');
     if (status === 'left') {
       throw tenantMemberBadRequest(
@@ -629,7 +680,7 @@ export class TenantFoundationService {
         );
       }
 
-      await assertTenantMemberCapacity(tx, id, tenant.accountLimit, {
+      await assertTenantMemberCapacity(tx, id, {
         ignoredMembershipId: existing?.id,
       });
 
@@ -687,7 +738,7 @@ export class TenantFoundationService {
       membershipId,
       'membershipId',
     );
-    const tenant = await this.findTenantForMemberControl(id);
+    await this.assertTenantExists(id);
     const membership = await this.prisma.tenantMembership.findFirst({
       where: { id: normalizedMembershipId, tenantId: id },
       select: {
@@ -756,7 +807,7 @@ export class TenantFoundationService {
       });
 
       if (membership.status === 'left' && (nextStatus ?? 'left') !== 'left') {
-        await assertTenantMemberCapacity(tx, id, tenant.accountLimit, {
+        await assertTenantMemberCapacity(tx, id, {
           ignoredMembershipId: membership.id,
         });
       }
@@ -1036,22 +1087,6 @@ export class TenantFoundationService {
     if (!tenant) {
       throw tenantNotFound(tenantId);
     }
-  }
-
-  private async findTenantForMemberControl(tenantId: string): Promise<{
-    accountLimit: number | null;
-    id: string;
-  }> {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { accountLimit: true, id: true },
-    });
-
-    if (!tenant) {
-      throw tenantNotFound(tenantId);
-    }
-
-    return tenant;
   }
 
   private async assertMemberDeptExists(
@@ -2051,27 +2086,150 @@ async function writeMemberPostBindings(
   });
 }
 
+function normalizeTenantOwner(owner: CreateTenantOwnerDto) {
+  if (!owner || typeof owner !== 'object' || Array.isArray(owner)) {
+    throw tenantBadRequest(
+      'TENANT_OWNER_INVALID',
+      'A valid administrator is required.',
+    );
+  }
+  const password = normalizeMemberRequiredText(owner.password, 'password');
+  if (password.length < 8 || password.length > 128) {
+    throw tenantBadRequest(
+      'TENANT_OWNER_PASSWORD_INVALID',
+      'Administrator password must be 8 to 128 characters long.',
+    );
+  }
+  return {
+    username: normalizeMemberUsername(owner.username),
+    displayName: normalizeMemberRequiredText(owner.displayName, 'displayName'),
+    email: normalizeMemberNullableEmail(owner.email)?.toLowerCase() ?? null,
+    passwordHash: hashSystemUserPassword(password),
+    forcePasswordChange: true,
+  };
+}
+
+// The protected owner role follows the subscription. Updating the plan or
+// moving a company to it must not leave a newly enabled module inaccessible.
+async function refreshOwnerPermissions(
+  tx: PrismaTransactionClient,
+  target: { tenantId: string } | { planId: string },
+  moduleCodes: readonly string[],
+): Promise<void> {
+  const owners = await tx.role.findMany({
+    where: {
+      code: TENANT_OWNER_ROLE,
+      system: true,
+      ...('tenantId' in target
+        ? { tenantId: target.tenantId }
+        : { tenant: { planId: target.planId } }),
+    },
+    select: { id: true },
+  });
+  if (!owners.length) return;
+  const permissions = await tx.permission.findMany({
+    where: { code: { in: tenantOwnerPermissions(moduleCodes) } },
+    select: { id: true },
+  });
+  await tx.rolePermission.deleteMany({
+    where: { roleId: { in: owners.map(({ id }) => id) } },
+  });
+  if (permissions.length) {
+    await tx.rolePermission.createMany({
+      data: owners.flatMap(({ id: roleId }) =>
+        permissions.map(({ id: permissionId }) => ({ roleId, permissionId })),
+      ),
+    });
+  }
+}
+
+async function provisionTenantOwner(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  planId: string | null,
+  owner: ReturnType<typeof normalizeTenantOwner>,
+): Promise<void> {
+  const plan = planId
+    ? await tx.tenantPlan.findUnique({
+        where: { id: planId },
+        select: { enabled: true, modules: { select: { moduleCode: true } } },
+      })
+    : null;
+  const permissions = tenantOwnerPermissions(
+    plan?.modules.map((row) => row.moduleCode) ?? [],
+  );
+  if (
+    !plan?.enabled ||
+    !permissions.includes('core:dashboard:read') ||
+    !permissions.includes('core:user:create')
+  ) {
+    throw tenantBadRequest(
+      'TENANT_OWNER_PLAN_INVALID',
+      'Select an enabled plan with a dashboard and user management.',
+    );
+  }
+  await assertTenantMemberCapacity(tx, tenantId);
+  const ownerRole = await tx.role.create({
+    data: {
+      code: TENANT_OWNER_ROLE,
+      name: '企业管理员',
+      tenantId,
+      system: true,
+      dataScope: 'all',
+      permissions: {
+        create: permissions.map((code) => ({
+          permission: { connect: { code } },
+        })),
+      },
+    },
+    select: { id: true },
+  });
+  const employeePermissions = permissions.filter((code) =>
+    [
+      'core:dashboard:read',
+      'collaboration:message:read',
+      'collaboration:notice:read',
+      'collaboration:todo:read',
+    ].includes(code),
+  );
+  await tx.role.create({
+    data: {
+      code: 'employee',
+      name: '员工',
+      tenantId,
+      dataScope: 'self',
+      permissions: {
+        create: employeePermissions.map((code) => ({
+          permission: { connect: { code } },
+        })),
+      },
+    },
+  });
+  const user = await tx.user.create({ data: owner, select: { id: true } });
+  await tx.tenantMembership.create({
+    data: {
+      tenantId,
+      userId: user.id,
+      isOwner: true,
+      status: 'active',
+      joinedAt: new Date(),
+      invitedByUserId: getRequestContext()?.actorUserId,
+      roles: { create: { tenantId, roleId: ownerRole.id } },
+    },
+  });
+}
+
 async function assertTenantMemberCapacity(
   tx: PrismaTransactionClient,
   tenantId: string,
-  accountLimit: number | null,
   options: { ignoredMembershipId?: string } = {},
 ): Promise<void> {
-  if (accountLimit === null) {
-    return;
-  }
-
-  const membershipCount = await tx.tenantMembership.count({
-    where: {
-      tenantId,
-      status: { not: 'left' },
-      ...(options.ignoredMembershipId
-        ? { id: { not: options.ignoredMembershipId } }
-        : {}),
-    },
-  });
-
-  if (membershipCount >= accountLimit) {
+  const accountLimit = await tenantCapacityReached(
+    tx,
+    tenantId,
+    options.ignoredMembershipId,
+  );
+  if (accountLimit !== null) {
     throw tenantMemberBadRequest(
       'TENANT_MEMBER_ACCOUNT_LIMIT_REACHED',
       'Tenant account limit has been reached.',

@@ -36,7 +36,7 @@ async function main() {
       'active tenant code',
     );
 
-    const seededOptions = await publicPostOptions();
+    const seededOptions = await tenantPostOptions();
     assertOptionCodesInclude(
       seededOptions,
       ['admin', 'engineer'],
@@ -76,7 +76,7 @@ async function main() {
     assertEqual(postDetail.code, postCode, 'post detail code');
 
     assertOptionCodesExclude(
-      await publicPostOptions(),
+      await tenantPostOptions(),
       [postCode],
       'disabled simple-list options',
     );
@@ -95,7 +95,7 @@ async function main() {
     assertEqual(enabledPost.enabled, true, 'enabled post update');
     assertEqual(enabledPost.order, 5, 'enabled post order');
 
-    const enabledOptions = await publicPostOptions();
+    const enabledOptions = await tenantPostOptions();
     const smokeOption = findOption(enabledOptions, postCode);
     assertEqual(
       smokeOption.name,
@@ -146,7 +146,7 @@ async function main() {
     }
 
     assertOptionCodesInclude(
-      await publicPostOptions(),
+      await tenantPostOptions(),
       batchPostCodes,
       'batch-delete simple-list setup',
     );
@@ -171,7 +171,7 @@ async function main() {
       });
     }
     assertOptionCodesExclude(
-      await publicPostOptions(),
+      await tenantPostOptions(),
       batchPostCodes,
       'batch-delete simple-list options',
     );
@@ -239,7 +239,7 @@ async function main() {
       'post order list',
     );
     assertRelativeOrder(
-      await publicPostOptions(),
+      await tenantPostOptions(),
       orderPostCodes[1],
       orderPostCodes[0],
       'post order simple-list',
@@ -247,7 +247,7 @@ async function main() {
 
     await cleanupCreatedPosts();
     assertOptionCodesExclude(
-      await publicPostOptions(),
+      await tenantPostOptions(),
       [postCode],
       'post-delete simple-list options',
     );
@@ -263,7 +263,7 @@ async function main() {
           'health.ready',
           ...(checkDocs ? ['openapi.docs-json'] : []),
           'auth.login',
-          'core.post.simple-list.public-consumer',
+          'core.post.simple-list.authenticated',
           'core.post.bad-order-rejected',
           'core.post.create-disabled',
           'core.post.list-disabled',
@@ -303,10 +303,8 @@ async function main() {
 
 void main();
 
-async function publicPostOptions() {
-  const options = await request(`${apiPrefix}/core/posts/simple-list`, {
-    expected: [200],
-  });
+async function tenantPostOptions() {
+  const options = await smoke.clients.system.listPostOptions(token);
   assertArray(options, 'post simple-list options');
   return options;
 }

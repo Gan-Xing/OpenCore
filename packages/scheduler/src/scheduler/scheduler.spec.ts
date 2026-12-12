@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '@opencore/core';
 import { Prisma, PrismaService } from '@opencore/database';
-import {
-  SchedulerJobExecutor,
-  sendTicketSlaRemindersForTenant,
-} from './scheduler.executor';
+import { SchedulerJobExecutor } from './scheduler.executor';
+import { schedulerJobRegistry, seedSchedulerJobs } from './scheduler.records';
 import { PrismaSchedulerRepository } from './scheduler.prisma-repository';
 import { SeedSchedulerRepository } from './scheduler.seed-repository';
 import { SchedulerService } from './scheduler.service';
@@ -469,17 +467,29 @@ describe('@opencore/scheduler', () => {
       },
     } as unknown as PrismaService;
 
+    const code = 'collaboration.ticket-sla-reminders';
+    const job = seedSchedulerJobs.find((item) => item.code === code)!;
     await expect(
-      sendTicketSlaRemindersForTenant({
-        actor: 'system',
+      new SchedulerJobExecutor().execute({
+        actor: 'scheduler-worker',
+        entry: schedulerJobRegistry.find((item) => item.code === code)!,
+        job: { ...job, payload: { actor: 'impersonated' } },
         prisma,
         tenantId: ROOT_TENANT_ID,
       }),
-    ).resolves.toEqual({
-      dryRun: false,
-      markedOverdue: 1,
-      notified: 1,
-      scanned: 1,
+    ).resolves.toMatchObject({
+      status: 'completed',
+      metadata: {
+        result: {
+          dryRun: false,
+          markedOverdue: 1,
+          notified: 1,
+          scanned: 1,
+        },
+      },
+    });
+    expect(prisma.systemNotice.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ createdBy: 'scheduler-worker' }),
     });
 
     expect(prisma.ticket.findMany).toHaveBeenCalledWith(

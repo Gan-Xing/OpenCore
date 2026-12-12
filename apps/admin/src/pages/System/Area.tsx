@@ -238,8 +238,7 @@ export default function SystemAreaPage() {
 
   useEffect(() => {
     void loadAreaData();
-    importForm.setFieldsValue({ datasetJson: sampleImportJson });
-  }, [importForm, loadAreaData]);
+  }, [loadAreaData]);
 
   const searchRegions = async (values: RegionSearchValues) => {
     setSearching(true);
@@ -308,7 +307,8 @@ export default function SystemAreaPage() {
   };
 
   const submitImport = async (dryRun: boolean) => {
-    const values = await importForm.validateFields();
+    const values = await importForm.validateFields().catch(() => undefined);
+    if (!values) return;
     setImportLoading(true);
     try {
       const payload = safeParseImportJson(values.datasetJson);
@@ -722,7 +722,7 @@ export default function SystemAreaPage() {
                   },
                 ]}
               >
-                <Input.TextArea rows={14} />
+                <Input.TextArea rows={14} placeholder={sampleImportJson} />
               </Form.Item>
               <Space wrap>
                 <Button

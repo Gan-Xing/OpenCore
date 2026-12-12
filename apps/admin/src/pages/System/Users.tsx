@@ -62,6 +62,7 @@ import {
   type Key,
   type ReactNode,
 } from 'react';
+import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
   createOpenCoreUser,
   deleteOpenCoreUsers,
@@ -339,7 +340,8 @@ function createDeptNameMap(rows: readonly SystemDeptSummary[]) {
 }
 
 function createRoleOptions(rows: readonly RoleSummary[]) {
-  return [...rows]
+  return rows
+    .filter((role) => role.code !== 'tenant-owner' || !role.system)
     .sort((left, right) => left.code.localeCompare(right.code))
     .map((role) => ({
       label: `${role.name} (${role.code})`,
@@ -466,6 +468,7 @@ export default function UsersPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
   const [assignRolesOpen, setAssignRolesOpen] = useState(false);
+  const [formError, setFormError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [resetPasswordSubmitting, setResetPasswordSubmitting] = useState(false);
   const [assignRolesSubmitting, setAssignRolesSubmitting] = useState(false);
@@ -798,10 +801,10 @@ export default function UsersPage() {
     setLoading(true);
     try {
       const [roles, deptTree, deptOptions, posts] = await Promise.all([
-        listOpenCoreRoles(),
-        listOpenCoreSystemDepts(),
-        listOpenCoreSystemDeptOptions(),
-        listOpenCoreSystemPostOptions(),
+        access.canReadRoles ? listOpenCoreRoles() : [],
+        access.canReadDepartments ? listOpenCoreSystemDepts() : [],
+        access.canReadDepartments ? listOpenCoreSystemDeptOptions() : [],
+        access.canReadPosts ? listOpenCoreSystemPostOptions() : [],
       ]);
       setRoleRows(roles);
       setDeptTreeRows(deptTree);
@@ -883,11 +886,16 @@ export default function UsersPage() {
       gender: 'unknown',
       remark: '',
       password: '',
-      roleCodes: [],
+      roleCodes: roleRows.some(
+        (role) => role.enabled && role.code === 'employee',
+      )
+        ? ['employee']
+        : [],
       deptId: undefined,
       postCodes: [],
       enabled: true,
     });
+    setFormError(undefined);
     setFormOpen(true);
   };
 
@@ -973,6 +981,7 @@ export default function UsersPage() {
         postCodes: [...fresh.postCodes],
         enabled: fresh.enabled,
       });
+      setFormError(undefined);
       setFormOpen(true);
     } catch (error: unknown) {
       message.error(
@@ -1071,7 +1080,9 @@ export default function UsersPage() {
   };
 
   const submitForm = async () => {
-    const values = await form.validateFields();
+    setFormError(undefined);
+    const values = await form.validateFields().catch(() => undefined);
+    if (!values) return;
     const roleCodes = values.roleCodes ?? [];
     const postCodes = values.postCodes ?? [];
     const password = values.password?.trim();
@@ -1114,6 +1125,8 @@ export default function UsersPage() {
       setFormOpen(false);
       setEditingUser(undefined);
       reloadUsers();
+    } catch (error: unknown) {
+      setFormError(formatRequestErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -1423,7 +1436,7 @@ export default function UsersPage() {
             'Edit {username}',
             { username: record.username },
           )}
-          disabled={record.system}
+          disabled={record.system || !access.canUpdateUsers}
           icon={<EditOutlined />}
           onClick={() => void openEditForm(record)}
           size="small"
@@ -1465,7 +1478,7 @@ export default function UsersPage() {
               { username: record.username },
             )}
             danger={record.enabled}
-            disabled={record.system}
+            disabled={record.system || !access.canUpdateUsers}
             icon={record.enabled ? <StopOutlined /> : <CheckCircleOutlined />}
             loading={statusUpdatingUserId === record.id}
             size="small"
@@ -1491,7 +1504,7 @@ export default function UsersPage() {
             'Reset password for {username}',
             { username: record.username },
           )}
-          disabled={record.system}
+          disabled={record.system || !access.canUpdateUsers}
           icon={<LockOutlined />}
           onClick={() => void openResetPassword(record)}
           size="small"
@@ -1553,7 +1566,7 @@ export default function UsersPage() {
               { username: record.username },
             )}
             danger
-            disabled={record.system}
+            disabled={record.system || !access.canDeleteUsers}
             icon={<DeleteOutlined />}
             size="small"
           />
@@ -1753,7 +1766,7 @@ export default function UsersPage() {
   const renderToolbarActions = () => (
     <div className={styles.toolbarActions} key="toolbar-actions">
       <Button
-        disabled={selectedUserCount === 0}
+        disabled={!access.canUpdateUsers || selectedUserCount === 0}
         icon={<CheckCircleOutlined />}
         loading={batchAction === 'enable'}
         onClick={() => void batchSetUsersStatus(true)}
@@ -1761,7 +1774,7 @@ export default function UsersPage() {
         {formatMessage('pages.system.users.actions.enableSelected', '启用已选')}
       </Button>
       <Button
-        disabled={selectedUserCount === 0}
+        disabled={!access.canUpdateUsers || selectedUserCount === 0}
         icon={<StopOutlined />}
         loading={batchAction === 'disable'}
         onClick={() => void batchSetUsersStatus(false)}
@@ -1783,7 +1796,7 @@ export default function UsersPage() {
       >
         <Button
           danger
-          disabled={selectedUserCount === 0}
+          disabled={!access.canDeleteUsers || selectedUserCount === 0}
           icon={<DeleteOutlined />}
           loading={batchAction === 'delete'}
         >
@@ -1851,7 +1864,12 @@ export default function UsersPage() {
           {formatMessage('pages.system.users.actions.importUsers', '导入用户')}
         </Button>
       </Tooltip>
-      <Button type="primary" icon={<PlusOutlined />} onClick={openCreateForm}>
+      <Button
+        type="primary"
+        icon={<PlusOutlined />}
+        disabled={!access.canCreateUsers}
+        onClick={openCreateForm}
+      >
         {formatMessage('pages.system.users.actions.new', '新建')}
       </Button>
       <Button icon={<ReloadOutlined />} onClick={reloadUsers}>
@@ -2319,6 +2337,14 @@ export default function UsersPage() {
         width={720}
       >
         <Form<UserFormValues> form={form} layout="vertical">
+          {formError && (
+            <Alert
+              style={{ marginBlockEnd: 16 }}
+              type="error"
+              showIcon
+              message={formError}
+            />
+          )}
           <Form.Item
             label={formatMessage(
               'pages.system.users.fields.username',

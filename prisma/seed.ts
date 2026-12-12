@@ -12,6 +12,7 @@ import {
 } from '@opencore/scheduler/records';
 import {
   normalizeStoredConfigValue,
+  normalizeCreateSystemUserInput,
   seedDictTypes,
   seedSystemConfigs,
   seedSystemDepts,
@@ -107,7 +108,12 @@ const OAUTH_RUNTIME_PROVIDERS = [
   },
 ] as const;
 
-loadLocalEnvFile();
+if (
+  process.env.NODE_ENV !== 'production' &&
+  readOptionalEnv('OPENCORE_SEED_PROFILE') !== 'delivery'
+) {
+  loadLocalEnvFile();
+}
 
 const databaseUrl = readDatabaseUrl();
 const prisma = new PrismaClient({
@@ -115,15 +121,27 @@ const prisma = new PrismaClient({
 });
 
 async function main(): Promise<void> {
+  const profile = readOptionalEnv('OPENCORE_SEED_PROFILE') ?? 'demo';
+  if (profile === 'delivery') {
+    await initializeDelivery(readBootstrapAdminPassword());
+    return;
+  }
+
+  if (profile !== 'demo' || process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'An initial production installation requires OPENCORE_SEED_PROFILE=delivery. Use migrations only for upgrades.',
+    );
+  }
+
   const bootstrapPassword = readBootstrapAdminPassword();
 
-  const permissionCount = await seedPermissions();
-  const menuCount = await seedMenus();
-  const roleCount = await seedRoles();
+  const permissionCount = await seedPermissions(prisma);
+  const menuCount = await seedMenus(prisma);
+  const roleCount = await seedRoles(prisma);
   const integrationCount = await seedIntegrations();
   const systemManagementCount = await seedSystemManagement();
   const userCount = await seedUsers(bootstrapPassword);
-  const tenancyCount = await seedTenancy();
+  const tenancyCount = await seedTenancy(prisma, BOOTSTRAP_ADMIN_USERNAME);
   const systemNoticeDeliveryCount = await seedSystemNoticeDeliveries();
   const onlineUserSessionCount = await seedOnlineUserSessions();
   const schedulerCount = await seedScheduler();
@@ -158,7 +176,83 @@ async function main(): Promise<void> {
   );
 }
 
-async function seedTenancy(): Promise<{
+async function initializeDelivery(password: string): Promise<void> {
+  const username =
+    readOptionalEnv('BOOTSTRAP_ADMIN_USERNAME') ?? BOOTSTRAP_ADMIN_USERNAME;
+  const admin = normalizeCreateSystemUserInput({
+    username,
+    displayName: readOptionalEnv('BOOTSTRAP_ADMIN_DISPLAY_NAME') ?? username,
+    email: readOptionalEnv('BOOTSTRAP_ADMIN_EMAIL'),
+    password,
+    roleCodes: [BOOTSTRAP_ADMIN_ROLE_CODE],
+  });
+  if (admin.password !== password) {
+    throw new Error(
+      'BOOTSTRAP_ADMIN_PASSWORD must have no surrounding spaces.',
+    );
+  }
+
+  await prisma.$transaction(
+    async (tx) => {
+      // Repeated or concurrent installation must never reset a real account.
+      await tx.$executeRaw`LOCK TABLE "User" IN SHARE ROW EXCLUSIVE MODE`;
+      if (
+        (await tx.user.count()) ||
+        (await tx.tenant.count({ where: { id: { not: ROOT_TENANT_ID } } }))
+      ) {
+        throw new Error(
+          'Delivery initialization requires a fresh database. Existing installations use migrations only.',
+        );
+      }
+      await seedPermissions(tx);
+      await seedMenus(tx);
+      await seedRoles(tx);
+      await seedBaseSettings(
+        tx,
+        getRuntimeSystemConfigs().filter(
+          (config) =>
+            config.visibility !== 'secret' || config.value.startsWith('env:'),
+        ),
+      );
+      await seedProviders(
+        tx,
+        seedIntegrationProviders
+          .filter((provider) => provider.type === 'oauth')
+          .map((provider) => ({
+            ...provider,
+            enabled: false,
+            healthStatus: 'disabled',
+          })),
+      );
+      const role = await tx.role.findUniqueOrThrow({
+        where: {
+          tenantId_code: {
+            tenantId: ROOT_TENANT_ID,
+            code: BOOTSTRAP_ADMIN_ROLE_CODE,
+          },
+        },
+      });
+      await tx.user.create({
+        data: {
+          id: 'user_admin',
+          username: admin.username,
+          displayName: admin.displayName,
+          email: admin.email,
+          passwordHash: hashSystemUserPassword(password),
+          roles: { create: { roleId: role.id } },
+        },
+      });
+      await seedTenancy(tx, username);
+    },
+    { timeout: 120_000 },
+  );
+  console.log('OpenCore initialized with one administrator and no demo data.');
+}
+
+async function seedTenancy(
+  prisma: Prisma.TransactionClient,
+  bootstrapUsername: string,
+): Promise<{
   tenants: number;
   tenantPlans: number;
   tenantPlanModules: number;
@@ -218,7 +312,7 @@ async function seedTenancy(): Promise<{
   });
 
   const adminUser = await prisma.user.findUnique({
-    where: { username: BOOTSTRAP_ADMIN_USERNAME },
+    where: { username: bootstrapUsername },
     select: { id: true },
   });
 
@@ -246,7 +340,17 @@ async function seedTenancy(): Promise<{
     },
   });
 
+  // Backfill only unassigned legacy users. A tenant-only account never
+  // acquires an extra membership or inherits a role on a later seed.
   const users = await prisma.user.findMany({
+    where: {
+      tenantMemberships: { none: {} },
+      OR: [
+        { id: 'user_admin' },
+        { roles: { some: { tenantId: ROOT_TENANT_ID } } },
+        { posts: { some: { tenantId: ROOT_TENANT_ID } } },
+      ],
+    },
     select: {
       id: true,
       username: true,
@@ -264,17 +368,13 @@ async function seedTenancy(): Promise<{
           userId: user.id,
         },
       },
-      update: {
-        status: user.enabled ? 'active' : 'suspended',
-        isOwner: user.username === BOOTSTRAP_ADMIN_USERNAME,
-        deptId: user.deptId,
-      },
+      update: {},
       create: {
         id: `tenant_membership_root_${user.id}`,
         tenantId: ROOT_TENANT_ID,
         userId: user.id,
         status: user.enabled ? 'active' : 'suspended',
-        isOwner: user.username === BOOTSTRAP_ADMIN_USERNAME,
+        isOwner: user.username === bootstrapUsername,
         deptId: user.deptId,
         joinedAt: user.createdAt,
       },
@@ -282,7 +382,10 @@ async function seedTenancy(): Promise<{
   }
 
   const memberships = await prisma.tenantMembership.findMany({
-    where: { tenantId: ROOT_TENANT_ID },
+    where: {
+      tenantId: ROOT_TENANT_ID,
+      userId: { in: users.map((user) => user.id) },
+    },
     select: { id: true, userId: true },
   });
   const membershipIdByUserId = new Map(
@@ -290,6 +393,10 @@ async function seedTenancy(): Promise<{
   );
 
   const userRoles = await prisma.userRole.findMany({
+    where: {
+      tenantId: ROOT_TENANT_ID,
+      userId: { in: [...membershipIdByUserId.keys()] },
+    },
     select: { roleId: true, userId: true },
   });
   for (const userRole of userRoles) {
@@ -317,6 +424,10 @@ async function seedTenancy(): Promise<{
   }
 
   const userPosts = await prisma.userPost.findMany({
+    where: {
+      tenantId: ROOT_TENANT_ID,
+      userId: { in: [...membershipIdByUserId.keys()] },
+    },
     select: { postId: true, userId: true },
   });
   for (const userPost of userPosts) {
@@ -419,13 +530,11 @@ async function seedTenancy(): Promise<{
   };
 }
 
-async function seedIntegrations(): Promise<{
-  providers: number;
-  templates: number;
-  outbox: number;
-  oauthTokens: number;
-}> {
-  for (const seedProvider of seedIntegrationProviders) {
+async function seedProviders(
+  prisma: Prisma.TransactionClient,
+  providers: readonly IntegrationProviderRecord[],
+): Promise<void> {
+  for (const seedProvider of providers) {
     const provider = applyRuntimeIntegrationProviderEnv(seedProvider);
 
     await prisma.integrationProvider.upsert({
@@ -474,6 +583,14 @@ async function seedIntegrations(): Promise<{
       },
     });
   }
+}
+async function seedIntegrations(): Promise<{
+  providers: number;
+  templates: number;
+  outbox: number;
+  oauthTokens: number;
+}> {
+  await seedProviders(prisma, seedIntegrationProviders);
 
   for (const template of seedIntegrationTemplates) {
     await prisma.integrationTemplate.upsert({
@@ -1850,7 +1967,9 @@ async function seedOperations(): Promise<{ reports: number }> {
   return { reports: seedReports.length };
 }
 
-async function seedPermissions(): Promise<number> {
+async function seedPermissions(
+  prisma: Prisma.TransactionClient,
+): Promise<number> {
   const permissions = collectPermissionDefinitions();
 
   for (const permission of permissions) {
@@ -1867,7 +1986,7 @@ async function seedPermissions(): Promise<number> {
   return permissions.length;
 }
 
-async function seedMenus(): Promise<number> {
+async function seedMenus(prisma: Prisma.TransactionClient): Promise<number> {
   const menus = seedSystemMenus;
 
   for (const menu of menus) {
@@ -1912,7 +2031,7 @@ async function seedMenus(): Promise<number> {
   return menus.length;
 }
 
-async function seedRoles(): Promise<number> {
+async function seedRoles(prisma: Prisma.TransactionClient): Promise<number> {
   const roles = seedSystemRoles;
 
   for (const roleDefinition of roles) {
@@ -2214,18 +2333,10 @@ async function assertSeedUserPostsExist(
   }
 }
 
-async function seedSystemManagement(): Promise<{
-  dictTypes: number;
-  systemConfigs: number;
-  systemConfigSecretVersions: number;
-  systemNotices: number;
-  systemNoticeTemplates: number;
-  systemDepts: number;
-  systemPosts: number;
-  fileAssets: number;
-  auditLogs: number;
-  loginLogs: number;
-}> {
+async function seedBaseSettings(
+  prisma: Prisma.TransactionClient,
+  runtimeSystemConfigs: typeof seedSystemConfigs,
+): Promise<number> {
   for (const dict of seedDictTypes) {
     const dictType = await prisma.dictType.upsert({
       where: {
@@ -2291,7 +2402,6 @@ async function seedSystemManagement(): Promise<{
   }
 
   let systemConfigSecretVersions = 0;
-  const runtimeSystemConfigs = getRuntimeSystemConfigs();
   for (const config of runtimeSystemConfigs) {
     const storedConfigValue = normalizeStoredConfigValue({
       key: config.key,
@@ -2306,16 +2416,20 @@ async function seedSystemManagement(): Promise<{
           key: config.key,
         },
       },
-      update: {
-        category: config.category,
-        name: config.name,
-        value: storedConfigValue,
-        valueType: config.valueType,
-        description: config.description,
-        remark: config.remark,
-        public: config.public,
-        system: config.system,
-      },
+      update:
+        config.key === 'opencore.admin.title' ||
+        config.key === 'opencore.admin.logo'
+          ? {}
+          : {
+              category: config.category,
+              name: config.name,
+              value: storedConfigValue,
+              valueType: config.valueType,
+              description: config.description,
+              remark: config.remark,
+              public: config.public,
+              system: config.system,
+            },
       create: {
         id: config.id,
         tenantId: config.tenantId,
@@ -2364,6 +2478,27 @@ async function seedSystemManagement(): Promise<{
       systemConfigSecretVersions += 1;
     }
   }
+
+  return systemConfigSecretVersions;
+}
+
+async function seedSystemManagement(): Promise<{
+  dictTypes: number;
+  systemConfigs: number;
+  systemConfigSecretVersions: number;
+  systemNotices: number;
+  systemNoticeTemplates: number;
+  systemDepts: number;
+  systemPosts: number;
+  fileAssets: number;
+  auditLogs: number;
+  loginLogs: number;
+}> {
+  const runtimeSystemConfigs = getRuntimeSystemConfigs();
+  const systemConfigSecretVersions = await seedBaseSettings(
+    prisma,
+    runtimeSystemConfigs,
+  );
 
   for (const notice of seedSystemNotices) {
     await prisma.systemNotice.upsert({
@@ -2731,7 +2866,7 @@ function loadLocalEnvFile(): void {
     const key = normalized.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(normalized.slice(separatorIndex + 1).trim());
 
-    if (!process.env[key]) {
+    if (process.env[key] === undefined) {
       process.env[key] = value;
     }
   }

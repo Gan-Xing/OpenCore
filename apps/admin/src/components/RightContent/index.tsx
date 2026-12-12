@@ -10,6 +10,7 @@ import {
   getLocale,
   history,
   setLocale,
+  useAccess,
   useIntl,
   useModel,
 } from '@umijs/max';
@@ -37,7 +38,7 @@ const useStyles = createStyles(({ token, css }) => ({
     border-radius: ${token.borderRadius}px !important;
   `,
   tenantCode: css`
-    max-width: 120px;
+    max-width: min(120px, 12vw);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -52,7 +53,7 @@ export const DocLink: React.FC = () => {
     <Tooltip
       title={intl.formatMessage({
         id: 'app.header.dashboard',
-        defaultMessage: 'OpenCore Dashboard',
+        defaultMessage: 'Dashboard',
       })}
     >
       <Button
@@ -61,7 +62,7 @@ export const DocLink: React.FC = () => {
         icon={<BookOutlined />}
         aria-label={intl.formatMessage({
           id: 'app.header.dashboard',
-          defaultMessage: 'OpenCore Dashboard',
+          defaultMessage: 'Dashboard',
         })}
         onClick={() => {
           history.push('/dashboard');
@@ -78,6 +79,13 @@ const onVersionClick: MenuProps['onClick'] = ({ key }) => {
 export const VersionDropdown: React.FC = () => {
   const { styles } = useStyles();
   const intl = useIntl();
+  const access = useAccess();
+  const allowed: Record<string, boolean> = {
+    '/tools/openapi': access.canReadOpenApiStatus,
+    '/system/area': access.canReadAreaData,
+    '/tools/openforge': access.canReadOpenForge,
+    '/monitor/version': access.canReadVersion,
+  };
   const versionItems: MenuProps['items'] = [
     { key: '/tools/openapi', label: 'OpenAPI' },
     {
@@ -98,7 +106,8 @@ export const VersionDropdown: React.FC = () => {
         { version: __APP_VERSION__ },
       ),
     },
-  ];
+  ].filter((item) => allowed[item.key]);
+  if (!versionItems.length) return null;
 
   return (
     <HeaderDropdown
@@ -116,7 +125,7 @@ export const VersionDropdown: React.FC = () => {
         className={styles.action}
         aria-label={intl.formatMessage({
           id: 'app.header.tools',
-          defaultMessage: 'OpenCore tools',
+          defaultMessage: 'Tools',
         })}
       >
         <ForkOutlined />

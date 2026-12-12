@@ -36,14 +36,11 @@ const SHELL_MODULE_CODES = [
   'monitor.cache',
   'monitor.online-user',
   'optional.report',
-  'optional.export-job',
   'integration.provider',
   'integration.mail',
   'integration.sms',
   'integration.oauth',
-  'integration.wechat',
   'integration.websocket',
-  'integration.billing-design',
 ] as const;
 
 const PLANNED_STAGE_ORDER = ['S9', 'S10', 'S11', 'S12'] as const;

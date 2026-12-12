@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { getRequestContext } from '@opencore/core';
-import { PrismaService } from '@opencore/database';
+import { FileStorageService } from '@opencore/file';
+import {
+  PrismaService,
+  type PrismaTransactionClient,
+} from '@opencore/database';
 import type {
   AssignTicketDto,
   BatchAssignTicketsDto,
@@ -116,6 +124,19 @@ type TicketRow = {
   updatedAt: Date;
 };
 
+type MutableTicket = Pick<
+  TicketRow,
+  | 'id'
+  | 'tenantId'
+  | 'number'
+  | 'title'
+  | 'status'
+  | 'createdBy'
+  | 'assignee'
+  | 'firstRespondedAt'
+  | 'archivedAt'
+>;
+
 const TICKET_INCLUDE = {
   category: true as const,
   comments: {
@@ -131,7 +152,10 @@ const TICKET_INCLUDE = {
 
 @Injectable()
 export class PrismaTicketRepository extends TicketRepository {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FileStorageService,
+  ) {
     super();
   }
 
@@ -205,7 +229,9 @@ export class PrismaTicketRepository extends TicketRepository {
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
 
-    return createPage(rows.map(toTicketRecord), query);
+    const page = createPage(rows.map(toTicketRecord), query);
+    await this.resolveAttachmentFiles(tenantId, page.items);
+    return page;
   }
 
   async getDashboardSummary(): Promise<TicketDashboardSummaryDto> {
@@ -330,105 +356,153 @@ export class PrismaTicketRepository extends TicketRepository {
       await this.findCategory(categoryId);
     }
 
-    const ticket = await this.prisma.ticket.create({
-      data: {
-        tenantId,
-        number: createTicketNumber(),
-        title: requireText(body.title, 'title'),
-        description: requireText(body.description, 'description'),
-        status: 'new',
-        priority,
-        categoryId,
-        createdBy: requireText(body.createdBy, 'createdBy'),
-        assignee: normalizeOptionalText(body.assignee),
-        dueAt,
-        responseDueAt,
-        resolutionDueAt,
-      },
-    });
-    await this.prisma.ticketTransition.create({
-      data: {
-        tenantId,
-        ticketId: ticket.id,
-        toStatus: 'new',
-        actor: ticket.createdBy,
-        comment: 'created',
-      },
-    });
-    await this.notifyTicketUser(ticket, ticket.assignee, {
-      actor: ticket.createdBy,
-      action: 'created',
-      content: `${ticket.number} ${ticket.title} was created.`,
+    const assignee = normalizeOptionalText(body.assignee);
+    const ticketId = await this.prisma.$transaction(async (tx) => {
+      const recipient = assignee
+        ? await requireActiveAssignee(tx, tenantId, assignee)
+        : undefined;
+      const ticket = await tx.ticket.create({
+        data: {
+          tenantId,
+          number: createTicketNumber(),
+          title: requireText(body.title, 'title'),
+          description: requireText(body.description, 'description'),
+          status: 'new',
+          priority,
+          categoryId,
+          createdBy: requireText(body.createdBy, 'createdBy'),
+          assignee,
+          dueAt,
+          responseDueAt,
+          resolutionDueAt,
+        },
+      });
+      await tx.ticketTransition.create({
+        data: {
+          tenantId,
+          ticketId: ticket.id,
+          toStatus: 'new',
+          actor: ticket.createdBy,
+          comment: 'created',
+        },
+      });
+      if (recipient) {
+        await this.notifyTicketUser(tx, ticket, recipient, {
+          actor: ticket.createdBy,
+          action: 'created',
+          content: `${ticket.number} ${ticket.title} was created.`,
+        });
+      }
+      return ticket.id;
     });
 
-    return this.findTicket(ticket.id);
+    return this.findTicket(ticketId);
   }
 
-  async updateTicket(id: string, body: UpdateTicketDto): Promise<TicketDto> {
+  async updateTicket(
+    id: string,
+    body: UpdateTicketDto,
+    actor: string,
+  ): Promise<TicketDto> {
     const tenantId = resolveCurrentTenantId();
-    await this.findTicket(id);
 
     if (body.categoryId !== undefined && body.categoryId !== null) {
       await this.findCategory(body.categoryId);
     }
 
-    const ticket = await this.prisma.ticket.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        ...(body.title === undefined
-          ? {}
-          : { title: requireText(body.title, 'title') }),
-        ...(body.description === undefined
-          ? {}
-          : { description: requireText(body.description, 'description') }),
-        ...(body.priority === undefined
-          ? {}
-          : { priority: parseTicketPriority(body.priority) }),
-        ...(body.categoryId === undefined
-          ? {}
-          : { categoryId: normalizeNullableText(body.categoryId) }),
-        ...(body.assignee === undefined
-          ? {}
-          : { assignee: normalizeNullableText(body.assignee) }),
-        ...(body.dueAt === undefined
-          ? {}
-          : { dueAt: parseNullableDate(body.dueAt, 'dueAt') }),
-        ...(body.responseDueAt === undefined
-          ? {}
-          : {
-              responseDueAt: parseNullableDate(
-                body.responseDueAt,
-                'responseDueAt',
-              ),
-            }),
-        ...(body.resolutionDueAt === undefined
-          ? {}
-          : {
-              resolutionDueAt: parseNullableDate(
-                body.resolutionDueAt,
-                'resolutionDueAt',
-              ),
-            }),
-      },
-      include: TICKET_INCLUDE,
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await lockTicket(tx, tenantId, id);
+      if (
+        body.assignee !== undefined &&
+        normalizeNullableText(body.assignee) !== existing.assignee
+      ) {
+        await this.assignLockedTicket(
+          tx,
+          existing,
+          normalizeNullableText(body.assignee),
+          actor,
+        );
+      }
+      await tx.ticket.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          ...(body.title === undefined
+            ? {}
+            : { title: requireText(body.title, 'title') }),
+          ...(body.description === undefined
+            ? {}
+            : { description: requireText(body.description, 'description') }),
+          ...(body.priority === undefined
+            ? {}
+            : { priority: parseTicketPriority(body.priority) }),
+          ...(body.categoryId === undefined
+            ? {}
+            : { categoryId: normalizeNullableText(body.categoryId) }),
+          ...(body.dueAt === undefined
+            ? {}
+            : { dueAt: parseNullableDate(body.dueAt, 'dueAt') }),
+          ...(body.responseDueAt === undefined
+            ? {}
+            : {
+                responseDueAt: parseNullableDate(
+                  body.responseDueAt,
+                  'responseDueAt',
+                ),
+              }),
+          ...(body.resolutionDueAt === undefined
+            ? {}
+            : {
+                resolutionDueAt: parseNullableDate(
+                  body.resolutionDueAt,
+                  'resolutionDueAt',
+                ),
+              }),
+        },
+      });
     });
-
-    return toTicketRecord(ticket);
+    return this.findTicket(id);
   }
 
   async assignTicket(id: string, body: AssignTicketDto): Promise<TicketDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findTicket(id);
     const assignee = requireText(body.assignee, 'assignee');
     const actor = requireText(body.actor, 'actor');
-    await this.prisma.ticket.update({
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await lockTicket(tx, tenantId, id);
+      await this.assignLockedTicket(
+        tx,
+        existing,
+        assignee,
+        actor,
+        body.comment,
+      );
+    });
+    return this.findTicket(id);
+  }
+
+  private async assignLockedTicket(
+    tx: PrismaTransactionClient,
+    existing: MutableTicket,
+    assignee: string | null,
+    actor: string,
+    comment?: string,
+  ): Promise<void> {
+    const { id, tenantId } = existing;
+    const recipient = assignee
+      ? await requireActiveAssignee(tx, tenantId, assignee)
+      : undefined;
+    if (existing.assignee === assignee && existing.firstRespondedAt) {
+      return;
+    }
+    await tx.ticket.update({
       where: { tenantId_id: { tenantId, id } },
       data: {
         assignee,
-        firstRespondedAt: existing.firstRespondedAt ? undefined : new Date(),
+        firstRespondedAt:
+          assignee && !existing.firstRespondedAt ? new Date() : undefined,
       },
     });
-    await this.prisma.ticketTransition.create({
+    await tx.ticketTransition.create({
       data: {
         tenantId,
         ticketId: id,
@@ -436,31 +510,47 @@ export class PrismaTicketRepository extends TicketRepository {
         toStatus: existing.status,
         actor,
         comment:
-          normalizeOptionalText(body.comment) ?? `assigned to ${assignee}`,
+          normalizeOptionalText(comment) ??
+          (assignee ? `assigned to ${assignee}` : 'unassigned'),
       },
     });
-    await this.notifyTicketUser({ ...existing, assignee }, assignee, {
-      actor,
-      action: 'assigned',
-      content: `${existing.number} ${existing.title} was assigned to ${assignee}.`,
-    });
-
-    return this.findTicket(id);
+    if (recipient) {
+      await this.notifyTicketUser(tx, existing, recipient, {
+        actor,
+        action: 'assigned',
+        content: `${existing.number} ${existing.title} was assigned to ${assignee}.`,
+      });
+    }
   }
 
   async changeTicketStatus(
     id: string,
     body: ChangeTicketStatusDto,
   ): Promise<TicketDto> {
-    return this.transitionTicket(id, body.status, body.actor, body.comment);
+    return this.transitionTicket(
+      id,
+      body.status,
+      requireText(body.actor, 'actor'),
+      body.comment,
+    );
   }
 
   async closeTicket(id: string, body: TicketActionDto): Promise<TicketDto> {
-    return this.transitionTicket(id, 'closed', body.actor, body.comment);
+    return this.transitionTicket(
+      id,
+      'closed',
+      requireText(body.actor, 'actor'),
+      body.comment,
+    );
   }
 
   async reopenTicket(id: string, body: TicketActionDto): Promise<TicketDto> {
-    return this.transitionTicket(id, 'processing', body.actor, body.comment);
+    return this.transitionTicket(
+      id,
+      'processing',
+      requireText(body.actor, 'actor'),
+      body.comment,
+    );
   }
 
   async addComment(
@@ -468,21 +558,33 @@ export class PrismaTicketRepository extends TicketRepository {
     body: CreateTicketCommentDto,
   ): Promise<TicketDto> {
     const tenantId = resolveCurrentTenantId();
-    await this.findTicket(id);
-    await this.prisma.ticketComment.create({
-      data: {
-        tenantId,
-        ticketId: id,
-        author: requireText(body.author, 'author'),
-        body: requireText(body.body, 'body'),
-      },
-    });
-    const ticket = await this.findTicket(id);
-    await this.touchFirstResponse(id, ticket);
-    await this.notifyTicketUser(ticket, ticket.assignee ?? ticket.createdBy, {
-      actor: body.author,
-      action: 'commented',
-      content: `${ticket.number} ${ticket.title} has a new comment.`,
+    const author = requireText(body.author, 'author');
+    await this.prisma.$transaction(async (tx) => {
+      const ticket = await lockTicket(tx, tenantId, id);
+      await tx.ticketComment.create({
+        data: {
+          tenantId,
+          ticketId: id,
+          author,
+          body: requireText(body.body, 'body'),
+        },
+      });
+      if (!ticket.firstRespondedAt) {
+        await tx.ticket.update({
+          where: { tenantId_id: { tenantId, id } },
+          data: { firstRespondedAt: new Date() },
+        });
+      }
+      await this.notifyTicketUser(
+        tx,
+        ticket,
+        ticket.assignee ?? ticket.createdBy,
+        {
+          actor: author,
+          action: 'commented',
+          content: `${ticket.number} ${ticket.title} has a new comment.`,
+        },
+      );
     });
 
     return this.findTicket(id);
@@ -494,16 +596,49 @@ export class PrismaTicketRepository extends TicketRepository {
   ): Promise<TicketDto> {
     const tenantId = resolveCurrentTenantId();
     await this.findTicket(id);
-    await this.prisma.ticketAttachment.create({
-      data: {
-        tenantId,
-        ticketId: id,
-        originalName: requireText(body.originalName, 'originalName'),
-        mimeType: requireText(body.mimeType, 'mimeType'),
-        sizeBytes: normalizePositiveInteger(body.sizeBytes, 'sizeBytes'),
-        storageKey: requireText(body.storageKey, 'storageKey'),
-        uploadedBy: requireText(body.uploadedBy, 'uploadedBy'),
-      },
+    const storageKey = requireText(body.storageKey, 'storageKey');
+    const where = { tenantId_storageKey: { tenantId, storageKey } };
+    const file = await this.prisma.fileAsset.findUnique({ where });
+    const invalidFile = () =>
+      ticketBadRequest(
+        'COLLABORATION_TICKET_ATTACHMENT_INVALID',
+        'Select a stored file from this company that is not attached elsewhere.',
+        { field: 'storageKey' },
+      );
+    if (
+      !file ||
+      file.originalName !== body.originalName ||
+      file.mimeType !== body.mimeType ||
+      file.sizeBytes !== body.sizeBytes
+    ) {
+      throw invalidFile();
+    }
+    // Metadata-only records are not downloadable. Check storage before taking a row lock.
+    const object = await this.files.getObject(file.storageKey);
+    if (!object || object.byteLength !== file.sizeBytes) throw invalidFile();
+    await this.prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "FileAsset"
+        WHERE "tenantId" = ${tenantId} AND "id" = ${file.id} AND "storageKey" = ${storageKey}
+          AND "originalName" = ${file.originalName} AND "mimeType" = ${file.mimeType}
+        FOR UPDATE
+      `;
+      if (!current) throw invalidFile();
+      const existing = await tx.ticketAttachment.findUnique({ where });
+      if (existing?.ticketId === id && existing.createdAt >= file.createdAt)
+        return;
+      if (existing) throw invalidFile();
+      await tx.ticketAttachment.create({
+        data: {
+          tenantId,
+          ticketId: id,
+          originalName: file.originalName,
+          mimeType: file.mimeType,
+          sizeBytes: normalizePositiveInteger(file.sizeBytes, 'sizeBytes'),
+          storageKey,
+          uploadedBy: requireText(body.uploadedBy, 'uploadedBy'),
+        },
+      });
     });
 
     return this.findTicket(id);
@@ -523,95 +658,81 @@ export class PrismaTicketRepository extends TicketRepository {
     });
     let notified = 0;
 
+    let markedOverdue = 0;
     for (const ticket of overdue) {
-      await this.prisma.ticket.update({
-        where: { tenantId_id: { tenantId, id: ticket.id } },
-        data: { slaBreached: true, slaNotifiedAt: now },
+      const result = await this.prisma.$transaction(async (tx) => {
+        const current = await lockTicket(tx, tenantId, ticket.id);
+        const marked = await tx.ticket.updateMany({
+          where: {
+            tenantId,
+            id: ticket.id,
+            archivedAt: null,
+            slaNotifiedAt: null,
+            status: { in: ACTIVE_TICKET_STATUSES },
+            OR: buildOverdueConditions(now),
+          },
+          data: { slaBreached: true, slaNotifiedAt: now },
+        });
+        if (!marked.count) return undefined;
+        return this.notifyTicketUser(
+          tx,
+          current,
+          current.assignee ?? current.createdBy,
+          {
+            actor: 'system',
+            action: 'sla-overdue',
+            content: `${current.number} ${current.title} is overdue.`,
+          },
+        );
       });
-      const delivered = await this.notifyTicketUser(
-        ticket,
-        ticket.assignee ?? ticket.createdBy,
-        {
-          actor: 'system',
-          action: 'sla-overdue',
-          content: `${ticket.number} ${ticket.title} is overdue.`,
-        },
-      );
-      if (delivered) {
-        notified += 1;
-      }
+      if (result !== undefined) markedOverdue += 1;
+      if (result) notified += 1;
     }
 
-    return {
-      scanned: overdue.length,
-      markedOverdue: overdue.length,
-      notified,
-    };
+    return { scanned: overdue.length, markedOverdue, notified };
   }
 
   async batchAssignTickets(
     body: BatchAssignTicketsDto,
   ): Promise<TicketBatchMutationDto> {
-    const ids = normalizeIds(body.ids);
-    const updated: string[] = [];
-
-    for (const id of ids) {
-      try {
-        await this.assignTicket(id, {
-          actor: body.actor,
-          assignee: body.assignee,
-          comment: body.comment,
-        });
-        updated.push(id);
-      } catch {
-        // ponytail: skip invalid rows; batch result exposes the count.
-      }
-    }
-
-    return {
-      updated: updated.length,
-      skipped: ids.length - updated.length,
-      ids: updated,
-    };
+    return this.batchUpdate(body.ids, (id) => this.assignTicket(id, body));
   }
 
   async batchCloseTickets(
     body: BatchTicketActionDto,
   ): Promise<TicketBatchMutationDto> {
-    const ids = normalizeIds(body.ids);
-    const updated: string[] = [];
-
-    for (const id of ids) {
-      try {
-        await this.closeTicket(id, body);
-        updated.push(id);
-      } catch {
-        // ponytail: skip tickets that cannot legally close yet.
-      }
-    }
-
-    return {
-      updated: updated.length,
-      skipped: ids.length - updated.length,
-      ids: updated,
-    };
+    return this.batchUpdate(body.ids, (id) => this.closeTicket(id, body));
   }
 
   async batchArchiveTickets(
     body: BatchTicketActionDto,
   ): Promise<TicketBatchMutationDto> {
-    const ids = normalizeIds(body.ids);
-    const updated: string[] = [];
+    const actor = requireText(body.actor, 'actor');
+    return this.batchUpdate(body.ids, (id) => this.archiveTicket(id, actor));
+  }
 
+  private async batchUpdate(
+    ticketIds: string[],
+    operation: (id: string) => Promise<unknown>,
+  ): Promise<TicketBatchMutationDto> {
+    const ids = normalizeIds(ticketIds);
+    const updated: string[] = [];
     for (const id of ids) {
       try {
-        await this.archiveTicketWithActor(id, body.actor);
+        await operation(id);
         updated.push(id);
-      } catch {
-        // ponytail: skip missing or foreign-tenant tickets.
+      } catch (error) {
+        // Missing tickets and invalid transitions are per-row failures.
+        if (
+          !(
+            error instanceof NotFoundException ||
+            error instanceof BadRequestException
+          )
+        ) {
+          throw error;
+        }
       }
     }
-
     return {
       updated: updated.length,
       skipped: ids.length - updated.length,
@@ -619,36 +740,26 @@ export class PrismaTicketRepository extends TicketRepository {
     };
   }
 
-  async archiveTicket(id: string): Promise<{ deleted: true }> {
-    return this.archiveTicketWithActor(
-      id,
-      getRequestContext()?.actorUserId ?? 'system',
-    );
-  }
-
-  private async archiveTicketWithActor(
-    id: string,
-    actor: string,
-  ): Promise<{ deleted: true }> {
+  async archiveTicket(id: string, actor: string): Promise<{ deleted: true }> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findTicket(id);
-    await this.prisma.ticket.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        archivedAt: existing.archivedAt ? undefined : new Date(),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await lockTicket(tx, tenantId, id);
+      if (existing.archivedAt) return;
+      await tx.ticket.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { archivedAt: new Date() },
+      });
+      await tx.ticketTransition.create({
+        data: {
+          tenantId,
+          ticketId: id,
+          fromStatus: existing.status,
+          toStatus: existing.status,
+          actor,
+          comment: 'archived',
+        },
+      });
     });
-    await this.prisma.ticketTransition.create({
-      data: {
-        tenantId,
-        ticketId: id,
-        fromStatus: existing.status,
-        toStatus: existing.status,
-        actor: normalizeOptionalText(actor) ?? 'system',
-        comment: 'archived',
-      },
-    });
-
     return { deleted: true };
   }
 
@@ -659,59 +770,56 @@ export class PrismaTicketRepository extends TicketRepository {
     comment?: string,
   ): Promise<TicketDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findTicket(id);
     const status = parseTicketStatus(nextStatus);
-    const safeActor = requireText(actor, 'actor');
-
-    if (existing.status === status) {
-      return existing;
-    }
-
-    assertTicketTransitionAllowed(existing.status, status);
-    const now = new Date();
-    await this.prisma.ticket.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        status,
-        firstRespondedAt:
-          status === 'processing' && !existing.firstRespondedAt
-            ? now
-            : undefined,
-        resolvedAt:
-          status === 'resolved'
-            ? now
-            : status === 'processing'
-              ? null
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await lockTicket(tx, tenantId, id);
+      if (existing.status === status) return;
+      assertTicketTransitionAllowed(existing.status, status);
+      const now = new Date();
+      await tx.ticket.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          status,
+          firstRespondedAt:
+            status === 'processing' && !existing.firstRespondedAt
+              ? now
               : undefined,
-        closedAt:
-          status === 'closed'
-            ? now
-            : status === 'processing'
-              ? null
-              : undefined,
-        archivedAt: status === 'processing' ? null : undefined,
-      },
+          resolvedAt:
+            status === 'resolved'
+              ? now
+              : status === 'processing'
+                ? null
+                : undefined,
+          closedAt:
+            status === 'closed'
+              ? now
+              : status === 'processing'
+                ? null
+                : undefined,
+          archivedAt: status === 'processing' ? null : undefined,
+        },
+      });
+      await tx.ticketTransition.create({
+        data: {
+          tenantId,
+          ticketId: id,
+          fromStatus: existing.status,
+          toStatus: status,
+          actor,
+          comment: normalizeOptionalText(comment),
+        },
+      });
+      await this.notifyTicketUser(
+        tx,
+        existing,
+        existing.assignee ?? existing.createdBy,
+        {
+          actor,
+          action: `status-${status}`,
+          content: `${existing.number} ${existing.title} moved from ${existing.status} to ${status}.`,
+        },
+      );
     });
-    await this.prisma.ticketTransition.create({
-      data: {
-        tenantId,
-        ticketId: id,
-        fromStatus: existing.status,
-        toStatus: status,
-        actor: safeActor,
-        comment: normalizeOptionalText(comment),
-      },
-    });
-    await this.notifyTicketUser(
-      existing,
-      existing.assignee ?? existing.createdBy,
-      {
-        actor: safeActor,
-        action: `status-${status}`,
-        content: `${existing.number} ${existing.title} moved from ${existing.status} to ${status}.`,
-      },
-    );
-
     return this.findTicket(id);
   }
 
@@ -730,55 +838,20 @@ export class PrismaTicketRepository extends TicketRepository {
     return result.count;
   }
 
-  private async touchFirstResponse(id: string, ticket: TicketDto) {
-    if (ticket.firstRespondedAt) {
-      return;
-    }
-
-    await this.prisma.ticket.update({
-      where: { tenantId_id: { tenantId: ticket.tenantId, id } },
-      data: { firstRespondedAt: new Date() },
-    });
-  }
-
   private async notifyTicketUser(
-    ticket: {
-      id: string;
-      tenantId: string;
-      number: string;
-      title: string;
-      createdBy: string;
-      assignee?: string | null;
-    },
-    username: string | undefined | null,
+    tx: PrismaTransactionClient,
+    ticket: MutableTicket,
+    recipient: string | TicketMember,
     event: { action: string; actor: string; content: string },
   ): Promise<boolean> {
-    const safeUsername = normalizeOptionalText(username);
-
-    if (!safeUsername) {
-      return false;
-    }
-
-    const user = await this.prisma.user.findUnique({
-      where: { username: safeUsername },
-    });
-
-    if (!user) {
-      return false;
-    }
-
-    const membership = await this.prisma.tenantMembership.findUnique({
-      where: {
-        tenantId_userId: { tenantId: ticket.tenantId, userId: user.id },
-      },
-    });
-
-    if (!membership || membership.status !== 'active') {
-      return false;
-    }
+    const user =
+      typeof recipient === 'string'
+        ? await findActiveMember(tx, ticket.tenantId, recipient)
+        : recipient;
+    if (!user) return false;
 
     const now = new Date();
-    const notice = await this.prisma.systemNotice.create({
+    const notice = await tx.systemNotice.create({
       data: {
         tenantId: ticket.tenantId,
         title: `Ticket ${event.action}: ${ticket.number}`,
@@ -791,7 +864,7 @@ export class PrismaTicketRepository extends TicketRepository {
       },
     });
 
-    await this.prisma.systemNoticeDelivery.create({
+    await tx.systemNoticeDelivery.create({
       data: {
         tenantId: ticket.tenantId,
         noticeId: notice.id,
@@ -844,8 +917,94 @@ export class PrismaTicketRepository extends TicketRepository {
       );
     }
 
-    return toTicketRecord(ticket);
+    const record = toTicketRecord(ticket);
+    await this.resolveAttachmentFiles(tenantId, [record]);
+    return record;
   }
+
+  private async resolveAttachmentFiles(
+    tenantId: string,
+    tickets: readonly TicketDto[],
+  ): Promise<void> {
+    const attachments = tickets.flatMap((ticket) => ticket.attachments);
+    if (!attachments.length) return;
+    const files = await this.prisma.fileAsset.findMany({
+      where: {
+        tenantId,
+        storageKey: { in: attachments.map((item) => item.storageKey) },
+      },
+      select: { id: true, storageKey: true, createdAt: true, sizeBytes: true },
+    });
+    const fileByKey = new Map(files.map((file) => [file.storageKey, file]));
+    for (const item of attachments) {
+      // A deleted file's deterministic storage key can be reused by a later upload.
+      const file = fileByKey.get(item.storageKey);
+      if (
+        file &&
+        file.createdAt.getTime() <= Date.parse(item.createdAt) &&
+        file.sizeBytes === item.sizeBytes
+      ) {
+        item.fileId = file.id;
+      }
+    }
+  }
+}
+
+// Serialize decisions on the same ticket so retries cannot duplicate events or notices.
+async function lockTicket(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  id: string,
+): Promise<MutableTicket> {
+  const [ticket] = await tx.$queryRaw<MutableTicket[]>`
+    SELECT "id", "tenantId", "number", "title", "status", "createdBy", "assignee",
+           "firstRespondedAt", "archivedAt"
+    FROM "Ticket"
+    WHERE "tenantId" = ${tenantId} AND "id" = ${id}
+    FOR UPDATE
+  `;
+  if (!ticket) {
+    throw ticketNotFound(
+      'COLLABORATION_TICKET_NOT_FOUND',
+      'Ticket not found.',
+      { id },
+    );
+  }
+  return ticket;
+}
+
+type TicketMember = { id: string; username: string; displayName: string };
+
+async function findActiveMember(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  username: string,
+): Promise<TicketMember | undefined> {
+  const [member] = await tx.$queryRaw<TicketMember[]>`
+    SELECT u."id", u."username", u."displayName"
+    FROM "User" u
+    JOIN "TenantMembership" m ON m."userId" = u."id"
+    WHERE u."username" = ${username} AND u."enabled" = TRUE
+      AND m."tenantId" = ${tenantId} AND m."status" = 'active'
+    FOR SHARE OF u, m
+  `;
+  return member;
+}
+
+async function requireActiveAssignee(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  username: string,
+): Promise<TicketMember> {
+  const member = await findActiveMember(tx, tenantId, username);
+  if (!member) {
+    throw ticketBadRequest(
+      'COLLABORATION_TICKET_ASSIGNEE_INVALID',
+      'Select an active member of the current tenant.',
+      { field: 'assignee' },
+    );
+  }
+  return member;
 }
 
 function resolveCurrentTenantId(): string {

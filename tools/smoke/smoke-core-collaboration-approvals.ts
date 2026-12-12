@@ -1,3 +1,4 @@
+import { createCollaborationMember } from './collaboration-member';
 import { disconnectSmokePrisma, getSmokePrisma } from './prisma';
 import {
   assertArray,
@@ -16,6 +17,7 @@ const FOREIGN_TENANT_ID = 'tenant_collaboration_approval_smoke_foreign';
 const FOREIGN_APPROVAL_ID = `approval_foreign_${runSafeId}`;
 
 async function main() {
+  let cleanupMember: (() => Promise<void>) | undefined;
   const createdApprovalIds: string[] = [];
 
   try {
@@ -64,13 +66,18 @@ async function main() {
     );
     assertEqual(seededDetail.status, 'pending', 'seeded approval status');
 
+    const peer = await createCollaborationMember(smoke, token, [
+      'collaboration:approval-lite:read',
+      'collaboration:approval-lite:update',
+    ]);
+    cleanupMember = peer.cleanup;
     const created = await clients.collaboration.createApprovalLiteRequest(
       token,
       {
-        approver: 'admin',
+        approver: peer.username,
         businessId: runId,
         businessType: 'smoke',
-        requester: username,
+        requester: 'incorrect-requester',
         title: `Smoke approval ${runId}`,
       },
     );
@@ -78,14 +85,14 @@ async function main() {
     createdApprovalIds.push(createdApprovalId);
     assertEqual(created.tenantId, ROOT_TENANT_ID, 'created approval tenant id');
     assertEqual(created.status, 'pending', 'created approval status');
-    assertEqual(created.approver, 'admin', 'created approval approver');
+    assertEqual(created.approver, peer.username, 'created approval approver');
     assertEqual(created.businessId, runId, 'created approval business id');
     assertTimelineAction(created, 'submitted', 'created approval timeline');
 
     const listedCreated = await clients.collaboration.listApprovalLiteRequests(
       token,
       {
-        approver: 'admin',
+        approver: peer.username,
         status: 'pending',
       },
     );
@@ -101,8 +108,18 @@ async function main() {
     );
     assertEqual(detail.id, createdApprovalId, 'created approval detail id');
 
+    assertEqual(created.requester, username, 'authenticated requester');
+    await smoke.apiRequest(
+      `/collaboration/approvals/${createdApprovalId}/approve`,
+      {
+        token,
+        method: 'PATCH',
+        body: { actor: peer.username },
+        expected: [403],
+      },
+    );
     const approved = await clients.collaboration.approveApprovalLiteRequest(
-      token,
+      peer.token,
       createdApprovalId,
       {
         actor: 'admin',
@@ -110,6 +127,11 @@ async function main() {
       },
     );
     assertEqual(approved.status, 'approved', 'approved approval status');
+    assertEqual(
+      approved.timeline.at(-1)?.actor,
+      peer.username,
+      'authenticated approval decision',
+    );
     assertString(approved.decidedAt, 'approved approval decidedAt');
     assertEqual(approved.comment, 'Approved by smoke.', 'approved comment');
     assertTimelineAction(approved, 'approved', 'approved approval timeline');
@@ -120,7 +142,7 @@ async function main() {
         body: { actor: 'admin' },
         expected: [400],
         method: 'PATCH',
-        token,
+        token: peer.token,
       },
     );
 
@@ -130,7 +152,7 @@ async function main() {
         body: { actor: 'admin' },
         expected: [400],
         method: 'PATCH',
-        token,
+        token: peer.token,
       },
     );
 
@@ -149,10 +171,10 @@ async function main() {
     const rejectTarget = await clients.collaboration.createApprovalLiteRequest(
       token,
       {
-        approver: 'admin',
+        approver: peer.username,
         businessId: `${runId}_reject`,
         businessType: 'smoke',
-        requester: username,
+        requester: 'incorrect-requester',
         title: `Smoke reject approval ${runId}`,
       },
     );
@@ -163,7 +185,7 @@ async function main() {
     createdApprovalIds.push(rejectedApprovalId);
 
     const rejected = await clients.collaboration.rejectApprovalLiteRequest(
-      token,
+      peer.token,
       rejectedApprovalId,
       {
         actor: 'admin',
@@ -207,6 +229,8 @@ async function main() {
               ]
             : []),
           'auth.login',
+          'collaboration.approvals.requester-cannot-act-for-approver',
+          'collaboration.approvals.authenticated-actor',
           'collaboration.approvals.foreign-hidden',
           'collaboration.approvals.seeded-list-detail',
           'collaboration.approvals.create',
@@ -225,6 +249,7 @@ async function main() {
     await cleanupCreatedApprovals(createdApprovalIds);
     throw error;
   } finally {
+    await cleanupMember?.();
     await cleanupForeignTenantApproval().catch(() => undefined);
     await disconnectSmokePrisma();
   }

@@ -61,6 +61,7 @@ describe('business commerce client', () => {
     await client.recordReceivablePayment('token', 'receivable 1', {
       actor: 'admin',
       amount: '10.00',
+      expectedPaidAmount: '14.00',
     });
     await client.cancelReceivable('token', 'receivable 1');
 
@@ -154,7 +155,7 @@ describe('business commerce client', () => {
         path: '/business/commerce/receivables/receivable%201',
       },
       {
-        body: { actor: 'admin', amount: '10.00' },
+        body: { actor: 'admin', amount: '10.00', expectedPaidAmount: '14.00' },
         method: 'PATCH',
         path: '/business/commerce/receivables/receivable%201/pay',
       },

@@ -14,6 +14,7 @@ describe('CollaborationController permission matrix', () => {
       ['listNotices', ['collaboration:notice:read']],
       ['getNotice', ['collaboration:notice:read']],
       ['createNotice', ['collaboration:notice:create']],
+      ['markNoticeRead', ['collaboration:notice:read']],
       ['publishNotice', ['collaboration:notice:update']],
       ['archiveNotice', ['collaboration:notice:update']],
       ['listTodos', ['collaboration:todo:read']],

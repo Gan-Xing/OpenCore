@@ -77,3 +77,37 @@ test('an existing deployment can be verified without redeploying', () => {
   );
   assert.ok(!lines.some((line) => line.startsWith('deploy ')));
 });
+
+test('Prisma alignment is harmless but misplaced tenant collections fail', () => {
+  require('ts-node').register({
+    transpileOnly: true,
+    skipProject: true,
+    compilerOptions: { module: 'CommonJS', moduleResolution: 'node10' },
+  });
+  const { includesMarker } = require('./schema-markers.ts');
+  const schema =
+    'model Tenant {\n  roles      Role[]\n}\nmodel Other {\n   accounts    Account[]\n}\n';
+  const file = 'prisma/schema.prisma';
+  assert.equal(includesMarker(schema, file, 'roles Role[]'), true);
+  assert.equal(includesMarker(schema, file, 'accounts Account[]'), false);
+  assert.equal(includesMarker(schema, file, 'roles Other[]'), false);
+  assert.equal(includesMarker(schema, 'api.ts', 'roles Role[]'), false);
+});
+
+test('batch smoke commands typecheck all scenarios before starting the first one', () => {
+  const { readFileSync } = require('node:fs');
+  for (const file of [
+    'deploy-local-opencore.sh',
+    'run-local-api-smoke.sh',
+    'run-phase1-smoke.sh',
+  ]) {
+    const bash = readFileSync(join(__dirname, file), 'utf8');
+    execFileSync('bash', ['-n', join(__dirname, file)]);
+    const verify = bash.indexOf('\npnpm smoke:typed:check\n');
+    const first = bash.search(
+      /run_tools_ts_script "\$ROOT_DIR\/tools\/scripts\/run-typed-smoke.ts"|pnpm "smoke:\$suite"/,
+    );
+    assert.ok(verify > 0 && verify < first, file);
+    assert.match(bash, /set -euo pipefail/);
+  }
+});

@@ -27,6 +27,7 @@ import {
   BusinessAttachmentDto,
   BusinessAttachmentPageDto,
   BusinessActivityPageDto,
+  BusinessActivityQueryDto,
   BusinessAuditEventPageDto,
   BusinessContactDto,
   BusinessContactPageDto,
@@ -228,7 +229,7 @@ export class BusinessCoreController {
   @RequirePermission('business:core:read')
   @ApiOkResponse({ type: BusinessActivityPageDto })
   listActivities(
-    @Query() query: BusinessTargetQueryDto,
+    @Query() query: BusinessActivityQueryDto,
   ): Promise<BusinessActivityPageDto> {
     return this.repository.listActivities(query);
   }
@@ -316,7 +317,7 @@ export class BusinessCoreController {
   @RequirePermission('business:core:read')
   @ApiOkResponse({ type: BusinessAuditEventPageDto })
   listAuditEvents(
-    @Query() query: BusinessTargetQueryDto,
+    @Query() query: BusinessActivityQueryDto,
   ): Promise<BusinessAuditEventPageDto> {
     return this.repository.listAuditEvents(query);
   }

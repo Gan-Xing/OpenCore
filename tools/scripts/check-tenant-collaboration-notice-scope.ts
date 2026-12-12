@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { includesMarker } from './schema-markers';
 
 const root = process.cwd();
 
@@ -11,6 +12,8 @@ const checks: Array<{
     file: 'prisma/schema.prisma',
     markers: [
       'collaborationNotices   CollaborationNotice[]',
+      'collaborationNoticeReceipts CollaborationNoticeReadReceipt[]',
+      '@@id([tenantId, noticeId, userId])',
       'tenantId       String    @default("tenant_root")',
       'tenant         Tenant',
       '@@index([tenantId, status, createdAt])',
@@ -29,11 +32,17 @@ const checks: Array<{
   {
     file: 'apps/api/src/modules/collaboration/collaboration/prisma-collaboration.repository.ts',
     markers: [
-      'resolveCurrentTenantId',
-      'collaborationNotice.findMany({ where: { tenantId } })',
-      'where: { tenantId, status: query.status }',
-      'findFirst({ where: { id, tenantId } })',
+      'getRequestContext()',
+      'const tenantId = context.tenantId',
+      "tenantMemberships: { some: { tenantId, status: 'active' } }",
       'tenantId: row.tenantId',
+      'where: visibleNotices(viewer)',
+      'where: { ...visibleNotices(viewer), status: query.status }',
+      'targetAudience: { array_contains: [username] }',
+      'createdBy: authorOnly ? viewer.username : undefined',
+      'where: { id, ...addressedNotice(viewer) }',
+      'tenantId_noticeId_userId',
+      'include: noticeReads(viewer)',
     ],
   },
   {
@@ -76,7 +85,9 @@ const checks: Array<{
 
 for (const check of checks) {
   const content = readFileSync(join(root, check.file), 'utf8');
-  const missing = check.markers.filter((marker) => !content.includes(marker));
+  const missing = check.markers.filter(
+    (marker) => !includesMarker(content, check.file, marker),
+  );
 
   if (missing.length > 0) {
     throw new Error(

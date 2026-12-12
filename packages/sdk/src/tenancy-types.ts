@@ -110,6 +110,12 @@ export type TenantQueryRequest = TenancyPageRequest & {
 export type TenantPageSummary = TenancyPageSummary<TenantSummary>;
 
 export type CreateTenantRequest = {
+  owner?: {
+    username: string;
+    displayName: string;
+    email?: string;
+    password: string;
+  };
   code: string;
   slug: string;
   name: string;

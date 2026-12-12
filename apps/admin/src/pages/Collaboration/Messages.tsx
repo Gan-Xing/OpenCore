@@ -11,7 +11,8 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { CollaborationSummary, MessageSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
+import { MemberSelect } from './MemberSelect';
 import {
   Alert,
   Button,
@@ -53,7 +54,6 @@ type MessageFormValues = {
   businessId?: string;
   businessType?: string;
   recipient: string;
-  sender: string;
   title: string;
 };
 
@@ -179,6 +179,16 @@ function createExportColumns(
 
 export default function MessagesPage() {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const username = initialState?.currentUser?.username ?? '';
+  const canCreate = Boolean(
+    username &&
+    initialState?.permissions.includes(MESSAGE_CREATE_PERMISSION_MARKER),
+  );
+  const canUpdate = Boolean(
+    username &&
+    initialState?.permissions.includes(MESSAGE_UPDATE_PERMISSION_MARKER),
+  );
   const [form] = Form.useForm<MessageFormValues>();
   const [rows, setRows] = useState<readonly MessageSummary[]>([]);
   const [summary, setSummary] = useState<CollaborationSummary>(emptySummary);
@@ -323,8 +333,7 @@ export default function MessagesPage() {
       body: '',
       businessId: '',
       businessType: '',
-      recipient: 'admin',
-      sender: 'admin',
+      recipient: undefined,
       title: '',
     });
     setFormOpen(true);
@@ -339,7 +348,7 @@ export default function MessagesPage() {
         businessId: values.businessId?.trim() || undefined,
         businessType: values.businessType?.trim() || undefined,
         recipient: values.recipient.trim(),
-        sender: values.sender.trim(),
+        sender: username,
         title: values.title.trim(),
       });
       message.success(
@@ -527,7 +536,7 @@ export default function MessagesPage() {
             type="link"
           />
         </Tooltip>,
-        record.status === 'unread' ? (
+        canUpdate && record.status === 'unread' ? (
           <Button
             key="read"
             loading={actingMessageId === record.id}
@@ -542,7 +551,7 @@ export default function MessagesPage() {
             )}
           </Button>
         ) : null,
-        record.status !== 'archived' ? (
+        canUpdate && record.status !== 'archived' ? (
           <Button
             icon={<InboxOutlined />}
             key="archive"
@@ -558,23 +567,27 @@ export default function MessagesPage() {
             )}
           </Button>
         ) : null,
-        <Popconfirm
-          key="delete"
-          onConfirm={() => void deleteMessage(record)}
-          title={formatMessage(
-            'pages.collaboration.messages.confirm.delete',
-            'Delete message?',
-          )}
-        >
-          <Button
-            danger
-            icon={<DeleteOutlined />}
-            loading={actingMessageId === record.id}
-            size="small"
-            title={MESSAGE_DELETE_PERMISSION_MARKER}
-            type="link"
-          />
-        </Popconfirm>,
+        initialState?.permissions.includes(
+          MESSAGE_DELETE_PERMISSION_MARKER,
+        ) && (
+          <Popconfirm
+            key="delete"
+            onConfirm={() => void deleteMessage(record)}
+            title={formatMessage(
+              'pages.collaboration.messages.confirm.delete',
+              'Delete message?',
+            )}
+          >
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              loading={actingMessageId === record.id}
+              size="small"
+              title={MESSAGE_DELETE_PERMISSION_MARKER}
+              type="link"
+            />
+          </Popconfirm>
+        ),
       ],
     },
   ];
@@ -657,6 +670,7 @@ export default function MessagesPage() {
           <Button
             icon={<PlusOutlined />}
             key="create"
+            disabled={!canCreate}
             onClick={openCreateForm}
             title={MESSAGE_CREATE_PERMISSION_MARKER}
             type="primary"
@@ -793,23 +807,13 @@ export default function MessagesPage() {
           <Space align="start" style={{ width: '100%' }}>
             <Form.Item
               label={formatMessage(
-                'pages.collaboration.messages.fields.sender',
-                'Sender',
-              )}
-              name="sender"
-              rules={[requiredRule]}
-            >
-              <Input maxLength={80} />
-            </Form.Item>
-            <Form.Item
-              label={formatMessage(
                 'pages.collaboration.messages.fields.recipient',
                 'Recipient',
               )}
               name="recipient"
               rules={[requiredRule]}
             >
-              <Input maxLength={80} />
+              <MemberSelect />
             </Form.Item>
           </Space>
           <Form.Item

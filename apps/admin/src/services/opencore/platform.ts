@@ -161,6 +161,7 @@ import {
   type BusinessTagPage,
   type BusinessTagQueryRequest,
   type BusinessTagSummary,
+  type BusinessActivityQueryRequest,
   type BusinessTargetQueryRequest,
   type BusinessTaskPage,
   type BusinessTaskQueryRequest,
@@ -339,7 +340,11 @@ import {
   type TicketCategorySummary,
   type TicketDashboardSummary,
   type TicketExportPreview,
+  type TicketPage,
   type TicketQueryRequest,
+  type ReportDefinitionPage,
+  type ReportDefinitionSummary,
+  type ReportQueryRequest,
   type TicketSlaReminderSummary,
   type TicketSummary,
   type TicketTransitionExportQueryRequest,
@@ -625,6 +630,10 @@ export function createOpenCoreNotice(
   return collaborationClient.createNotice(getRequiredAdminToken(), body);
 }
 
+export function markOpenCoreNoticeRead(id: string): Promise<NoticeSummary> {
+  return collaborationClient.markNoticeRead(getRequiredAdminToken(), id);
+}
+
 export function publishOpenCoreNotice(id: string): Promise<NoticeSummary> {
   return collaborationClient.publishNotice(getRequiredAdminToken(), id);
 }
@@ -709,10 +718,28 @@ export function updateOpenCoreTicketCategory(
   );
 }
 
+export function getOpenCoreReportDefinitionPage(
+  query: ReportQueryRequest,
+): Promise<ReportDefinitionPage> {
+  return operationsClient.listReports(getRequiredAdminToken(), query);
+}
+
+export function getOpenCoreReportDefinition(
+  code: string,
+): Promise<ReportDefinitionSummary> {
+  return operationsClient.getReport(getRequiredAdminToken(), code);
+}
+
+export function getOpenCoreTicketPage(
+  query: TicketQueryRequest,
+): Promise<TicketPage> {
+  return collaborationClient.listTickets(getRequiredAdminToken(), query);
+}
+
 export async function listOpenCoreTickets(
   query?: TicketQueryRequest,
 ): Promise<TicketSummary[]> {
-  const page = await collaborationClient.listTickets(getRequiredAdminToken(), {
+  const page = await getOpenCoreTicketPage({
     page: 1,
     pageSize: 100,
     ...query,
@@ -1045,7 +1072,7 @@ export async function listOpenCoreBusinessOpportunities(
 }
 
 export function pageOpenCoreBusinessActivities(
-  query?: BusinessTargetQueryRequest,
+  query?: BusinessActivityQueryRequest,
 ): Promise<BusinessActivityPage> {
   return businessCoreClient.listActivities(getRequiredAdminToken(), {
     page: 1,
@@ -1199,7 +1226,7 @@ export async function listOpenCoreBusinessOwnerTransfers(
 }
 
 export function pageOpenCoreBusinessAuditEvents(
-  query?: BusinessTargetQueryRequest,
+  query?: BusinessActivityQueryRequest,
 ): Promise<BusinessAuditEventPage> {
   return businessCoreClient.listAuditEvents(getRequiredAdminToken(), {
     page: 1,
@@ -1209,7 +1236,7 @@ export function pageOpenCoreBusinessAuditEvents(
 }
 
 export async function listOpenCoreBusinessAuditEvents(
-  query?: BusinessTargetQueryRequest,
+  query?: BusinessActivityQueryRequest,
 ): Promise<BusinessAuditEventSummary[]> {
   const page = await pageOpenCoreBusinessAuditEvents(query);
   return [...page.items];
@@ -1443,17 +1470,13 @@ export function updateOpenCoreBusinessQuote(
 export function submitOpenCoreBusinessQuote(
   id: string,
 ): Promise<BusinessQuoteSummary> {
-  return businessCommerceClient.submitQuote(getRequiredAdminToken(), id, {
-    actor: 'admin',
-  });
+  return businessCommerceClient.submitQuote(getRequiredAdminToken(), id);
 }
 
 export function acceptOpenCoreBusinessQuote(
   id: string,
 ): Promise<BusinessQuoteSummary> {
-  return businessCommerceClient.acceptQuote(getRequiredAdminToken(), id, {
-    actor: 'admin',
-  });
+  return businessCommerceClient.acceptQuote(getRequiredAdminToken(), id);
 }
 
 export function archiveOpenCoreBusinessQuote(
@@ -1499,17 +1522,13 @@ export function updateOpenCoreBusinessContract(
 export function activateOpenCoreBusinessContract(
   id: string,
 ): Promise<BusinessContractSummary> {
-  return businessCommerceClient.activateContract(getRequiredAdminToken(), id, {
-    actor: 'admin',
-  });
+  return businessCommerceClient.activateContract(getRequiredAdminToken(), id);
 }
 
 export function completeOpenCoreBusinessContract(
   id: string,
 ): Promise<BusinessContractSummary> {
-  return businessCommerceClient.completeContract(getRequiredAdminToken(), id, {
-    actor: 'admin',
-  });
+  return businessCommerceClient.completeContract(getRequiredAdminToken(), id);
 }
 
 export function archiveOpenCoreBusinessContract(
@@ -2743,13 +2762,16 @@ export async function listOpenCoreSystemNotices(
   return [...page.items];
 }
 
+export function pageOpenCoreSystemNoticeInbox(
+  query?: SystemNoticeInboxQueryRequest,
+): Promise<PageResponse<SystemNoticeInboxSummary>> {
+  return systemManagementClient.listNoticeInbox(getRequiredAdminToken(), query);
+}
+
 export async function listOpenCoreSystemNoticeInbox(
   query?: SystemNoticeInboxQueryRequest,
 ): Promise<SystemNoticeInboxSummary[]> {
-  const page = await systemManagementClient.listNoticeInbox(
-    getRequiredAdminToken(),
-    query,
-  );
+  const page = await pageOpenCoreSystemNoticeInbox(query);
   return [...page.items];
 }
 
@@ -3036,10 +3058,6 @@ export async function listOpenCoreIntegrationProviderAuditLogs(
     },
   );
   return [...page.items];
-}
-
-export function getOpenCoreWeChatDesign(): Promise<IntegrationDesignSummary> {
-  return integrationClient.getWeChatDesign(getRequiredAdminToken());
 }
 
 export function getOpenCoreWebSocketDesign(): Promise<IntegrationDesignSummary> {

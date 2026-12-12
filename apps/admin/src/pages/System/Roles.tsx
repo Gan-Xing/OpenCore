@@ -24,7 +24,7 @@ import type {
   UserOptionSummary,
   UserSummary,
 } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useAccess, useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -42,6 +42,7 @@ import {
   message,
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
   assignOpenCoreRoleMenus,
   assignOpenCoreRoleUsers,
@@ -208,6 +209,7 @@ function normalizeTransferKeys(keys: readonly Key[]): string[] {
 
 export default function RolesPage() {
   const intl = useIntl();
+  const access = useAccess();
   const [form] = Form.useForm<RoleFormValues>();
   const [rows, setRows] = useState<readonly RoleSummary[]>([]);
   const [permissionRows, setPermissionRows] = useState<
@@ -229,6 +231,7 @@ export default function RolesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [menuAssignmentOpen, setMenuAssignmentOpen] = useState(false);
   const [userAssignmentOpen, setUserAssignmentOpen] = useState(false);
+  const [formError, setFormError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [menuAssignmentSubmitting, setMenuAssignmentSubmitting] =
     useState(false);
@@ -451,9 +454,9 @@ export default function RolesPage() {
     try {
       const [roles, deptTree, permissions, menus] = await Promise.all([
         listOpenCoreRoles(),
-        listOpenCoreSystemDepts(),
-        listOpenCorePermissions(),
-        listOpenCoreMenus(),
+        access.canReadDepartments ? listOpenCoreSystemDepts() : [],
+        access.canReadPermissions ? listOpenCorePermissions() : [],
+        access.canReadMenus ? listOpenCoreMenus() : [],
       ]);
       setRows(roles);
       setDeptRows(flattenDeptTree(deptTree));
@@ -501,6 +504,7 @@ export default function RolesPage() {
       name: '',
       permissionCodes: [],
     });
+    setFormError(undefined);
     setFormOpen(true);
   };
 
@@ -515,6 +519,7 @@ export default function RolesPage() {
         name: fresh.name,
         permissionCodes: [...fresh.permissionCodes],
       });
+      setFormError(undefined);
       setFormOpen(true);
     } catch (error: unknown) {
       message.error(
@@ -592,7 +597,9 @@ export default function RolesPage() {
   };
 
   const submitForm = async () => {
-    const values = await form.validateFields();
+    setFormError(undefined);
+    const values = await form.validateFields().catch(() => undefined);
+    if (!values) return;
     const dataScopeDeptIds =
       values.dataScope === 'custom' ? (values.dataScopeDeptIds ?? []) : [];
     setSubmitting(true);
@@ -628,6 +635,8 @@ export default function RolesPage() {
       setFormOpen(false);
       setEditingRole(undefined);
       await loadRoles();
+    } catch (error: unknown) {
+      setFormError(formatRequestErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
@@ -825,6 +834,10 @@ export default function RolesPage() {
                 { name: record.name },
               )}
               icon={<EditOutlined />}
+              disabled={
+                !access.canUpdateRoles ||
+                (record.system && record.code === 'tenant-owner')
+              }
               onClick={() => void openEditForm(record)}
               size="small"
             />
@@ -842,6 +855,11 @@ export default function RolesPage() {
                 { name: record.name },
               )}
               icon={<ApartmentOutlined />}
+              disabled={
+                !access.canUpdateRoles ||
+                !access.canReadMenus ||
+                (record.system && record.code === 'tenant-owner')
+              }
               onClick={() => void openMenuAssignment(record)}
               size="small"
             />
@@ -859,6 +877,11 @@ export default function RolesPage() {
                 { name: record.name },
               )}
               icon={<TeamOutlined />}
+              disabled={
+                !access.canUpdateRoles ||
+                !access.canReadUsers ||
+                (record.system && record.code === 'tenant-owner')
+              }
               onClick={() => void openUserAssignment(record)}
               size="small"
             />
@@ -916,7 +939,7 @@ export default function RolesPage() {
                       )
                 }
                 danger={record.enabled}
-                disabled={record.system}
+                disabled={record.system || !access.canUpdateRoles}
                 icon={
                   record.enabled ? <StopOutlined /> : <CheckCircleOutlined />
                 }
@@ -954,7 +977,7 @@ export default function RolesPage() {
                   { name: record.name },
                 )}
                 danger
-                disabled={record.system}
+                disabled={record.system || !access.canDeleteRoles}
                 icon={<DeleteOutlined />}
                 size="small"
               />
@@ -993,6 +1016,7 @@ export default function RolesPage() {
             key="create"
             type="primary"
             icon={<PlusOutlined />}
+            disabled={!access.canCreateRoles}
             onClick={openCreateForm}
           >
             {formatMessage('pages.system.roles.actions.new', 'New')}
@@ -1004,12 +1028,14 @@ export default function RolesPage() {
           >
             {formatMessage('pages.system.roles.actions.refresh', 'Refresh')}
           </Button>,
-          <CurrentPageExportButton<RoleSummary>
-            key="export"
-            columns={exportColumns}
-            resource="core-roles"
-            rows={filteredRows}
-          />,
+          access.canExportRoles ? (
+            <CurrentPageExportButton<RoleSummary>
+              key="export"
+              columns={exportColumns}
+              resource="core-roles"
+              rows={filteredRows}
+            />
+          ) : null,
         ]}
         pagination={{ pageSize: 10 }}
         dataSource={filteredRows}
@@ -1048,6 +1074,14 @@ export default function RolesPage() {
         width={720}
       >
         <Form<RoleFormValues> form={form} layout="vertical">
+          {formError && (
+            <Alert
+              style={{ marginBlockEnd: 16 }}
+              type="error"
+              showIcon
+              message={formError}
+            />
+          )}
           <Form.Item
             label={formatMessage('pages.system.roles.fields.code', 'Code')}
             name="code"

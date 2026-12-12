@@ -38,6 +38,7 @@ import {
   RequireAuthenticated,
   RequirePermission,
 } from '../rbac/permissions.decorator';
+import { requireRequestActor } from '../rbac/request-actor';
 import {
   AuditLogPageDto,
   AuditLogQueryDto,
@@ -338,6 +339,7 @@ export class SystemManagementController {
 
   @Get('dict-data/simple-list')
   @ApiTags('Core Dictionaries')
+  @RequireAuthenticated()
   @ApiOkResponse({ type: [DictDataOptionDto] })
   listDictDataOptions(
     @Query() query: DictDataOptionQueryDto,
@@ -576,7 +578,10 @@ export class SystemManagementController {
   rotateConfigVaultKey(
     @Body() body: RotateSystemConfigVaultKeyDto,
   ): Promise<SystemConfigVaultKeyRotationDto> {
-    return this.config.rotateConfigVaultKey(body);
+    return this.config.rotateConfigVaultKey({
+      ...body,
+      rotatedBy: requireRequestActor(),
+    });
   }
 
   @Get('config/:key/secret-versions')
@@ -597,7 +602,10 @@ export class SystemManagementController {
     @Param('key') key: string,
     @Body() body: RotateSystemConfigSecretDto,
   ): Promise<SystemConfigSecretVersionDto> {
-    return this.config.rotateSecretConfig(key, body);
+    return this.config.rotateSecretConfig(key, {
+      ...body,
+      rotatedBy: requireRequestActor(),
+    });
   }
 
   @Get('config/:key')
@@ -980,6 +988,7 @@ export class SystemManagementController {
 
   @Get('depts/simple-list')
   @ApiTags('Core Departments')
+  @RequireAuthenticated()
   @ApiOkResponse({ type: [SystemDeptOptionDto] })
   listDeptOptions(): Promise<readonly SystemDeptOptionDto[]> {
     return this.depts.listDeptOptions();
@@ -1048,6 +1057,7 @@ export class SystemManagementController {
 
   @Get('posts/simple-list')
   @ApiTags('Core Posts')
+  @RequireAuthenticated()
   @ApiOkResponse({ type: [SystemPostOptionDto] })
   listPostOptions(): Promise<readonly SystemPostOptionDto[]> {
     return this.posts.listPostOptions();
@@ -1167,7 +1177,10 @@ export class SystemManagementController {
   @RequirePermission('core:file:create')
   @ApiOkResponse({ type: FileAssetDto })
   createFileAsset(@Body() body: CreateFileAssetDto): Promise<FileAssetDto> {
-    return this.repository.createFileAsset(body);
+    return this.repository.createFileAsset({
+      ...body,
+      uploadedBy: requireRequestActor(),
+    });
   }
 
   @Post('files/upload')
@@ -1183,7 +1196,7 @@ export class SystemManagementController {
       mimeType: body.mimeType,
       originalName: body.originalName,
       sizeBytes: content.byteLength,
-      uploadedBy: body.uploadedBy,
+      uploadedBy: requireRequestActor(),
     });
 
     try {
@@ -1210,7 +1223,13 @@ export class SystemManagementController {
     @Param('id') id: string,
     @Body() body: UpdateFileAssetDto,
   ): Promise<FileAssetDto> {
-    return this.repository.updateFileAsset(id, body);
+    // Metadata changes must preserve the original uploader.
+    const { originalName, mimeType, checksum } = body;
+    return this.repository.updateFileAsset(id, {
+      originalName,
+      mimeType,
+      checksum,
+    });
   }
 
   @Delete('files/:id')

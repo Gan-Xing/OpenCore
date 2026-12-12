@@ -1,3 +1,4 @@
+import { createCollaborationMember } from './collaboration-member';
 import {
   assertArray,
   assertEqual,
@@ -19,6 +20,7 @@ let token: string | undefined;
 let createdMessageId: string | undefined;
 
 async function main() {
+  let cleanupMember: (() => Promise<void>) | undefined;
   try {
     await request('/health/live', { expected: [200] });
     await request('/health/ready', { expected: [200] });
@@ -69,12 +71,29 @@ async function main() {
     );
     assertEqual(seededDetail.status, 'unread', 'seeded message status');
 
+    const peer = await createCollaborationMember(smoke, token, [
+      'collaboration:message:read',
+      'collaboration:message:update',
+      'collaboration:message:delete',
+    ]);
+    cleanupMember = peer.cleanup;
+    await smoke.apiRequest('/collaboration/messages', {
+      token,
+      method: 'POST',
+      expected: [400],
+      body: {
+        title: 'Invalid target',
+        body: 'test',
+        recipient: 'nonmember-' + runSafeId,
+        sender: username,
+      },
+    });
     const created = await clients.collaboration.createMessage(token, {
       body: 'Collaboration messages smoke body.',
       businessId: runId,
       businessType: 'smoke',
-      recipient: 'ops',
-      sender: username,
+      recipient: peer.username,
+      sender: 'incorrect-sender',
       title: `Smoke message ${runId}`,
     });
     createdMessageId = assertString(created.id, 'created message id');
@@ -82,8 +101,19 @@ async function main() {
     assertEqual(created.status, 'unread', 'created message status');
     assertEqual(created.businessId, runId, 'created message business id');
 
-    const listedCreated = await clients.collaboration.listMessages(token, {
-      recipient: 'ops',
+    assertEqual(created.sender, username, 'authenticated sender');
+    await smoke.apiRequest(`/collaboration/messages/${createdMessageId}`, {
+      token,
+      expected: [404],
+    });
+    const filtered = await clients.collaboration.listMessages(token, {
+      recipient: peer.username,
+    });
+    assertPageExcludesId(filtered, createdMessageId, 'peer inbox private');
+    const before = await clients.collaboration.getSummary(peer.token);
+    assertEqual(before.messages.unread, 1, 'new peer unread messages');
+    const listedCreated = await clients.collaboration.listMessages(peer.token, {
+      recipient: peer.username,
       status: 'unread',
     });
     assertPageContainsId(
@@ -93,53 +123,65 @@ async function main() {
     );
 
     const detail = await clients.collaboration.getMessage(
-      token,
+      peer.token,
       createdMessageId,
     );
     assertEqual(detail.id, createdMessageId, 'created message detail id');
 
     const read = await clients.collaboration.markMessageRead(
-      token,
+      peer.token,
       createdMessageId,
     );
     assertEqual(read.status, 'read', 'read message status');
     assertString(read.readAt, 'read message readAt');
 
     const repeatedRead = await clients.collaboration.markMessageRead(
-      token,
+      peer.token,
       createdMessageId,
     );
     assertEqual(repeatedRead.status, 'read', 'repeat read message status');
     assertString(repeatedRead.readAt, 'repeat read message readAt');
+    assertEqual(repeatedRead.readAt, read.readAt, 'first receipt retained');
 
     const archived = await clients.collaboration.archiveMessage(
-      token,
+      peer.token,
       createdMessageId,
     );
     assertEqual(archived.status, 'archived', 'archived message status');
     assertString(archived.archivedAt, 'archived message archivedAt');
 
-    const listedArchived = await clients.collaboration.listMessages(token, {
-      recipient: 'ops',
-      status: 'archived',
-    });
+    const listedArchived = await clients.collaboration.listMessages(
+      peer.token,
+      {
+        recipient: peer.username,
+        status: 'archived',
+      },
+    );
     assertPageContainsId(listedArchived, createdMessageId, 'archived messages');
 
-    await clients.collaboration.deleteMessage(token, createdMessageId);
+    await clients.collaboration.deleteMessage(peer.token, createdMessageId);
     await smoke.apiRequest(
       `/collaboration/messages/${encodeURIComponent(createdMessageId)}`,
       {
         expected: [404],
-        token,
+        token: peer.token,
       },
     );
-    const postDeleteList = await clients.collaboration.listMessages(token, {
-      recipient: 'ops',
-    });
+    const postDeleteList = await clients.collaboration.listMessages(
+      peer.token,
+      {
+        recipient: peer.username,
+      },
+    );
     assertPageExcludesId(
       postDeleteList,
       createdMessageId,
       'post-delete message list',
+    );
+    assertEqual(
+      (await clients.collaboration.getSummary(peer.token)).messages.unread,
+      0,
+      'peer unread after read',
     );
     createdMessageId = undefined;
 
@@ -161,6 +203,8 @@ async function main() {
               ]
             : []),
           'auth.login',
+          'collaboration.messages.member-only-inbox',
+          'collaboration.messages.authenticated-sender',
           'collaboration.messages.foreign-hidden',
           'collaboration.summary.seeded',
           'collaboration.messages.seeded-list-detail',
@@ -176,6 +220,7 @@ async function main() {
       }),
     );
   } finally {
+    await cleanupMember?.();
     await cleanupCreatedMessage();
     await cleanupForeignTenantMessage().catch(() => undefined);
     await disconnectSmokePrisma().catch(() => undefined);

@@ -606,6 +606,7 @@ export function createQueueStatusFixture(): QueueStatusList {
 export function createOpenApiDriftFixture(): OpenApiDriftStatus {
   return {
     status: 'configured',
+    swaggerPath: '/api/docs',
     snapshotPath: 'packages/contracts/openapi/opencore-api.json',
     exportCommand: 'pnpm openapi:export',
     driftCheckCommand: 'pnpm openapi:check',

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { getRequestContext } from '@opencore/core';
 import { randomUUID } from 'node:crypto';
 import type { SystemNoticeInboxRecord } from './system-notice.repository';
 
@@ -25,33 +26,38 @@ export type SystemNoticeRealtimeListener = (
 export class SystemNoticeRealtimeService {
   private readonly subscribers = new Map<
     string,
-    Set<SystemNoticeRealtimeListener>
+    Map<string, Set<SystemNoticeRealtimeListener>>
   >();
 
   subscribe(
     userId: string,
     listener: SystemNoticeRealtimeListener,
   ): () => void {
-    const listeners = this.subscribers.get(userId) ?? new Set();
+    const tenantId = getRequestContext()?.tenantId ?? 'tenant_root';
+    const users =
+      this.subscribers.get(tenantId) ??
+      new Map<string, Set<SystemNoticeRealtimeListener>>();
+    const listeners =
+      users.get(userId) ?? new Set<SystemNoticeRealtimeListener>();
     listeners.add(listener);
-    this.subscribers.set(userId, listeners);
+    users.set(userId, listeners);
+    this.subscribers.set(tenantId, users);
 
     return () => {
-      listeners.delete(listener);
-      if (listeners.size === 0) {
-        this.subscribers.delete(userId);
-      }
+      if (!listeners.delete(listener)) return;
+      if (listeners.size === 0) users.delete(userId);
+      if (users.size === 0) this.subscribers.delete(tenantId);
     };
   }
 
   getSubscribedUserIds(): readonly string[] {
-    return [...this.subscribers.entries()]
-      .filter(([, listeners]) => listeners.size > 0)
-      .map(([userId]) => userId);
+    const tenantId = getRequestContext()?.tenantId ?? 'tenant_root';
+    return [...(this.subscribers.get(tenantId)?.keys() ?? [])];
   }
 
   publish(userId: string, event: SystemNoticeRealtimeEvent): void {
-    for (const listener of this.subscribers.get(userId) ?? []) {
+    const tenantId = getRequestContext()?.tenantId ?? 'tenant_root';
+    for (const listener of this.subscribers.get(tenantId)?.get(userId) ?? []) {
       listener(event);
     }
   }

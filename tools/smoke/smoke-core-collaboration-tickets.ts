@@ -13,7 +13,8 @@ const { apiPrefix, baseUrl, checkDocs, clients, request, username } = smoke;
 const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const runSafeId = runId.replace(/[^a-z0-9]/gi, '_').toLowerCase();
 const ROOT_TENANT_ID = 'tenant_root';
-const FOREIGN_TENANT_ID = 'tenant_collaboration_ticket_smoke_foreign';
+const FOREIGN_TENANT_ID = `tenant_tickets_${runSafeId}`;
+const MEMBER_USERNAME = `ticket_${runSafeId}`;
 const FOREIGN_TICKET_ID = `ticket_foreign_${runSafeId}`;
 const FOREIGN_CATEGORY_ID = `ticket_cat_foreign_${runSafeId}`;
 const TICKET_SLA_JOB_CODE = 'collaboration.ticket-sla-reminders';
@@ -99,9 +100,8 @@ async function main() {
     assertArray(seededDetail.transitions, 'seeded ticket transitions');
 
     const created = await clients.collaboration.createTicket(token, {
-      assignee: 'admin',
       categoryId: 'ticket_cat_support',
-      createdBy: username,
+      createdBy: 'wrong-creator',
       description: 'Collaboration tickets smoke description.',
       dueAt: '2026-07-01T00:00:00.000Z',
       priority: 'medium',
@@ -114,6 +114,13 @@ async function main() {
     assertEqual(created.priority, 'medium', 'created ticket priority');
     assertString(created.number, 'created ticket number');
     assertPageContainsStatus(created.transitions, 'new', 'created transition');
+    assertEqual(created.createdBy, username, 'authenticated creator');
+    assertEqual(
+      created.transitions[0]?.actor,
+      username,
+      'authenticated creation event',
+    );
+    await assertAssigneeScope(token, createdTicketId);
 
     const updated = await clients.collaboration.updateTicket(
       token,
@@ -129,20 +136,49 @@ async function main() {
       token,
       createdTicketId,
       {
-        actor: username,
+        actor: 'wrong-actor',
         assignee: username,
         comment: 'smoke assignment',
       },
     );
     assertEqual(assigned.assignee, username, 'assigned ticket assignee');
-
-    const processing = await clients.collaboration.changeTicketStatus(
+    assertEqual(
+      assigned.transitions.at(-1)?.actor,
+      username,
+      'authenticated assignment',
+    );
+    const retry = await clients.collaboration.assignTicket(
       token,
       createdTicketId,
       {
-        actor: username,
-        status: 'processing',
+        assignee: username,
+        comment: 'smoke assignment',
       },
+    );
+    assertEqual(
+      retry.transitions.length,
+      assigned.transitions.length,
+      'assignment retry',
+    );
+
+    const [processing, duplicate] = await Promise.all([
+      clients.collaboration.changeTicketStatus(token, createdTicketId, {
+        status: 'processing',
+      }),
+      clients.collaboration.changeTicketStatus(token, createdTicketId, {
+        actor: 'wrong-actor',
+        status: 'processing',
+      }),
+    ]);
+    assertEqual(
+      duplicate.transitions.length,
+      assigned.transitions.length + 1,
+      'concurrent status retry',
+    );
+    assertEqual(
+      processing.transitions.at(-1)?.actor,
+      username,
+      'authenticated status',
     );
     assertEqual(processing.status, 'processing', 'processing ticket status');
 
@@ -204,9 +240,14 @@ async function main() {
       token,
       createdTicketId,
       {
-        author: username,
+        author: 'wrong-author',
         body: 'Smoke ticket comment.',
       },
+    );
+    assertEqual(
+      commented.comments.at(-1)?.author,
+      username,
+      'authenticated comment',
     );
     if (!commented.comments.some((comment) => comment.body.includes('Smoke'))) {
       throw new Error('Created ticket comment was not returned');
@@ -218,24 +259,7 @@ async function main() {
     );
     await assertTicketNotificationDelivered(created.number, 'commented');
 
-    const attached = await clients.collaboration.addTicketAttachment(
-      token,
-      createdTicketId,
-      {
-        mimeType: 'text/plain',
-        originalName: `ticket-${runSafeId}.txt`,
-        sizeBytes: 64,
-        storageKey: `tenant/${ROOT_TENANT_ID}/tickets/${runSafeId}.txt`,
-        uploadedBy: username,
-      },
-    );
-    if (
-      !attached.attachments.some((attachment) =>
-        attachment.storageKey.includes(runSafeId),
-      )
-    ) {
-      throw new Error('Created ticket attachment was not returned');
-    }
+    await assertTicketAttachment(token, createdTicketId);
 
     const overdueTicket = await clients.collaboration.createTicket(token, {
       assignee: username,
@@ -525,6 +549,9 @@ async function main() {
             : []),
           'auth.login',
           'collaboration.tickets.foreign-hidden',
+          'collaboration.tickets.authenticated-identity',
+          'collaboration.tickets.assignee-scope',
+          'collaboration.tickets.action-retry',
           'collaboration.tickets.seeded-list-detail',
           'collaboration.tickets.create',
           'collaboration.tickets.update',
@@ -535,6 +562,7 @@ async function main() {
           'collaboration.tickets.reopen',
           'collaboration.tickets.comment',
           'collaboration.tickets.attachment',
+          'collaboration.tickets.attachment-download-retry-scope',
           'collaboration.tickets.sla-overdue-filter',
           'collaboration.tickets.sla-reminder-notification',
           'collaboration.tickets.sla-scheduler-registry',
@@ -592,9 +620,22 @@ async function cleanupCreatedTickets(ids: readonly string[]) {
     return;
   }
 
-  await getSmokePrisma().ticket.deleteMany({
-    where: { id: { in: [...ids] } },
+  const prisma = getSmokePrisma();
+  const where = { tenantId: ROOT_TENANT_ID, id: { in: [...ids] } };
+  const created = await prisma.ticket.findMany({
+    where,
+    select: { number: true },
   });
+  if (!created.length) return;
+  await prisma.systemNotice.deleteMany({
+    where: {
+      tenantId: ROOT_TENANT_ID,
+      OR: created.map(({ number }) => ({
+        title: { startsWith: 'Ticket ', endsWith: `: ${number}` },
+      })),
+    },
+  });
+  await prisma.ticket.deleteMany({ where });
 }
 
 async function seedForeignTenantTicket() {
@@ -604,15 +645,15 @@ async function seedForeignTenantTicket() {
   await prisma.tenant.upsert({
     where: { id: FOREIGN_TENANT_ID },
     update: {
-      code: 'collab-ticket-smoke-foreign',
-      slug: 'collab-ticket-smoke-foreign',
+      code: `ticket-${runSafeId.replaceAll('_', '-')}`,
+      slug: `ticket-${runSafeId.replaceAll('_', '-')}`,
       name: 'Collaboration Ticket Smoke Foreign',
       status: 'active',
     },
     create: {
       id: FOREIGN_TENANT_ID,
-      code: 'collab-ticket-smoke-foreign',
-      slug: 'collab-ticket-smoke-foreign',
+      code: `ticket-${runSafeId.replaceAll('_', '-')}`,
+      slug: `ticket-${runSafeId.replaceAll('_', '-')}`,
       name: 'Collaboration Ticket Smoke Foreign',
       status: 'active',
     },
@@ -647,6 +688,160 @@ async function seedForeignTenantTicket() {
       actor: 'foreign-admin',
       comment: 'created',
     },
+  });
+}
+
+async function assertTicketAttachment(token: string, ticketId: string) {
+  const filename = `ticket-${runSafeId}.txt`;
+  const content = `Ticket attachment ${runSafeId}`;
+  const file = await clients.system.uploadFileAsset(token, {
+    mimeType: 'text/plain',
+    originalName: filename,
+    contentBase64: Buffer.from(content).toString('base64'),
+    uploadedBy: username,
+  });
+  try {
+    const body = {
+      originalName: file.originalName,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+      storageKey: file.storageKey,
+      uploadedBy: 'wrong-uploader',
+    };
+    const path =
+      `/collaboration/tickets/${encodeURIComponent(ticketId)}/attachments` as const;
+    const foreignKey = `runtime/tenant/${FOREIGN_TENANT_ID}/file-assets/${filename}`;
+    await getSmokePrisma().fileAsset.create({
+      data: {
+        ...body,
+        tenantId: FOREIGN_TENANT_ID,
+        storageKey: foreignKey,
+      },
+    });
+    for (const invalid of [
+      { ...body, storageKey: foreignKey },
+      { ...body, sizeBytes: file.sizeBytes + 1 },
+    ]) {
+      await smoke.apiRequest(path, {
+        method: 'POST',
+        token,
+        body: invalid,
+        expected: [400],
+      });
+    }
+    const attached = await clients.collaboration.addTicketAttachment(
+      token,
+      ticketId,
+      body,
+    );
+    assertEqual(attached.attachments.length, 1, 'valid ticket attachment');
+    assertEqual(
+      attached.attachments[0].uploadedBy,
+      username,
+      'authenticated uploader',
+    );
+    assertEqual(attached.attachments[0].fileId, file.id, 'same-company file');
+    assertEqual(
+      attached.attachments[0].storageKey,
+      file.storageKey,
+      'stored file key',
+    );
+    const retried = await clients.collaboration.addTicketAttachment(
+      token,
+      ticketId,
+      body,
+    );
+    assertEqual(retried.attachments.length, 1, 'ticket attachment retry');
+    const downloaded = await smoke.apiRequest<string>(
+      clients.system.getFileDownloadPath(file.id),
+      { token },
+    );
+    assertEqual(downloaded, content, 'ticket attachment download');
+  } finally {
+    await clients.system.deleteFile(token, file.id);
+  }
+  const historical = await clients.collaboration.getTicket(token, ticketId);
+  assertEqual(
+    historical.attachments[0].fileId,
+    undefined,
+    'deleted file unavailable',
+  );
+}
+
+async function assertAssigneeScope(token: string, ticketId: string) {
+  const prisma = getSmokePrisma();
+  const member = await prisma.user.create({
+    data: {
+      username: MEMBER_USERNAME,
+      passwordHash: 'unusable',
+      displayName: 'Ticket assignee scope check',
+      tenantMemberships: { create: { tenantId: FOREIGN_TENANT_ID } },
+    },
+  });
+  const path =
+    `/collaboration/tickets/${encodeURIComponent(ticketId)}` as const;
+  const body = { assignee: member.username };
+  await smoke.apiRequest(`${path}/assign`, {
+    method: 'PATCH',
+    body,
+    token,
+    expected: [400],
+  });
+  await smoke.apiRequest(path, {
+    method: 'PATCH',
+    body,
+    token,
+    expected: [400],
+  });
+  await smoke.apiRequest('/collaboration/tickets', {
+    method: 'POST',
+    body: { ...body, title: 'Invalid assignee', description: runId },
+    token,
+    expected: [400],
+  });
+  const membership = await prisma.tenantMembership.create({
+    data: { tenantId: ROOT_TENANT_ID, userId: member.id, status: 'suspended' },
+  });
+  await smoke.apiRequest(`${path}/assign`, {
+    method: 'PATCH',
+    body,
+    token,
+    expected: [400],
+  });
+  const untouched = await clients.collaboration.getTicket(token, ticketId);
+  assertEqual(
+    untouched.transitions.length,
+    1,
+    'rejected assignments leave history intact',
+  );
+  assertEqual(
+    untouched.assignee,
+    undefined,
+    'rejected assignments leave assignee intact',
+  );
+  await prisma.tenantMembership.update({
+    where: { id: membership.id },
+    data: { status: 'active' },
+  });
+  const updated = await clients.collaboration.assignTicket(
+    token,
+    ticketId,
+    body,
+  );
+  assertEqual(
+    updated.assignee,
+    member.username,
+    'active local member may be assigned',
+  );
+  await prisma.user.update({
+    where: { id: member.id },
+    data: { enabled: false },
+  });
+  await smoke.apiRequest(`${path}/assign`, {
+    method: 'PATCH',
+    body,
+    token,
+    expected: [400],
   });
 }
 
@@ -816,6 +1011,7 @@ async function cleanupForeignTenantTicket() {
   await prisma.ticketCategory.deleteMany({
     where: { id: FOREIGN_CATEGORY_ID },
   });
+  await prisma.user.deleteMany({ where: { username: MEMBER_USERNAME } });
   await prisma.tenant.deleteMany({ where: { id: FOREIGN_TENANT_ID } });
 }
 

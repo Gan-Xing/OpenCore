@@ -114,6 +114,12 @@ export class TicketAttachmentDto {
   @ApiProperty()
   id!: string;
 
+  @ApiProperty({
+    required: false,
+    description: 'Available tenant file asset for download',
+  })
+  fileId?: string;
+
   @ApiProperty()
   tenantId!: string;
 
@@ -320,8 +326,8 @@ export class CreateTicketDto {
   @ApiProperty({ required: false })
   categoryId?: string;
 
-  @ApiProperty()
-  createdBy!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  createdBy?: string;
 
   @ApiProperty({ required: false })
   assignee?: string;
@@ -366,8 +372,8 @@ export class AssignTicketDto {
   @ApiProperty()
   assignee!: string;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   comment?: string;
@@ -377,24 +383,24 @@ export class ChangeTicketStatusDto {
   @ApiProperty({ enum: TICKET_STATUSES })
   status!: TicketStatus;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   comment?: string;
 }
 
 export class TicketActionDto {
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   comment?: string;
 }
 
 export class CreateTicketCommentDto {
-  @ApiProperty()
-  author!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  author?: string;
 
   @ApiProperty()
   body!: string;
@@ -413,8 +419,8 @@ export class CreateTicketAttachmentDto {
   @ApiProperty()
   storageKey!: string;
 
-  @ApiProperty()
-  uploadedBy!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  uploadedBy?: string;
 }
 
 export class BatchAssignTicketsDto {
@@ -424,8 +430,8 @@ export class BatchAssignTicketsDto {
   @ApiProperty()
   assignee!: string;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   comment?: string;
@@ -435,8 +441,8 @@ export class BatchTicketActionDto {
   @ApiProperty({ type: [String] })
   ids!: string[];
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   comment?: string;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { runWithRequestContext } from '@opencore/core';
 import { PrismaService } from '@opencore/database';
+import { PrismaRbacRepository } from '../rbac/prisma-rbac.repository';
 import { TenantFoundationService } from './tenant.service';
 
 const ROOT_TENANT_ID = 'tenant_root';
@@ -159,6 +160,103 @@ describe('TenantFoundationService membership assignments', () => {
       'TENANT_PLAN_IN_USE',
     );
   });
+
+  it('provisions the first administrator with only tenant-scoped plan permissions', async () => {
+    const plan = await service.createTenantPlan({
+      code: planCode,
+      name: 'Company',
+      moduleCodes: [
+        'core.dashboard',
+        'core.user',
+        'core.role',
+        'core.tenant',
+        'core.menu',
+      ],
+    });
+    const body = {
+      code: managedTenantCode,
+      slug: managedTenantSlug,
+      name: 'Company',
+      planCode,
+      owner: {
+        username: ownerUsername,
+        displayName: 'Company owner',
+        password: 'test.company.123',
+      },
+    };
+    const company = await service.createTenant(body);
+    expect(company).toMatchObject({
+      activeMembershipCount: 1,
+      ownerUsernames: [ownerUsername],
+    });
+    const [owner] = await service.listTenantMembers(company.id);
+    expect(owner).toMatchObject({
+      isOwner: true,
+      status: 'active',
+      roleCodes: ['tenant-owner'],
+    });
+    const rbac = new PrismaRbacRepository(prisma);
+    const [membership] = await rbac.listTenantMembershipsForUser(owner.userId);
+    expect(membership.permissionCodes).toEqual(
+      expect.arrayContaining(['core:user:create', 'core:role:create']),
+    );
+    expect(membership.permissionCodes).not.toContain('core:dept:create');
+    expect(membership.permissionCodes).not.toContain('core:menu:update');
+    expect(
+      membership.permissionCodes?.some((code) => code.startsWith('platform:')),
+    ).toBe(false);
+    expect(
+      await prisma.userRole.count({ where: { userId: owner.userId } }),
+    ).toBe(0);
+    await expectHttpExceptionCode(
+      service.createTenant(body),
+      'TENANT_CODE_EXISTS',
+    );
+    expect(await service.listTenantMembers(company.id)).toHaveLength(1);
+
+    await service.updateTenantPlan(plan.id, {
+      moduleCodes: ['core.dashboard', 'core.user', 'core.dept'],
+    });
+    const [upgraded] = await rbac.listTenantMembershipsForUser(owner.userId);
+    expect(upgraded.permissionCodes).toContain('core:dept:create');
+    expect(upgraded.permissionCodes).not.toContain('core:role:create');
+    await service.updateTenant(company.id, { planCode: 'system.full' });
+    const [full] = await rbac.listTenantMembershipsForUser(owner.userId);
+    expect(full.permissionCodes).toContain('core:role:create');
+    expect(full.permissionCodes).not.toContain('platform:tenant:create');
+  });
+
+  it('rolls back failed onboarding and accepts a corrected submission', async () => {
+    const body = {
+      code: managedTenantCode,
+      slug: managedTenantSlug,
+      name: 'Company',
+      planCode: 'system.full',
+      owner: {
+        username,
+        displayName: 'Company owner',
+        password: 'test.company.123',
+      },
+    };
+    await expectHttpExceptionCode(
+      service.createTenant(body),
+      'TENANT_OWNER_ALREADY_EXISTS',
+    );
+    expect(
+      await prisma.tenant.count({ where: { code: managedTenantCode } }),
+    ).toBe(0);
+    body.owner.username = ownerUsername;
+    await expectHttpExceptionCode(
+      service.createTenant({ ...body, accountLimit: 0 }),
+      'TENANT_MEMBER_ACCOUNT_LIMIT_REACHED',
+    );
+    expect(
+      await prisma.user.count({ where: { username: ownerUsername } }),
+    ).toBe(0);
+    await expect(service.createTenant(body)).resolves.toMatchObject({
+      ownerUsernames: [ownerUsername],
+    });
+  }, 30000);
 
   it('manages tenant lifecycle without hard delete API', async () => {
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString();

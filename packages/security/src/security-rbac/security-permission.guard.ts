@@ -49,6 +49,8 @@ export class SecurityPermissionGuard implements CanActivate {
     setRequestActorContext({
       accessMode: user.accessMode,
       actorUserId: user.id,
+      actorUsername: user.username,
+      actorPermissionCodes: user.permissionCodes,
       membershipId: user.activeMembership?.id,
       tenantId: user.activeTenant?.id,
     });

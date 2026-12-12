@@ -3,7 +3,8 @@ import {
   ProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
+import { useAccess, useIntl } from '@umijs/max';
+import { RetryOutboxButton } from './RetryOutboxButton';
 import type {
   IntegrationOutboxProcessResult,
   IntegrationOutboxSummary,
@@ -40,6 +41,10 @@ import {
   type CurrentPageFilterOption,
   type CurrentPageSearchField,
 } from '../shared/CurrentPageFilters';
+import {
+  DeliveryTestModal,
+  type DeliveryTestValues,
+} from './DeliveryTestModal';
 import { ReadOnlyDetailDrawer } from '../shared/ReadOnlyDetailDrawer';
 
 const MAIL_MANAGE_PERMISSION_MARKER = 'integration:mail:manage';
@@ -78,20 +83,12 @@ function buildPreviewPayload(
   return Object.keys(payload).length > 0 ? payload : { name: 'Admin' };
 }
 
-function selectMailProviderCode(
-  outboxRows: readonly IntegrationOutboxSummary[],
-  templateCode: string,
-): string {
-  return (
-    outboxRows.find((message) => message.templateCode === templateCode)
-      ?.providerCode ??
-    outboxRows[0]?.providerCode ??
-    'mail.sandbox'
-  );
-}
-
 export default function MailIntegrationPage() {
   const intl = useIntl();
+  const access = useAccess();
+  const canManage = access.canManageMailIntegration;
+  const [testTemplate, setTestTemplate] =
+    useState<IntegrationTemplateSummary>();
   const [templates, setTemplates] = useState<
     readonly IntegrationTemplateSummary[]
   >([]);
@@ -439,11 +436,12 @@ export default function MailIntegrationPage() {
         limit: 25,
       });
       setLastProcess(result);
-      message.success(
+      const notify = result.failedCount ? message.warning : message.info;
+      notify(
         formatMessage(
           'pages.integrations.mail.messages.processed',
-          'Mail outbox processed: attempted {count}',
-          { count: result.attemptedCount },
+          'Mail outbox processed: attempted {count}, failed {failed}',
+          { count: result.attemptedCount, failed: result.failedCount },
         ),
       );
       await loadMailOperations();
@@ -461,30 +459,42 @@ export default function MailIntegrationPage() {
     }
   };
 
-  const sendTestMessage = async (record: IntegrationTemplateSummary) => {
-    const outbox = outboxRows.find(
-      (message) => message.templateCode === record.code,
-    );
+  const sendTestMessage = async (
+    record: IntegrationTemplateSummary,
+    values: DeliveryTestValues,
+  ) => {
+    if (!canManage || testSendingCode) return;
     setTestSendingCode(record.code);
     try {
       const result = await sendOpenCoreIntegrationTestOutbox('mail', {
-        providerCode: selectMailProviderCode(outboxRows, record.code),
+        providerCode: values.providerCode.trim(),
         templateCode: record.code,
-        recipient: 'admin@example.test',
-        payload: buildPreviewPayload(record, outbox),
+        recipient: values.recipient.trim(),
+        payload: buildPreviewPayload(record),
         reason: 'Admin mail test-send',
       });
 
       setSelected(record);
       setSelectedOutbox(result.message);
       setLastTestSend(result);
-      message.success(
-        formatMessage(
-          'pages.integrations.mail.messages.testSent',
-          'Mail test-send {status}.',
-          { status: result.status },
-        ),
-      );
+      setTestTemplate(undefined);
+      if (result.status === 'failed') {
+        message.error(
+          result.error ||
+            formatMessage(
+              'pages.integrations.test.failed',
+              'Test delivery failed.',
+            ),
+        );
+      } else {
+        message.info(
+          formatMessage(
+            'pages.integrations.mail.messages.testSent',
+            'Mail test-send {status}.',
+            { status: result.status },
+          ),
+        );
+      }
       await loadMailOperations();
     } catch (error: unknown) {
       message.error(
@@ -561,7 +571,8 @@ export default function MailIntegrationPage() {
         <Button
           key="test-send"
           loading={testSendingCode === record.code}
-          onClick={() => void sendTestMessage(record)}
+          disabled={!canManage || !record.enabled}
+          onClick={() => setTestTemplate(record)}
           size="small"
           title={MAIL_MANAGE_PERMISSION_MARKER}
           type="link"
@@ -631,9 +642,12 @@ export default function MailIntegrationPage() {
       title: formatMessage('pages.integrations.mail.actions.column', 'Action'),
       valueType: 'option',
       render: (_, record) => (
-        <a onClick={() => void openOutboxDetail(record.id)}>
-          {formatMessage('pages.integrations.mail.actions.detail', 'Detail')}
-        </a>
+        <Space>
+          <a onClick={() => void openOutboxDetail(record.id)}>
+            {formatMessage('pages.integrations.mail.actions.detail', 'Detail')}
+          </a>
+          <RetryOutboxButton record={record} onQueued={loadMailOperations} />
+        </Space>
       ),
     },
   ];
@@ -732,6 +746,7 @@ export default function MailIntegrationPage() {
           </Button>,
           <Button
             key="process"
+            disabled={!canManage}
             loading={processing}
             onClick={() => void processQueuedOutbox()}
             title={MAIL_MANAGE_PERMISSION_MARKER}
@@ -768,6 +783,14 @@ export default function MailIntegrationPage() {
           />,
         ]}
       />
+      {testTemplate && (
+        <DeliveryTestModal
+          template={testTemplate}
+          sending={Boolean(testSendingCode)}
+          onCancel={() => setTestTemplate(undefined)}
+          onSend={(values) => void sendTestMessage(testTemplate, values)}
+        />
+      )}
       <ReadOnlyDetailDrawer
         fields={[
           {

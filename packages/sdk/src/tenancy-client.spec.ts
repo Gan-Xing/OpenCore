@@ -2,6 +2,24 @@ import type { SdkRequest } from './rbac-client';
 import { createTenancyClient } from './tenancy-client';
 
 describe('createTenancyClient', () => {
+  it('sends the first administrator only in the tenant creation body', async () => {
+    const request = jest.fn().mockResolvedValue({ membershipCount: 1 });
+    const client = createTenancyClient(request);
+    const body = {
+      code: 'vendor',
+      slug: 'vendor',
+      name: 'Vendor',
+      planCode: 'system.full',
+      owner: { username: 'owner', displayName: 'Owner', password: 'temporary' },
+    };
+    await client.createTenant('token', body);
+    expect(request).toHaveBeenCalledWith('/core/tenancy/tenants', {
+      method: 'POST',
+      token: 'token',
+      body,
+    });
+  });
+
   it('uses stable paged tenancy control-plane API paths', async () => {
     const calls: Array<{ path: string; token?: string }> = [];
     const request: SdkRequest = async (path, options) => {

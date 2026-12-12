@@ -7,34 +7,37 @@ datasource db {
 }
 
 model User {
-  id                  String                    @id @default(cuid())
-  username            String                    @unique
-  displayName         String
-  mobile              String?
-  email               String?
-  gender              String?
-  remark              String?
-  passwordHash        String
-  enabled             Boolean                   @default(true)
-  forcePasswordChange Boolean                   @default(false)
-  avatarUrl           String?
-  avatarStorageKey    String?                   @unique
-  avatarMimeType      String?
-  avatarSizeBytes     Int?
-  avatarUpdatedAt     DateTime?
-  legacyDeptTenantId  String                    @default("tenant_root")
-  deptId              String?
-  dept                SystemDept?               @relation(fields: [legacyDeptTenantId, deptId], references: [tenantId, id])
-  roles               UserRole[]
-  posts               UserPost[]
-  tenantMemberships   TenantMembership[]        @relation("TenantMembershipUser")
-  invitedMemberships  TenantMembership[]        @relation("TenantMembershipInvitedBy")
-  createdTenants      Tenant[]                  @relation("TenantCreatedBy")
-  platformRoles       UserPlatformRole[]
-  noticeReads         SystemNoticeReadReceipt[]
-  noticeDeliveries    SystemNoticeDelivery[]
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
+  id                       String                           @id @default(cuid())
+  username                 String                           @unique
+  displayName              String
+  mobile                   String?
+  email                    String?
+  gender                   String?
+  remark                   String?
+  passwordHash             String
+  passwordResetDigest      String?
+  passwordResetExpiresAt   DateTime?
+  enabled                  Boolean                          @default(true)
+  forcePasswordChange      Boolean                          @default(false)
+  avatarUrl                String?
+  avatarStorageKey         String?                          @unique
+  avatarMimeType           String?
+  avatarSizeBytes          Int?
+  avatarUpdatedAt          DateTime?
+  legacyDeptTenantId       String                           @default("tenant_root")
+  deptId                   String?
+  dept                     SystemDept?                      @relation(fields: [legacyDeptTenantId, deptId], references: [tenantId, id])
+  roles                    UserRole[]
+  posts                    UserPost[]
+  tenantMemberships        TenantMembership[]               @relation("TenantMembershipUser")
+  invitedMemberships       TenantMembership[]               @relation("TenantMembershipInvitedBy")
+  createdTenants           Tenant[]                         @relation("TenantCreatedBy")
+  platformRoles            UserPlatformRole[]
+  noticeReads              SystemNoticeReadReceipt[]
+  collaborationNoticeReads CollaborationNoticeReadReceipt[]
+  noticeDeliveries         SystemNoticeDelivery[]
+  createdAt                DateTime                         @default(now())
+  updatedAt                DateTime                         @updatedAt
 
   @@unique([mobile])
   @@unique([email])
@@ -65,76 +68,77 @@ model TenantPlanModule {
 }
 
 model Tenant {
-  id                       String                             @id @default(cuid())
-  code                     String                             @unique
-  slug                     String                             @unique
-  name                     String
-  status                   String                             @default("active")
-  planId                   String?
-  plan                     TenantPlan?                        @relation(fields: [planId], references: [id], onDelete: SetNull)
-  contactName              String?
-  contactMobile            String?
-  accountLimit             Int?
-  expiresAt                DateTime?
-  createdByUserId          String?
-  createdBy                User?                              @relation("TenantCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  memberships              TenantMembership[]
-  membershipRoles          TenantMembershipRole[]
-  membershipPosts          TenantMembershipPost[]
-  roles                    Role[]
-  systemConfigs            SystemConfig[]
-  dictTypes                DictType[]
-  depts                    SystemDept[]
-  posts                    SystemPost[]
-  fileAssets               FileAsset[]
-  systemNotices            SystemNotice[]
-  noticeTemplates          SystemNoticeTemplate[]
-  noticeReceipts           SystemNoticeReadReceipt[]
-  noticeDeliveries         SystemNoticeDelivery[]
-  schedulerJobs            JobDefinition[]
-  schedulerRuns            JobRunLog[]
-  integrationProviders     IntegrationProvider[]
-  integrationAuditLogs     IntegrationProviderAuditLog[]
-  integrationTemplates     IntegrationTemplate[]
-  integrationOutbox        IntegrationOutbox[]
-  integrationOAuthTokens   IntegrationOAuthToken[]
-  integrationOAuthFlows    IntegrationOAuthFlow[]
-  integrationOAuthAudits   IntegrationOAuthCallbackAudit[]
-  webSocketRuntimeEvents   IntegrationWebSocketRuntimeEvent[]
-  collaborationMessages    CollaborationMessage[]
-  collaborationNotices     CollaborationNotice[]
-  collaborationTodos       CollaborationTodo[]
-  collaborationApprovals   CollaborationApprovalLite[]
-  ticketCategories         TicketCategory[]
-  tickets                  Ticket[]
-  ticketComments           TicketComment[]
-  ticketTransitions        TicketTransition[]
-  ticketAttachments        TicketAttachment[]
-  businessTags             BusinessTag[]
-  salesLeads               SalesLead[]
-  businessCustomers        BusinessCustomer[]
-  businessContacts         BusinessContact[]
-  salesOpportunities       SalesOpportunity[]
-  businessProducts         BusinessProduct[]
-  businessQuotes           BusinessQuote[]
-  businessQuoteLines       BusinessQuoteLine[]
-  businessContracts        BusinessContract[]
-  businessReceivables      BusinessReceivable[]
-  businessFollowUps        BusinessFollowUp[]
-  businessTasks            BusinessTask[]
-  businessAttachments      BusinessAttachment[]
-  businessOwnerTransfers   BusinessOwnerTransfer[]
-  businessAuditEvents      BusinessAuditEvent[]
-  businessPoolEntries      BusinessPoolEntry[]
-  businessAssignmentEvents BusinessAssignmentEvent[]
-  businessLifecycleEvents  BusinessLifecycleEvent[]
-  reportDefinitions        ReportDefinition[]
-  auditLogs                AuditLog[]
-  loginLogs                LoginLog[]
-  loginLockouts            LoginLockout[]
-  onlineSessions           OnlineUserSession[]
-  createdAt                DateTime                           @default(now())
-  updatedAt                DateTime                           @updatedAt
+  id                          String                             @id @default(cuid())
+  code                        String                             @unique
+  slug                        String                             @unique
+  name                        String
+  status                      String                             @default("active")
+  planId                      String?
+  plan                        TenantPlan?                        @relation(fields: [planId], references: [id], onDelete: SetNull)
+  contactName                 String?
+  contactMobile               String?
+  accountLimit                Int?
+  expiresAt                   DateTime?
+  createdByUserId             String?
+  createdBy                   User?                              @relation("TenantCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  memberships                 TenantMembership[]
+  membershipRoles             TenantMembershipRole[]
+  membershipPosts             TenantMembershipPost[]
+  roles                       Role[]
+  systemConfigs               SystemConfig[]
+  dictTypes                   DictType[]
+  depts                       SystemDept[]
+  posts                       SystemPost[]
+  fileAssets                  FileAsset[]
+  systemNotices               SystemNotice[]
+  noticeTemplates             SystemNoticeTemplate[]
+  noticeReceipts              SystemNoticeReadReceipt[]
+  collaborationNoticeReceipts CollaborationNoticeReadReceipt[]
+  noticeDeliveries            SystemNoticeDelivery[]
+  schedulerJobs               JobDefinition[]
+  schedulerRuns               JobRunLog[]
+  integrationProviders        IntegrationProvider[]
+  integrationAuditLogs        IntegrationProviderAuditLog[]
+  integrationTemplates        IntegrationTemplate[]
+  integrationOutbox           IntegrationOutbox[]
+  integrationOAuthTokens      IntegrationOAuthToken[]
+  integrationOAuthFlows       IntegrationOAuthFlow[]
+  integrationOAuthAudits      IntegrationOAuthCallbackAudit[]
+  webSocketRuntimeEvents      IntegrationWebSocketRuntimeEvent[]
+  collaborationMessages       CollaborationMessage[]
+  collaborationNotices        CollaborationNotice[]
+  collaborationTodos          CollaborationTodo[]
+  collaborationApprovals      CollaborationApprovalLite[]
+  ticketCategories            TicketCategory[]
+  tickets                     Ticket[]
+  ticketComments              TicketComment[]
+  ticketTransitions           TicketTransition[]
+  ticketAttachments           TicketAttachment[]
+  businessTags                BusinessTag[]
+  salesLeads                  SalesLead[]
+  businessCustomers           BusinessCustomer[]
+  businessContacts            BusinessContact[]
+  salesOpportunities          SalesOpportunity[]
+  businessProducts            BusinessProduct[]
+  businessQuotes              BusinessQuote[]
+  businessQuoteLines          BusinessQuoteLine[]
+  businessContracts           BusinessContract[]
+  businessReceivables         BusinessReceivable[]
+  businessFollowUps           BusinessFollowUp[]
+  businessTasks               BusinessTask[]
+  businessAttachments         BusinessAttachment[]
+  businessOwnerTransfers      BusinessOwnerTransfer[]
+  businessAuditEvents         BusinessAuditEvent[]
+  businessPoolEntries         BusinessPoolEntry[]
+  businessAssignmentEvents    BusinessAssignmentEvent[]
+  businessLifecycleEvents     BusinessLifecycleEvent[]
+  reportDefinitions           ReportDefinition[]
+  auditLogs                   AuditLog[]
+  loginLogs                   LoginLog[]
+  loginLockouts               LoginLockout[]
+  onlineSessions              OnlineUserSession[]
+  createdAt                   DateTime                           @default(now())
+  updatedAt                   DateTime                           @updatedAt
 
   @@index([planId])
   @@index([status, expiresAt])
@@ -672,8 +676,24 @@ model CollaborationNotice {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  readReceipts CollaborationNoticeReadReceipt[]
+
+  @@unique([tenantId, id])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, createdBy, createdAt])
+}
+
+model CollaborationNoticeReadReceipt {
+  tenantId String
+  noticeId String
+  userId   String
+  readAt   DateTime            @default(now())
+  tenant   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  notice   CollaborationNotice @relation(fields: [tenantId, noticeId], references: [tenantId, id], onDelete: Cascade)
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, noticeId, userId])
+  @@index([tenantId, userId, readAt])
 }
 
 model CollaborationTodo {

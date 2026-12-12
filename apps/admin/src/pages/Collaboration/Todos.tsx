@@ -12,7 +12,8 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { TodoSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
+import { MemberSelect } from './MemberSelect';
 import {
   Alert,
   Button,
@@ -49,7 +50,6 @@ import {
 import { ReadOnlyDetailDrawer } from '../shared/ReadOnlyDetailDrawer';
 
 type TodoFormValues = {
-  actor: string;
   assignee: string;
   businessId?: string;
   businessType?: string;
@@ -59,7 +59,6 @@ type TodoFormValues = {
 };
 
 type AssignFormValues = {
-  actor: string;
   assignee: string;
 };
 
@@ -71,7 +70,6 @@ type FormatMessage = (
 
 const TODO_CREATE_PERMISSION_MARKER = 'collaboration:todo:create';
 const TODO_UPDATE_PERMISSION_MARKER = 'collaboration:todo:update';
-const DEFAULT_TODO_ACTOR = 'admin';
 
 const searchFields: CurrentPageSearchField<TodoSummary>[] = [
   'tenantId',
@@ -200,6 +198,16 @@ function createExportColumns(
 
 export default function TodosPage() {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const username = initialState?.currentUser?.username ?? '';
+  const canCreate = Boolean(
+    username &&
+    initialState?.permissions.includes(TODO_CREATE_PERMISSION_MARKER),
+  );
+  const canUpdate = Boolean(
+    username &&
+    initialState?.permissions.includes(TODO_UPDATE_PERMISSION_MARKER),
+  );
   const [createForm] = Form.useForm<TodoFormValues>();
   const [assignForm] = Form.useForm<AssignFormValues>();
   const [rows, setRows] = useState<readonly TodoSummary[]>([]);
@@ -363,8 +371,7 @@ export default function TodosPage() {
 
   const openCreateForm = () => {
     createForm.setFieldsValue({
-      actor: DEFAULT_TODO_ACTOR,
-      assignee: 'admin',
+      assignee: undefined,
       businessId: '',
       businessType: '',
       description: '',
@@ -376,7 +383,6 @@ export default function TodosPage() {
 
   const openAssignForm = (record: TodoSummary) => {
     assignForm.setFieldsValue({
-      actor: DEFAULT_TODO_ACTOR,
       assignee: record.assignee,
     });
     setAssigningTodo(record);
@@ -387,7 +393,7 @@ export default function TodosPage() {
     setSubmitting(true);
     try {
       const created = await createOpenCoreTodo({
-        actor: values.actor.trim(),
+        actor: username,
         assignee: values.assignee.trim(),
         businessId: values.businessId?.trim() || undefined,
         businessType: values.businessType?.trim() || undefined,
@@ -425,7 +431,7 @@ export default function TodosPage() {
     setSubmitting(true);
     try {
       const next = await assignOpenCoreTodo(assigningTodo.id, {
-        actor: values.actor.trim(),
+        actor: username,
         assignee: values.assignee.trim(),
       });
       message.success(
@@ -455,7 +461,7 @@ export default function TodosPage() {
     setActingTodoId(record.id);
     try {
       const next = await completeOpenCoreTodo(record.id, {
-        actor: DEFAULT_TODO_ACTOR,
+        actor: username,
       });
       setSelected(next);
       message.success(
@@ -483,7 +489,7 @@ export default function TodosPage() {
     setActingTodoId(record.id);
     try {
       const next = await cancelOpenCoreTodo(record.id, {
-        actor: DEFAULT_TODO_ACTOR,
+        actor: username,
       });
       setSelected(next);
       message.success(
@@ -597,7 +603,7 @@ export default function TodosPage() {
             type="link"
           />
         </Tooltip>,
-        isTerminalTodo(record.status) ? null : (
+        !canUpdate || isTerminalTodo(record.status) ? null : (
           <Button
             icon={<TeamOutlined />}
             key="assign"
@@ -613,6 +619,8 @@ export default function TodosPage() {
             )}
           </Button>
         ),
+        !canUpdate ||
+        record.assignee !== username ||
         isTerminalTodo(record.status) ? null : (
           <Popconfirm
             key="complete"
@@ -636,7 +644,7 @@ export default function TodosPage() {
             </Button>
           </Popconfirm>
         ),
-        isTerminalTodo(record.status) ? null : (
+        !canUpdate || isTerminalTodo(record.status) ? null : (
           <Popconfirm
             key="cancel"
             onConfirm={() => void cancel(record)}
@@ -749,6 +757,7 @@ export default function TodosPage() {
           <Button
             icon={<PlusOutlined />}
             key="create"
+            disabled={!canCreate}
             onClick={openCreateForm}
             title={TODO_CREATE_PERMISSION_MARKER}
             type="primary"
@@ -899,17 +908,7 @@ export default function TodosPage() {
               name="assignee"
               rules={[requiredRule]}
             >
-              <Input maxLength={80} />
-            </Form.Item>
-            <Form.Item
-              label={formatMessage(
-                'pages.collaboration.common.fields.actor',
-                'Actor',
-              )}
-              name="actor"
-              rules={[requiredRule]}
-            >
-              <Input maxLength={80} />
+              <MemberSelect />
             </Form.Item>
           </Space>
           <Form.Item
@@ -963,17 +962,7 @@ export default function TodosPage() {
             name="assignee"
             rules={[requiredRule]}
           >
-            <Input maxLength={80} />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.collaboration.common.fields.actor',
-              'Actor',
-            )}
-            name="actor"
-            rules={[requiredRule]}
-          >
-            <Input maxLength={80} />
+            <MemberSelect />
           </Form.Item>
         </Form>
       </Modal>

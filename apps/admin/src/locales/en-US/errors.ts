@@ -1,8 +1,22 @@
 export default {
+  'error.BUSINESS_COMMERCE_AMOUNT_INVALID':
+    'Enter a positive amount with up to two decimal places.',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_BALANCE_CHANGED':
+    'The paid total has changed. No payment was recorded. Close this dialog and check the latest payments.',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_STATUS_INVALID':
+    'This receivable has already been paid or canceled.',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_EXCEEDS_AMOUNT':
+    'The payment exceeds the outstanding balance.',
   'error.AUTH_INVALID_CREDENTIALS': 'Invalid username or password.',
   'error.AUTH_USER_UNAVAILABLE': 'The user is disabled or does not exist.',
+  'error.AUTH_RECOVERY_PASSWORD_INVALID':
+    'Enter 8 to 128 characters without leading or trailing spaces.',
+  'error.AUTH_RECOVERY_CODE_INVALID':
+    'The code is invalid or has expired. Request another code.',
+  'error.AUTH_RECOVERY_UNAVAILABLE':
+    'Email recovery is unavailable. Contact your administrator.',
   'error.AUTH_SOCIAL_ACCOUNT_ALREADY_BOUND':
-    'This social account is already bound to another OpenCore user.',
+    'This social account is already bound to another user.',
   'error.AUTH_SOCIAL_ACCOUNT_AMBIGUOUS':
     'This social account has an invalid binding state.',
   'error.AUTH_SOCIAL_FIELD_REQUIRED': 'A social login parameter is required.',
@@ -235,7 +249,7 @@ export default {
   'error.SYSTEM_NOTICE_DELIVERY_PROVIDER_STATUS_INVALID':
     'The notice delivery provider status is invalid.',
   'error.SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID':
-    'The notice delivery recipient is invalid.',
+    'A notice recipient is missing a valid email address or mobile number. Update their profile and retry.',
   'error.SYSTEM_NOTICE_DELIVERY_STATUS_INVALID':
     'The notice delivery status is invalid.',
   'error.SYSTEM_NOTICE_DISPATCH_STATUS_INVALID':
@@ -390,6 +404,14 @@ export default {
     'The WebSocket tenant identifier is invalid.',
   'error.COLLABORATION_MESSAGE_DELETED':
     'The message has already been deleted.',
+  'error.COLLABORATION_RESOURCE_CHANGED':
+    'This record has changed. Refresh and retry.',
+  'error.COLLABORATION_ACTION_FORBIDDEN':
+    'Your account cannot perform this collaboration action.',
+  'error.COLLABORATION_MEMBER_INVALID':
+    'Select active members of this company.',
+  'error.COLLABORATION_NOTICE_WINDOW_INVALID':
+    'Check notice dates and end time.',
   'error.COLLABORATION_MESSAGE_NOT_FOUND': 'The message does not exist.',
   'error.COLLABORATION_MESSAGE_READ_STATUS_INVALID':
     'The message cannot be marked read from its current status.',
@@ -403,6 +425,10 @@ export default {
     'The collaboration resource is not pending.',
   'error.COLLABORATION_TODO_STATUS_TERMINAL':
     'The todo is already in a terminal status.',
+  'error.COLLABORATION_TICKET_ASSIGNEE_INVALID':
+    'Choose an active member of your company.',
+  'error.COLLABORATION_TICKET_ATTACHMENT_INVALID':
+    'Choose a file stored by your company that is not attached to another ticket.',
   'error.COLLABORATION_TICKET_BOOLEAN_INVALID':
     'The ticket boolean query value is invalid.',
   'error.COLLABORATION_TICKET_BATCH_EMPTY':
@@ -615,6 +641,12 @@ export default {
   'error.SYSTEM_CONFIG_NOT_SECRET': 'The config is not a secret config.',
   'error.SYSTEM_CONFIG_RUNTIME_INTEGER_INVALID':
     'The runtime config value must be an integer in the allowed range.',
+  'error.SYSTEM_CONFIG_BRANDING_ROOT_REQUIRED':
+    'Only the root tenant can configure branding.',
+  'error.SYSTEM_CONFIG_LOGO_INVALID':
+    'Upload a valid logo or restore the default.',
+  'error.SYSTEM_CONFIG_TITLE_INVALID':
+    'Enter a system name with 1 to 80 characters.',
   'error.SYSTEM_CONFIG_RUNTIME_VALUE_TYPE_INVALID':
     'The runtime config value type is invalid.',
   'error.SYSTEM_CONFIG_RUNTIME_VISIBILITY_INVALID':
@@ -660,6 +692,23 @@ export default {
     'The config vault key material is invalid.',
   'error.SYSTEM_CONFIG_VAULT_KEY_NOT_CONFIGURED':
     'The config vault key is not configured.',
+  'error.SYSTEM_ROLE_PERMISSION_FORBIDDEN':
+    'This permission exceeds your access or belongs to the platform.',
+  'error.SYSTEM_ROLE_SYSTEM_IMMUTABLE':
+    'The tenant owner role cannot be changed.',
+  'error.SYSTEM_USER_ROLE_FORBIDDEN': 'You cannot assign this role.',
+  'error.SYSTEM_USER_SHARED_IDENTITY':
+    'A shared account must update its own profile and password.',
+  'error.TENANT_MEMBER_ACCOUNT_LIMIT_REACHED':
+    'The company has reached its account limit. Contact the platform administrator to change the plan or account limit.',
+  'error.TENANT_OWNER_INVALID':
+    'Enter the first administrator’s account details.',
+  'error.TENANT_OWNER_PASSWORD_INVALID':
+    'The administrator password must be 8 to 128 characters long.',
+  'error.TENANT_OWNER_PLAN_INVALID':
+    'Choose an active plan that includes the dashboard and user management.',
+  'error.TENANT_OWNER_ALREADY_EXISTS':
+    'The administrator username or email is already in use.',
   'error.SYSTEM_ROLE_ALREADY_EXISTS': 'The role code already exists.',
   'error.SYSTEM_ROLE_BOOLEAN_INVALID':
     'The role boolean field must be a boolean.',

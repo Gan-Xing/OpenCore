@@ -268,6 +268,7 @@ export type SystemConfigValueSummary = {
 export type SystemConfigRuntimeSummary = {
   environment: string;
   adminTitle: string;
+  adminLogo?: string;
   featureFlags: Record<string, boolean>;
   featureFlagRules: Record<
     string,

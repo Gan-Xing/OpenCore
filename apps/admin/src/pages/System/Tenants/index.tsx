@@ -46,6 +46,7 @@ import {
   message,
 } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import { visitOpenCoreTenantAsPlatform } from '@/services/opencore/auth';
 import {
   createOpenCoreTenant,
@@ -78,6 +79,12 @@ const TENANT_READ_PERMISSION_MARKER = 'platform:tenant:read';
 const ROOT_TENANT_ID = 'tenant_root';
 
 type TenantFormValues = {
+  owner?: {
+    username: string;
+    displayName: string;
+    email?: string;
+    password: string;
+  };
   accountLimit?: number | null;
   code: string;
   contactMobile?: string;
@@ -208,6 +215,7 @@ export default function TenantsPage() {
   const [loadError, setLoadError] = useState<string>();
   const [tableError, setTableError] = useState<string>();
   const [editingTenant, setEditingTenant] = useState<TenantSummary | null>();
+  const [formError, setFormError] = useState<string>();
   const [savingTenant, setSavingTenant] = useState(false);
   const [editingPlan, setEditingPlan] = useState<TenantPlanSummary | null>();
   const [viewingPlan, setViewingPlan] = useState<TenantPlanSummary>();
@@ -443,6 +451,7 @@ export default function TenantsPage() {
   }, [planForm]);
 
   const openCreateTenant = useCallback(() => {
+    setFormError(undefined);
     setEditingTenant(null);
     tenantForm.setFieldsValue({
       accountLimit: null,
@@ -614,6 +623,7 @@ export default function TenantsPage() {
                   )}
                   icon={<EditOutlined />}
                   onClick={() => {
+                    setFormError(undefined);
                     setEditingTenant(record);
                     tenantForm.setFieldsValue({
                       accountLimit: record.accountLimit ?? null,
@@ -1234,7 +1244,9 @@ export default function TenantsPage() {
   );
 
   const saveTenant = async () => {
-    const values = await tenantForm.validateFields();
+    setFormError(undefined);
+    const values = await tenantForm.validateFields().catch(() => undefined);
+    if (!values) return;
     const body = {
       accountLimit: values.accountLimit ?? null,
       code: values.code,
@@ -1259,6 +1271,7 @@ export default function TenantsPage() {
       } else {
         await createOpenCoreTenant({
           ...body,
+          owner: values.owner,
           status: values.status,
         });
       }
@@ -1271,6 +1284,8 @@ export default function TenantsPage() {
       setEditingTenant(undefined);
       tenantForm.resetFields();
       await reloadControlPlane();
+    } catch (error: unknown) {
+      setFormError(formatRequestErrorMessage(error));
     } finally {
       setSavingTenant(false);
     }
@@ -1923,6 +1938,14 @@ export default function TenantsPage() {
         }
       >
         <Form form={tenantForm} layout="vertical">
+          {formError && (
+            <Alert
+              style={{ marginBlockEnd: 16 }}
+              type="error"
+              showIcon
+              message={formError}
+            />
+          )}
           <Form.Item
             label={formatMessage('pages.system.tenants.fields.code', 'Code')}
             name="code"
@@ -1972,14 +1995,78 @@ export default function TenantsPage() {
           <Form.Item
             label={formatMessage('pages.system.tenants.fields.plan', 'Plan')}
             name="planCode"
+            rules={[{ required: !editingTenant }]}
           >
             <Select
-              allowClear
+              allowClear={Boolean(editingTenant)}
               optionFilterProp="label"
-              options={planOptions}
+              options={
+                editingTenant
+                  ? planOptions
+                  : planOptions.map((option) => {
+                      const plan = summary?.plans.find(
+                        ({ code }) => code === option.value,
+                      );
+                      return {
+                        ...option,
+                        disabled:
+                          !plan?.enabled ||
+                          !plan.moduleCodes.includes('core.dashboard') ||
+                          !plan.moduleCodes.includes('core.user'),
+                      };
+                    })
+              }
               showSearch
             />
           </Form.Item>
+          {!editingTenant && (
+            <>
+              <Form.Item
+                name={['owner', 'username']}
+                label={formatMessage(
+                  'pages.system.tenants.fields.ownerUsername',
+                  'Owner username',
+                )}
+                rules={[{ required: true, pattern: /^[a-z][a-z0-9_.-]*$/ }]}
+                preserve={false}
+              >
+                <Input autoComplete="off" />
+              </Form.Item>
+              <Form.Item
+                name={['owner', 'displayName']}
+                label={formatMessage(
+                  'pages.system.tenants.fields.ownerName',
+                  'Administrator name',
+                )}
+                rules={[{ required: true, whitespace: true }]}
+                preserve={false}
+              >
+                <Input autoComplete="off" />
+              </Form.Item>
+              <Form.Item
+                name={['owner', 'email']}
+                label={formatMessage(
+                  'pages.system.tenants.fields.ownerEmail',
+                  'Administrator email',
+                )}
+                rules={[{ type: 'email' }]}
+                preserve={false}
+              >
+                <Input autoComplete="off" />
+              </Form.Item>
+              <Form.Item
+                name={['owner', 'password']}
+                label={formatMessage(
+                  'pages.system.tenants.fields.ownerPassword',
+                  'Initial administrator password',
+                )}
+                rules={[{ required: true, min: 8, max: 128, whitespace: true }]}
+                preserve={false}
+              >
+                <Input.Password autoComplete="new-password" maxLength={128} />
+              </Form.Item>
+            </>
+          )}
           <Form.Item
             label={formatMessage(
               'pages.system.tenants.fields.accountLimit',
@@ -1987,7 +2074,11 @@ export default function TenantsPage() {
             )}
             name="accountLimit"
           >
-            <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+            <InputNumber
+              min={editingTenant ? 0 : 1}
+              precision={0}
+              style={{ width: '100%' }}
+            />
           </Form.Item>
           <Form.Item
             label={formatMessage(

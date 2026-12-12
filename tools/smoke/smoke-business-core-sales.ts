@@ -195,7 +195,7 @@ async function main() {
 
     const leadFollowUp = await clients.businessCore.createFollowUp(token, {
       content: 'business smoke follow-up.',
-      createdBy: username,
+      createdBy: 'other-employee',
       method: 'call',
       nextContactAt: '2026-07-05T10:00:00.000Z',
       outcome: 'Qualified for rollout.',
@@ -206,7 +206,7 @@ async function main() {
 
     const leadTask = await clients.businessCore.createTask(token, {
       assignee: username,
-      createdBy: username,
+      createdBy: 'other-employee',
       dueAt: '2026-07-05T11:00:00.000Z',
       priority: 'high',
       targetId: lead.id,
@@ -216,7 +216,7 @@ async function main() {
     const completedLeadTask = await clients.businessCore.completeTask(
       token,
       leadTask.id,
-      { actor: username },
+      { actor: 'other-employee' },
     );
     assertEqual(
       completedLeadTask.status,
@@ -231,7 +231,7 @@ async function main() {
       storageKey: `tenant//business/${runSafeId}/lead.txt`,
       targetId: lead.id,
       targetType: 'lead',
-      uploadedBy: username,
+      uploadedBy: 'other-employee',
     });
     assertEqual(leadAttachment.targetId, lead.id, 'lead attachment target id');
 
@@ -239,7 +239,7 @@ async function main() {
       token,
       lead.id,
       {
-        actor: username,
+        actor: 'other-employee',
         reason: 'business smoke reassignment.',
         toOwner: 'sales-admin',
       },
@@ -260,6 +260,12 @@ async function main() {
       4,
       'business unified activity feed total',
     );
+    assertEqual(leadFollowUp.createdBy, username, 'follow-up creator');
+    assertEqual(leadTask.createdBy, username, 'task creator');
+    assertEqual(leadAttachment.uploadedBy, username, 'attachment actor');
+    for (const item of leadActivities.items) {
+      assertEqual(item.actor, username, 'authenticated activity actor');
+    }
     for (const activityType of [
       'attachment',
       'audit',

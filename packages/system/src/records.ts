@@ -38,3 +38,4 @@ export {
   type SystemUserRecord,
 } from './system-user/system-user.records';
 export { hashSystemUserPassword } from './system-user/system-user.password';
+export { normalizeCreateSystemUserInput } from './system-user/system-user.repository';

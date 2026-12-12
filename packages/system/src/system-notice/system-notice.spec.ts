@@ -414,7 +414,7 @@ describe('@opencore/system system-notice', () => {
 
   it('supports per-user notice inbox read state', async () => {
     const service = new SystemNoticeService(new SeedSystemNoticeRepository());
-    const userId = 'user_operator';
+    const userId = 'user_admin';
 
     await expect(
       service.listNoticeInbox(userId, { page: 1, pageSize: 10 }),
@@ -492,21 +492,20 @@ describe('@opencore/system system-notice', () => {
         items: [
           expect.objectContaining({
             userId,
-            username: userId,
-            displayName: userId,
+            username: 'admin',
+            displayName: 'OpenCore Admin',
             readAt: expect.any(String),
           }),
         ],
         total: 1,
       }),
     );
-    await expect(
-      service.markNoticesRead('user_admin', { ids: ['notice_welcome'] }),
-    ).resolves.toEqual(
-      expect.objectContaining({
-        ids: ['notice_welcome'],
-        markedReadCount: 1,
-      }),
+    await expect(service.countUnreadNoticeInbox('user_operator')).resolves.toBe(
+      0,
+    );
+    await expectHttpExceptionCode(
+      service.markNoticesRead('user_operator', { ids: ['notice_welcome'] }),
+      'SYSTEM_NOTICE_INBOX_NOT_FOUND',
     );
     await expect(
       service.listNoticeDeliveries('notice_welcome', { readStatus: true }),
@@ -537,7 +536,7 @@ describe('@opencore/system system-notice', () => {
       new SeedSystemNoticeRepository(),
       realtime,
     );
-    const userId = 'user_operator';
+    const userId = 'user_admin';
     const events: string[] = [];
     const unsubscribe = service.subscribeNoticeInboxEvents(userId, (event) => {
       events.push(event.type);
@@ -691,7 +690,7 @@ describe('@opencore/system system-notice', () => {
       });
     });
 
-    it('persists notice inbox read receipts through Prisma', async () => {
+    async function createOrdinaryMember(): Promise<void> {
       await prisma.user.create({
         data: {
           id: inboxUserId,
@@ -710,11 +709,15 @@ describe('@opencore/system system-notice', () => {
           joinedAt: new Date(),
         },
       });
+    }
+
+    it('persists notice inbox read receipts through Prisma', async () => {
+      await createOrdinaryMember();
       const notice = await service.createNotice({
         title: inboxTitle,
         content: 'Created by package inbox integration test.',
         type: 'announcement',
-        audience: 'admin',
+        audience: 'all',
         createdBy: 'admin',
       });
       await service.publishNotice(notice.id);
@@ -820,6 +823,126 @@ describe('@opencore/system system-notice', () => {
       );
     });
 
+    it('limits inbox, read receipts, realtime and redispatch to active intended recipients', async () => {
+      await createOrdinaryMember();
+      const admin = await prisma.user.findUniqueOrThrow({
+        where: { username: 'admin' },
+      });
+      const before = await service.countUnreadNoticeInbox(admin.id);
+      const events: string[] = [];
+      const unsubscribe = service.subscribeNoticeInboxEvents(
+        inboxUserId,
+        (event) => {
+          events.push(...event.noticeIds);
+        },
+      );
+      try {
+        const adminNotice = await service.createNotice({
+          title,
+          content: 'Only for administrators.',
+          type: 'security',
+          audience: 'admin',
+          createdBy: 'admin',
+        });
+        await service.publishNotice(adminNotice.id);
+        await expect(
+          service.getNoticeInboxItem(admin.id, adminNotice.id),
+        ).resolves.toMatchObject({ id: adminNotice.id });
+        await expect(service.countUnreadNoticeInbox(inboxUserId)).resolves.toBe(
+          0,
+        );
+        await expect(
+          service.markAllNoticesRead(inboxUserId),
+        ).resolves.toMatchObject({ markedReadCount: 0 });
+        expect(events).toEqual([]);
+
+        await service.createNoticeTemplate({
+          code: templateCode,
+          name: 'Direct message',
+          type: 'announcement',
+          titleTemplate: '{{title}}',
+          contentTemplate: 'Private notice for {{title}}',
+        });
+        const { notice } = await service.testSendNoticeTemplate(templateCode, {
+          recipientUserId: inboxUserId,
+          createdBy: 'admin',
+          templateParams: { title: inboxTitle },
+        });
+        expect(events).toEqual([notice.id]);
+        await expect(
+          service.getNoticeInboxItem(inboxUserId, notice.id),
+        ).resolves.toMatchObject({ id: notice.id });
+        await expect(service.countUnreadNoticeInbox(inboxUserId)).resolves.toBe(
+          1,
+        );
+        await expect(service.dispatchNotice(notice.id)).resolves.toMatchObject({
+          deliveredCount: 0,
+          totalRecipientCount: 1,
+        });
+        for (const channel of ['mail', 'sms']) {
+          await expectHttpExceptionCode(
+            service.dispatchNotice(notice.id, { channel }),
+            'SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID',
+          );
+        }
+        await expect(
+          service.listNoticeDeliveries(notice.id),
+        ).resolves.toMatchObject({ total: 1 });
+        const email = `notice-${testRunId}@example.test`;
+        await prisma.user.update({
+          where: { id: inboxUserId },
+          data: { email, mobile: 'invalid' },
+        });
+        await expectHttpExceptionCode(
+          service.dispatchNotice(notice.id, { channel: 'sms' }),
+          'SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID',
+        );
+        await expect(
+          service.dispatchNotice(notice.id, { channel: 'mail' }),
+        ).resolves.toMatchObject({ deliveredCount: 1, totalRecipientCount: 1 });
+        await expect(
+          service.listNoticeDeliveries(notice.id, { channel: 'mail' }),
+        ).resolves.toMatchObject({
+          total: 1,
+          items: [{ recipient: email, userId: inboxUserId }],
+        });
+        await expect(service.countUnreadNoticeInbox(admin.id)).resolves.toBe(
+          before + 1,
+        );
+        await expect(
+          service.listNoticeInbox(admin.id, { keyword: inboxTitle }),
+        ).resolves.toMatchObject({ total: 0 });
+        await expectHttpExceptionCode(
+          service.getNoticeInboxItem(admin.id, notice.id),
+          'SYSTEM_NOTICE_INBOX_NOT_FOUND',
+        );
+        await expectHttpExceptionCode(
+          service.markNoticesRead(admin.id, { ids: [notice.id] }),
+          'SYSTEM_NOTICE_INBOX_NOT_FOUND',
+        );
+        await prisma.tenantMembership.update({
+          where: { id: inboxMembershipId },
+          data: { status: 'suspended' },
+        });
+        await expect(service.countUnreadNoticeInbox(inboxUserId)).resolves.toBe(
+          0,
+        );
+        await expect(
+          service.dispatchNotice(notice.id, { channel: 'sms' }),
+        ).resolves.toMatchObject({ totalRecipientCount: 0 });
+        await expectHttpExceptionCode(
+          service.testSendNoticeTemplate(templateCode, {
+            recipientUserId: inboxUserId,
+            createdBy: 'admin',
+            templateParams: { title: inboxTitle },
+          }),
+          'SYSTEM_NOTICE_RECIPIENT_NOT_FOUND',
+        );
+      } finally {
+        unsubscribe();
+      }
+    });
+
     it('scopes notices, deliveries, inbox, and templates by tenant', async () => {
       const admin = await prisma.user.findUniqueOrThrow({
         where: { username: 'admin' },
@@ -862,9 +985,39 @@ describe('@opencore/system system-notice', () => {
           createdBy: 'admin',
         }),
       );
-      await runInTenant(otherTenantId, () =>
-        service.publishNotice(foreignNotice.id),
+      await createOrdinaryMember();
+      const rootEvents: string[] = [];
+      const foreignEvents: string[] = [];
+      const offRoot = runInTenant(ROOT_TENANT_ID, () =>
+        service.subscribeNoticeInboxEvents(admin.id, (event) =>
+          rootEvents.push(...event.noticeIds),
+        ),
       );
+      const offForeign = runInTenant(otherTenantId, () =>
+        service.subscribeNoticeInboxEvents(admin.id, (event) =>
+          foreignEvents.push(...event.noticeIds),
+        ),
+      );
+      try {
+        await runInTenant(otherTenantId, () =>
+          service.publishNotice(foreignNotice.id),
+        );
+        expect(rootEvents).toEqual([]);
+        expect(foreignEvents).toEqual([foreignNotice.id]);
+        await runInTenant(otherTenantId, () =>
+          service.markNoticesRead(admin.id, { ids: [foreignNotice.id] }),
+        );
+        expect(rootEvents).toEqual([]);
+        expect(foreignEvents).toEqual([foreignNotice.id, foreignNotice.id]);
+      } finally {
+        offRoot();
+        offForeign();
+      }
+      await expect(
+        runInTenant(otherTenantId, () =>
+          service.countUnreadNoticeInbox(inboxUserId),
+        ),
+      ).resolves.toBe(0);
 
       await expectHttpExceptionCode(
         runInTenant(ROOT_TENANT_ID, () => service.getNotice(foreignNotice.id)),
@@ -943,6 +1096,16 @@ describe('@opencore/system system-notice', () => {
         name: 'Foreign Notice Template',
         tenantId: otherTenantId,
       });
+      await expectHttpExceptionCode(
+        runInTenant(otherTenantId, () =>
+          service.testSendNoticeTemplate(tenantTemplateCode, {
+            recipientUserId: inboxUserId,
+            createdBy: 'admin',
+            templateParams: { name: 'outsider' },
+          }),
+        ),
+        'SYSTEM_NOTICE_RECIPIENT_NOT_FOUND',
+      );
       expect(rootNotice.tenantId).toBe(ROOT_TENANT_ID);
     });
 

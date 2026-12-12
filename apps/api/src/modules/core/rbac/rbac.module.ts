@@ -21,6 +21,7 @@ import { IntegrationModule } from '../../integration/integration/integration.mod
 import { LoginSecurityModule } from '../login-security/login-security.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { PasswordRecoveryService } from './password-recovery.service';
 import { PermissionGuard } from './permission.guard';
 import { PrismaRbacRepository } from './prisma-rbac.repository';
 import { RbacController } from './rbac.controller';
@@ -57,6 +58,7 @@ import { SocialAuthService } from './social-auth.service';
     SecurityBearerTokenService,
     SecurityDataScopeService,
     AuthService,
+    PasswordRecoveryService,
     SocialAuthService,
     PermissionGuard,
     {

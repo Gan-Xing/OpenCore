@@ -38,7 +38,7 @@ async function main() {
     );
     smoke.setToken(token);
 
-    const seededOptions = await publicDeptOptions();
+    const seededOptions = await tenantDeptOptions();
     assertOptionIdsInclude(
       seededOptions,
       ['dept_headquarters', 'dept_engineering', 'dept_operations'],
@@ -81,7 +81,7 @@ async function main() {
     assertEqual(deptDetail.id, createdDept.id, 'dept detail id');
 
     assertOptionIdsExclude(
-      await publicDeptOptions(),
+      await tenantDeptOptions(),
       [createdDept.id],
       'disabled simple-list options',
     );
@@ -100,7 +100,7 @@ async function main() {
     assertEqual(enabledDept.enabled, true, 'enabled dept update');
     assertEqual(enabledDept.order, 5, 'enabled dept order');
 
-    const enabledOptions = await publicDeptOptions();
+    const enabledOptions = await tenantDeptOptions();
     const smokeOption = findOption(enabledOptions, createdDept.id);
     assertEqual(
       smokeOption.name,
@@ -197,7 +197,7 @@ async function main() {
       'dept tree sibling order',
     );
     assertRelativeOrder(
-      (await publicDeptOptions()).map((option) => option.id),
+      (await tenantDeptOptions()).map((option) => option.id),
       [siblingDept.id, createdDept.id],
       'dept simple-list sibling order',
     );
@@ -235,7 +235,7 @@ async function main() {
     await cleanupCreatedUsers();
     await cleanupCreatedDepts();
     assertOptionIdsExclude(
-      await publicDeptOptions(),
+      await tenantDeptOptions(),
       [createdDept.id, siblingDept.id],
       'dept-delete simple-list options',
     );
@@ -251,7 +251,7 @@ async function main() {
           'health.ready',
           ...(checkDocs ? ['openapi.docs-json'] : []),
           'auth.login',
-          'core.dept.simple-list.public-consumer',
+          'core.dept.simple-list.authenticated',
           'core.dept.bad-order-rejected',
           'core.dept.create-disabled',
           'core.dept.list-disabled',
@@ -290,10 +290,8 @@ async function main() {
 
 void main();
 
-async function publicDeptOptions() {
-  const options = await request(`${apiPrefix}/core/depts/simple-list`, {
-    expected: [200],
-  });
+async function tenantDeptOptions() {
+  const options = await smoke.clients.system.listDeptOptions(token);
   assertArray(options, 'dept simple-list options');
   return options;
 }

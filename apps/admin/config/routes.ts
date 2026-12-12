@@ -354,12 +354,6 @@ export default [
         component: './Optional/Reports',
         access: 'canReadReports',
       },
-      {
-        name: 'exportJobs',
-        path: '/optional/export-jobs',
-        component: './Optional/ExportJobs',
-        access: 'canReadExportJobs',
-      },
     ],
   },
   {
@@ -393,22 +387,10 @@ export default [
         access: 'canReadOAuthIntegration',
       },
       {
-        name: 'wechat',
-        path: '/integrations/wechat',
-        component: './Integrations/WeChat',
-        access: 'canReadWeChatIntegration',
-      },
-      {
         name: 'websocket',
         path: '/integrations/websocket',
         component: './Integrations/WebSocket',
         access: 'canReadWebSocketIntegration',
-      },
-      {
-        name: 'payment',
-        path: '/integrations/billing-design',
-        component: './Integrations/BillingDesign',
-        access: 'canReadBillingDesign',
       },
     ],
   },

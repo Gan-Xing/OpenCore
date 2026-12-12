@@ -7,6 +7,15 @@ export const BUSINESS_TARGET_TYPES = [
   'contact',
   'opportunity',
 ] as const;
+export const BUSINESS_ACTIVITY_TARGET_TYPES = [
+  ...BUSINESS_TARGET_TYPES,
+  'product',
+  'quote',
+  'contract',
+  'receivable',
+] as const;
+export type BusinessActivityTargetType =
+  (typeof BUSINESS_ACTIVITY_TARGET_TYPES)[number];
 export const BUSINESS_LEAD_STATUSES = [
   'new',
   'contacted',
@@ -535,8 +544,8 @@ export class BusinessAuditEventDto {
   @ApiProperty()
   tenantId!: string;
 
-  @ApiProperty({ enum: BUSINESS_TARGET_TYPES })
-  targetType!: BusinessTargetType;
+  @ApiProperty({ enum: BUSINESS_ACTIVITY_TARGET_TYPES })
+  targetType!: BusinessActivityTargetType;
 
   @ApiProperty()
   targetId!: string;
@@ -566,8 +575,8 @@ export class BusinessActivityDto {
   })
   activityType!: 'follow-up' | 'attachment' | 'transfer' | 'audit';
 
-  @ApiProperty({ enum: BUSINESS_TARGET_TYPES })
-  targetType!: BusinessTargetType;
+  @ApiProperty({ enum: BUSINESS_ACTIVITY_TARGET_TYPES })
+  targetType!: BusinessActivityTargetType;
 
   @ApiProperty()
   targetId!: string;
@@ -798,6 +807,14 @@ export class BusinessTargetQueryDto extends PageQueryDto {
   targetId?: string;
 }
 
+export class BusinessActivityQueryDto extends PageQueryDto {
+  @ApiProperty({ enum: BUSINESS_ACTIVITY_TARGET_TYPES, required: false })
+  targetType?: BusinessActivityTargetType;
+
+  @ApiProperty({ required: false })
+  targetId?: string;
+}
+
 export class BusinessTaskQueryDto extends BusinessTargetQueryDto {
   @ApiProperty({ enum: BUSINESS_TASK_STATUSES, required: false })
   status?: BusinessTaskStatus;
@@ -915,8 +932,8 @@ export class UpdateBusinessLeadDto {
 }
 
 export class ConvertBusinessLeadDto {
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   customerName?: string;
@@ -1148,8 +1165,8 @@ export class ChangeBusinessOpportunityStageDto {
   @ApiProperty({ enum: BUSINESS_OPPORTUNITY_STAGES })
   stage!: BusinessOpportunityStage;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   closeReason?: string;
@@ -1159,8 +1176,8 @@ export class TransferBusinessOwnerDto {
   @ApiProperty()
   toOwner!: string;
 
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 
   @ApiProperty({ required: false })
   reason?: string;
@@ -1185,8 +1202,8 @@ export class CreateBusinessFollowUpDto {
   @ApiProperty({ required: false })
   nextContactAt?: string;
 
-  @ApiProperty()
-  createdBy!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  createdBy?: string;
 }
 
 export class CreateBusinessTaskDto {
@@ -1211,13 +1228,13 @@ export class CreateBusinessTaskDto {
   @ApiProperty({ required: false })
   remark?: string;
 
-  @ApiProperty()
-  createdBy!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  createdBy?: string;
 }
 
 export class CompleteBusinessTaskDto {
-  @ApiProperty()
-  actor!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  actor?: string;
 }
 
 export class CreateBusinessAttachmentDto {
@@ -1239,6 +1256,6 @@ export class CreateBusinessAttachmentDto {
   @ApiProperty()
   storageKey!: string;
 
-  @ApiProperty()
-  uploadedBy!: string;
+  @ApiProperty({ required: false, deprecated: true })
+  uploadedBy?: string;
 }

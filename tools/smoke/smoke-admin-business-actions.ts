@@ -253,6 +253,11 @@ true;
       )})`,
       'activity row',
     );
+    await waitForExpression(
+      page,
+      `${rowByTextExpression(fixtures.activityTargetId)}?.innerText.includes(${JSON.stringify(adminUsername)})`,
+      'activity row actor',
+    );
     await openRowAction(page, fixtures.activityTargetId, 0, 'activity detail');
     await waitForDrawer(page, fixtures.activityTargetId);
     await closeDrawer(page);

@@ -26,7 +26,7 @@ import type {
   BusinessWritableCustomerStatus,
   BusinessWritableLeadStatus,
 } from '@opencore/sdk';
-import { history, useAccess, useIntl } from '@umijs/max';
+import { history, useAccess, useIntl, useModel } from '@umijs/max';
 import zhMessages from '@/locales/zh-CN';
 import {
   Alert,
@@ -122,7 +122,6 @@ type FormatMessage = (
   values?: Record<string, number | string>,
 ) => string;
 
-const DEFAULT_ACTOR = 'admin';
 const BUSINESS_MESSAGE_PREFIX = 'pages.business.core.';
 const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'converted', 'lost'];
 const WRITABLE_LEAD_STATUSES = ['new', 'contacted', 'qualified', 'lost'];
@@ -622,6 +621,8 @@ export default function BusinessWorkspace({
   activeTab: BusinessRouteKey;
 }) {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const username = initialState?.currentUser?.username;
   const formatMessage: FormatMessage = useCallback(
     (id, defaultMessage, values) => {
       const zhMessage =
@@ -716,10 +717,9 @@ export default function BusinessWorkspace({
     entityForm.resetFields();
     entityForm.setFieldsValue({
       amount: '0',
-      assignee: DEFAULT_ACTOR,
-      createdBy: DEFAULT_ACTOR,
+      assignee: username,
       enabled: true,
-      owner: DEFAULT_ACTOR,
+      owner: username,
       priority: 'medium',
       probability: 10,
       source: 'website',
@@ -741,16 +741,13 @@ export default function BusinessWorkspace({
   const openAction = (kind: ActionKind, target: TargetContext) => {
     actionForm.resetFields();
     actionForm.setFieldsValue({
-      actor: DEFAULT_ACTOR,
       amount: '0',
-      assignee: DEFAULT_ACTOR,
-      createdBy: DEFAULT_ACTOR,
+      assignee: username,
       method: 'call',
       mimeType: 'text/plain',
       priority: 'medium',
       sizeBytes: 128,
       stage: 'proposal',
-      uploadedBy: DEFAULT_ACTOR,
     });
     setActionKind(kind);
     setActionTarget(target);
@@ -892,7 +889,6 @@ export default function BusinessWorkspace({
     try {
       if (actionKind === 'transfer') {
         const body = {
-          actor: textValue(values, 'actor'),
           reason: optionalText(values, 'reason'),
           toOwner: textValue(values, 'toOwner'),
         };
@@ -905,7 +901,6 @@ export default function BusinessWorkspace({
       } else if (actionKind === 'follow') {
         await createOpenCoreBusinessFollowUp({
           content: textValue(values, 'content'),
-          createdBy: textValue(values, 'createdBy'),
           method: textValue(values, 'method') as 'call',
           nextContactAt: dateText(values, 'nextContactAt'),
           outcome: optionalText(values, 'outcome'),
@@ -915,7 +910,6 @@ export default function BusinessWorkspace({
       } else if (actionKind === 'task') {
         await createOpenCoreBusinessTask({
           assignee: textValue(values, 'assignee'),
-          createdBy: textValue(values, 'createdBy'),
           dueAt: dateText(values, 'dueAt'),
           priority: textValue(values, 'priority') as 'medium',
           remark: optionalText(values, 'remark'),
@@ -931,18 +925,15 @@ export default function BusinessWorkspace({
           storageKey: textValue(values, 'storageKey'),
           targetId: actionTarget.id,
           targetType: actionTarget.type,
-          uploadedBy: textValue(values, 'uploadedBy'),
         });
       } else if (actionKind === 'convert') {
         await convertOpenCoreBusinessLead(actionTarget.id, {
-          actor: textValue(values, 'actor'),
           amount: optionalText(values, 'amount'),
           customerName: optionalText(values, 'customerName'),
           opportunityName: optionalText(values, 'opportunityName'),
         });
       } else if (actionKind === 'stage') {
         await changeOpenCoreBusinessOpportunityStage(actionTarget.id, {
-          actor: textValue(values, 'actor'),
           closeReason: optionalText(values, 'closeReason'),
           stage: textValue(
             values,
@@ -990,7 +981,7 @@ export default function BusinessWorkspace({
   };
 
   const completeTask = async (row: BusinessRow) => {
-    await completeOpenCoreBusinessTask(row.id, { actor: DEFAULT_ACTOR });
+    await completeOpenCoreBusinessTask(row.id, {});
     message.success(
       formatMessage(
         businessMessageId('messages.taskCompleted'),
@@ -1158,21 +1149,30 @@ export default function BusinessWorkspace({
       width: 150,
     },
     {
-      title:
-        activeTab === 'tasks'
-          ? formatMessage(businessMessageId('fields.title'), 'Title')
-          : formatMessage(businessMessageId('fields.name'), 'Name'),
-      dataIndex: activeTab === 'tasks' ? 'title' : 'name',
+      title: ['activity', 'tasks'].includes(activeTab)
+        ? formatMessage(businessMessageId('fields.title'), 'Title')
+        : formatMessage(businessMessageId('fields.name'), 'Name'),
+      dataIndex: ['activity', 'tasks'].includes(activeTab) ? 'title' : 'name',
       search: false,
       width:
         activeTab === 'opportunities' ? OPPORTUNITY_NAME_COLUMN_WIDTH : 220,
       render: (_, record) => (
         <Typography.Link onClick={() => setSelected(record)}>
-          {getString(record, activeTab === 'tasks' ? 'title' : 'name') ??
+          {getString(
+            record,
+            ['activity', 'tasks'].includes(activeTab) ? 'title' : 'name',
+          ) ??
             getString(record, 'number') ??
             record.id}
         </Typography.Link>
       ),
+    },
+    {
+      title: formatMessage(businessMessageId('fields.actor'), 'Actor'),
+      dataIndex: 'actor',
+      hideInTable: activeTab !== 'activity',
+      search: false,
+      width: 140,
     },
     {
       title: formatMessage(businessMessageId('fields.number'), 'Number'),
@@ -1693,6 +1693,10 @@ export default function BusinessWorkspace({
             value: selected && getString(selected, 'owner'),
           },
           {
+            label: formatMessage(businessMessageId('fields.actor'), 'Actor'),
+            value: selected && getString(selected, 'actor'),
+          },
+          {
             label: formatMessage(businessMessageId('fields.target'), 'Target'),
             value:
               selected &&
@@ -2192,13 +2196,6 @@ function ActionFields({
           <Input />
         </Form.Item>
         <Form.Item
-          label={formatMessage(businessMessageId('fields.actor'), 'Actor')}
-          name="actor"
-          rules={[{ required: true }]}
-        >
-          <Input />
-        </Form.Item>
-        <Form.Item
           label={formatMessage(businessMessageId('fields.reason'), 'Reason')}
           name="reason"
         >
@@ -2242,16 +2239,6 @@ function ActionFields({
         >
           <DatePicker showTime style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item
-          label={formatMessage(
-            businessMessageId('fields.createdBy'),
-            'Created By',
-          )}
-          name="createdBy"
-          rules={[{ required: true }]}
-        >
-          <Input />
-        </Form.Item>
       </>
     );
   }
@@ -2292,16 +2279,6 @@ function ActionFields({
           name="dueAt"
         >
           <DatePicker showTime style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label={formatMessage(
-            businessMessageId('fields.createdBy'),
-            'Created By',
-          )}
-          name="createdBy"
-          rules={[{ required: true }]}
-        >
-          <Input />
         </Form.Item>
         <Form.Item
           label={formatMessage(businessMessageId('fields.remark'), 'Remark')}
@@ -2356,16 +2333,6 @@ function ActionFields({
         >
           <Input />
         </Form.Item>
-        <Form.Item
-          label={formatMessage(
-            businessMessageId('fields.uploadedBy'),
-            'Uploaded By',
-          )}
-          name="uploadedBy"
-          rules={[{ required: true }]}
-        >
-          <Input />
-        </Form.Item>
       </>
     );
   }
@@ -2373,13 +2340,6 @@ function ActionFields({
   if (actionKind === 'convert') {
     return (
       <>
-        <Form.Item
-          label={formatMessage(businessMessageId('fields.actor'), 'Actor')}
-          name="actor"
-          rules={[{ required: true }]}
-        >
-          <Input />
-        </Form.Item>
         <Form.Item
           label={formatMessage(
             businessMessageId('fields.customerName'),
@@ -2425,13 +2385,6 @@ function ActionFields({
             'opportunityStage',
           )}
         />
-      </Form.Item>
-      <Form.Item
-        label={formatMessage(businessMessageId('fields.actor'), 'Actor')}
-        name="actor"
-        rules={[{ required: true }]}
-      >
-        <Input />
       </Form.Item>
       <Form.Item
         label={formatMessage(

@@ -60,6 +60,64 @@
         "tags": ["Auth"]
       }
     },
+    "/api/auth/password-recovery/request": {
+      "post": {
+        "operationId": "AuthController_requestPasswordRecovery",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRecoveryRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRecoveryResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Auth"]
+      }
+    },
+    "/api/auth/password-recovery/confirm": {
+      "post": {
+        "operationId": "AuthController_confirmPasswordRecovery",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPasswordRecoveryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordRecoveryResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["Auth"]
+      }
+    },
     "/api/auth/select-tenant": {
       "post": {
         "operationId": "AuthController_selectTenant",
@@ -8807,6 +8865,31 @@
         "tags": ["Collaboration", "Collaboration Notices"]
       }
     },
+    "/api/collaboration/notices/{id}/read": {
+      "patch": {
+        "operationId": "CollaborationController_markNoticeRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NoticeDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Collaboration", "Collaboration Notices"]
+      }
+    },
     "/api/collaboration/notices/{id}/publish": {
       "patch": {
         "operationId": "CollaborationController_publishNotice",
@@ -10596,7 +10679,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["lead", "customer", "contact", "opportunity"]
+              "enum": [
+                "lead",
+                "customer",
+                "contact",
+                "opportunity",
+                "product",
+                "quote",
+                "contract",
+                "receivable"
+              ]
             }
           },
           {
@@ -10989,7 +11081,16 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["lead", "customer", "contact", "opportunity"]
+              "enum": [
+                "lead",
+                "customer",
+                "contact",
+                "opportunity",
+                "product",
+                "quote",
+                "contract",
+                "receivable"
+              ]
             }
           },
           {
@@ -15181,6 +15282,35 @@
         },
         "required": ["status"]
       },
+      "PasswordRecoveryRequestDto": {
+        "type": "object",
+        "properties": { "email": { "type": "string", "format": "email" } },
+        "required": ["email"]
+      },
+      "PasswordRecoveryResultDto": {
+        "type": "object",
+        "properties": { "accepted": { "type": "boolean" } },
+        "required": ["accepted"]
+      },
+      "ConfirmPasswordRecoveryDto": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "code": {
+            "type": "string",
+            "minLength": 24,
+            "maxLength": 24,
+            "writeOnly": true
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "writeOnly": true
+          }
+        },
+        "required": ["email", "code", "newPassword"]
+      },
       "SelectTenantRequestDto": {
         "type": "object",
         "properties": {
@@ -17322,9 +17452,25 @@
         },
         "required": ["items", "page", "pageSize", "total", "totalPages"]
       },
+      "CreateTenantOwnerDto": {
+        "type": "object",
+        "properties": {
+          "username": { "type": "string" },
+          "displayName": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": ["username", "displayName", "password"]
+      },
       "CreateTenantDto": {
         "type": "object",
         "properties": {
+          "owner": { "$ref": "#/components/schemas/CreateTenantOwnerDto" },
           "code": { "type": "string" },
           "slug": { "type": "string" },
           "name": { "type": "string" },
@@ -17994,6 +18140,11 @@
         "properties": {
           "environment": { "type": "string", "example": "default" },
           "adminTitle": { "type": "string", "example": "OpenCore Admin" },
+          "adminLogo": {
+            "type": "string",
+            "example": "/logo.svg",
+            "description": "Bundled logo path or an inline PNG image."
+          },
           "featureFlags": {
             "type": "object",
             "additionalProperties": { "type": "boolean" },
@@ -18044,6 +18195,7 @@
         "required": [
           "environment",
           "adminTitle",
+          "adminLogo",
           "featureFlags",
           "featureFlagRules",
           "loginLockoutMinutes",
@@ -19476,6 +19628,7 @@
       "NoticeDto": {
         "type": "object",
         "properties": {
+          "readAt": { "type": "string" },
           "id": { "type": "string" },
           "tenantId": { "type": "string" },
           "title": { "type": "string" },
@@ -19797,6 +19950,10 @@
         "type": "object",
         "properties": {
           "id": { "type": "string" },
+          "fileId": {
+            "type": "string",
+            "description": "Available tenant file asset for download"
+          },
           "tenantId": { "type": "string" },
           "ticketId": { "type": "string" },
           "originalName": { "type": "string" },
@@ -19982,10 +20139,10 @@
         "properties": {
           "ids": { "type": "array", "items": { "type": "string" } },
           "assignee": { "type": "string" },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "comment": { "type": "string" }
         },
-        "required": ["ids", "assignee", "actor"]
+        "required": ["ids", "assignee"]
       },
       "TicketBatchMutationDto": {
         "type": "object",
@@ -20000,10 +20157,10 @@
         "type": "object",
         "properties": {
           "ids": { "type": "array", "items": { "type": "string" } },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "comment": { "type": "string" }
         },
-        "required": ["ids", "actor"]
+        "required": ["ids"]
       },
       "CreateTicketDto": {
         "type": "object",
@@ -20015,13 +20172,13 @@
             "enum": ["low", "medium", "high", "urgent"]
           },
           "categoryId": { "type": "string" },
-          "createdBy": { "type": "string" },
+          "createdBy": { "type": "string", "deprecated": true },
           "assignee": { "type": "string" },
           "dueAt": { "type": "string" },
           "responseDueAt": { "type": "string" },
           "resolutionDueAt": { "type": "string" }
         },
-        "required": ["title", "description", "createdBy"]
+        "required": ["title", "description"]
       },
       "UpdateTicketDto": {
         "type": "object",
@@ -20043,10 +20200,10 @@
         "type": "object",
         "properties": {
           "assignee": { "type": "string" },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "comment": { "type": "string" }
         },
-        "required": ["assignee", "actor"]
+        "required": ["assignee"]
       },
       "ChangeTicketStatusDto": {
         "type": "object",
@@ -20062,26 +20219,25 @@
               "canceled"
             ]
           },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "comment": { "type": "string" }
         },
-        "required": ["status", "actor"]
+        "required": ["status"]
       },
       "TicketActionDto": {
         "type": "object",
         "properties": {
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "comment": { "type": "string" }
-        },
-        "required": ["actor"]
+        }
       },
       "CreateTicketCommentDto": {
         "type": "object",
         "properties": {
-          "author": { "type": "string" },
+          "author": { "type": "string", "deprecated": true },
           "body": { "type": "string" }
         },
-        "required": ["author", "body"]
+        "required": ["body"]
       },
       "CreateTicketAttachmentDto": {
         "type": "object",
@@ -20090,15 +20246,9 @@
           "mimeType": { "type": "string" },
           "sizeBytes": { "type": "number" },
           "storageKey": { "type": "string" },
-          "uploadedBy": { "type": "string" }
+          "uploadedBy": { "type": "string", "deprecated": true }
         },
-        "required": [
-          "originalName",
-          "mimeType",
-          "sizeBytes",
-          "storageKey",
-          "uploadedBy"
-        ]
+        "required": ["originalName", "mimeType", "sizeBytes", "storageKey"]
       },
       "BusinessExportPreviewDto": {
         "type": "object",
@@ -20304,10 +20454,10 @@
         "type": "object",
         "properties": {
           "toOwner": { "type": "string" },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "reason": { "type": "string" }
         },
-        "required": ["toOwner", "actor"]
+        "required": ["toOwner"]
       },
       "BusinessDeleteResultDto": {
         "type": "object",
@@ -20404,7 +20554,16 @@
           },
           "targetType": {
             "type": "string",
-            "enum": ["lead", "customer", "contact", "opportunity"]
+            "enum": [
+              "lead",
+              "customer",
+              "contact",
+              "opportunity",
+              "product",
+              "quote",
+              "contract",
+              "receivable"
+            ]
           },
           "targetId": { "type": "string" },
           "actor": { "type": "string" },
@@ -20496,9 +20655,9 @@
           "content": { "type": "string" },
           "outcome": { "type": "string" },
           "nextContactAt": { "type": "string" },
-          "createdBy": { "type": "string" }
+          "createdBy": { "type": "string", "deprecated": true }
         },
-        "required": ["targetType", "targetId", "method", "content", "createdBy"]
+        "required": ["targetType", "targetId", "method", "content"]
       },
       "BusinessTaskDto": {
         "type": "object",
@@ -20568,14 +20727,13 @@
           },
           "dueAt": { "type": "string" },
           "remark": { "type": "string" },
-          "createdBy": { "type": "string" }
+          "createdBy": { "type": "string", "deprecated": true }
         },
-        "required": ["targetType", "targetId", "title", "assignee", "createdBy"]
+        "required": ["targetType", "targetId", "title", "assignee"]
       },
       "CompleteBusinessTaskDto": {
         "type": "object",
-        "properties": { "actor": { "type": "string" } },
-        "required": ["actor"]
+        "properties": { "actor": { "type": "string", "deprecated": true } }
       },
       "BusinessAttachmentDto": {
         "type": "object",
@@ -20635,7 +20793,7 @@
           "mimeType": { "type": "string" },
           "sizeBytes": { "type": "number" },
           "storageKey": { "type": "string" },
-          "uploadedBy": { "type": "string" }
+          "uploadedBy": { "type": "string", "deprecated": true }
         },
         "required": [
           "targetType",
@@ -20643,8 +20801,7 @@
           "originalName",
           "mimeType",
           "sizeBytes",
-          "storageKey",
-          "uploadedBy"
+          "storageKey"
         ]
       },
       "BusinessOwnerTransferDto": {
@@ -20694,7 +20851,16 @@
           "tenantId": { "type": "string" },
           "targetType": {
             "type": "string",
-            "enum": ["lead", "customer", "contact", "opportunity"]
+            "enum": [
+              "lead",
+              "customer",
+              "contact",
+              "opportunity",
+              "product",
+              "quote",
+              "contract",
+              "receivable"
+            ]
           },
           "targetId": { "type": "string" },
           "action": { "type": "string" },
@@ -20872,12 +21038,11 @@
       "ConvertBusinessLeadDto": {
         "type": "object",
         "properties": {
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "customerName": { "type": "string" },
           "opportunityName": { "type": "string" },
           "amount": { "type": "string" }
-        },
-        "required": ["actor"]
+        }
       },
       "BusinessOpportunityDto": {
         "type": "object",
@@ -20987,10 +21152,10 @@
             "type": "string",
             "enum": ["qualification", "proposal", "negotiation", "won", "lost"]
           },
-          "actor": { "type": "string" },
+          "actor": { "type": "string", "deprecated": true },
           "closeReason": { "type": "string" }
         },
-        "required": ["stage", "actor"]
+        "required": ["stage"]
       },
       "BusinessCommerceSummaryDto": {
         "type": "object",
@@ -21445,6 +21610,10 @@
         "type": "object",
         "properties": {
           "amount": { "type": "string" },
+          "expectedPaidAmount": {
+            "type": "string",
+            "description": "Paid total observed before submitting, to reject duplicate or stale payments."
+          },
           "actor": { "type": "string" }
         },
         "required": ["amount"]
@@ -22924,6 +23093,7 @@
       "OpenApiDriftStatusDto": {
         "type": "object",
         "properties": {
+          "swaggerPath": { "type": "string", "nullable": true },
           "status": {
             "type": "string",
             "enum": ["configured", "invalid", "missing"]
@@ -22940,6 +23110,7 @@
           "operationCount": { "type": "number" }
         },
         "required": [
+          "swaggerPath",
           "status",
           "snapshotPath",
           "exportCommand",

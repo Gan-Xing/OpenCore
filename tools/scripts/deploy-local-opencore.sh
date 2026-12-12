@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "${1:-}" in
+  --delivery-install|--delivery-upgrade) delivery_mode="$1" ;;
+  "") delivery_mode="" ;;
+  *) echo "Usage: $0 [--delivery-install|--delivery-upgrade]" >&2; exit 2 ;;
+esac
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="${OPENCORE_ENV_FILE:-$ROOT_DIR/.env.opencore.local}"
 API_PORT="${OPENCORE_DEPLOY_API_PORT:-39172}"
@@ -97,9 +103,9 @@ run_with_retry() {
   while [ "$attempt" -le "$attempts" ]; do
     if "$@"; then
       return 0
+    else
+      status=$?
     fi
-
-    status=$?
     if [ "$attempt" -ge "$attempts" ]; then
       echo "$label failed after $attempts attempt(s)." >&2
       return "$status"
@@ -158,7 +164,7 @@ verify_admin_bundle_api_base_url() {
     ! grep -R \
     --fixed-strings \
     --include='*.js' \
-    "Bind an existing OpenCore account" \
+    "Bind an existing account" \
     "$ROOT_DIR/apps/admin/dist" >/dev/null || \
     ! grep -R \
     --fixed-strings \
@@ -1500,37 +1506,21 @@ verify_admin_bundle_api_base_url() {
     exit 1
   fi
 
+  if grep -Eq '/optional/export-jobs|/integrations/(wechat|billing-design)' "$ROOT_DIR/apps/admin/config/routes.ts" || \
+    grep -Eq 'createOperationsFixtures|findReportFixture' "$ROOT_DIR/apps/admin/src/pages/Optional/Reports.tsx" || \
+    ! grep -R --fixed-strings --include='*.js' 'Ticket report' "$ROOT_DIR/apps/admin/dist" >/dev/null; then
+    echo "Refusing to deploy design-only routes or a stale report page." >&2
+    exit 1
+  fi
+
   if grep \
     --fixed-strings \
     "createIntegrationFixtures" \
-    "$ROOT_DIR/apps/admin/src/pages/Integrations/WeChat.tsx" >/dev/null || \
-    grep \
-    --fixed-strings \
-    "findIntegrationDesignFixture" \
-    "$ROOT_DIR/apps/admin/src/pages/Integrations/WeChat.tsx" >/dev/null || \
-    grep \
-    --fixed-strings \
-    "createIntegrationFixtures" \
     "$ROOT_DIR/apps/admin/src/pages/Integrations/WebSocket.tsx" >/dev/null || \
     grep \
     --fixed-strings \
     "findIntegrationDesignFixture" \
     "$ROOT_DIR/apps/admin/src/pages/Integrations/WebSocket.tsx" >/dev/null || \
-    ! grep -R \
-    --fixed-strings \
-    --include='*.js' \
-    "Live WeChat design" \
-    "$ROOT_DIR/apps/admin/dist" >/dev/null || \
-    ! grep -R \
-    --fixed-strings \
-    --include='*.js' \
-    "Reload live WeChat design" \
-    "$ROOT_DIR/apps/admin/dist" >/dev/null || \
-    ! grep -R \
-    --fixed-strings \
-    --include='*.js' \
-    "integration:wechat:read" \
-    "$ROOT_DIR/apps/admin/dist" >/dev/null || \
     ! grep -R \
     --fixed-strings \
     --include='*.js' \
@@ -1572,7 +1562,7 @@ verify_admin_bundle_api_base_url() {
     "Live WebSocket runtime boundary" \
     "$ROOT_DIR/apps/admin/dist" >/dev/null; then
     echo "Admin bundle does not include live integration WebSocket runtime operations." >&2
-    echo "Refusing to deploy stale frontend WeChat/WebSocket integration pages." >&2
+    echo "Refusing to deploy stale WebSocket diagnostics." >&2
     exit 1
   fi
 
@@ -2509,6 +2499,7 @@ run_with_env() {
       if [ "$#" -gt 0 ] && [ "$1" = "run_tools_ts_script" ]; then
         shift
         env "${env_args[@]}" \
+          TS_NODE_TRANSPILE_ONLY=true \
           TS_NODE_PROJECT="$ROOT_DIR/tools/scripts/tsconfig.json" \
           TS_NODE_COMPILER_OPTIONS='{"moduleResolution":"node10","module":"commonjs","customConditions":null}' \
           node -r ts-node/register -r tsconfig-paths/register "$@"
@@ -2545,6 +2536,10 @@ start_api_process() {
     export PORT="$API_PORT"
     export API_HOST="$API_LISTEN_HOST"
     export NODE_ENV="${OPENCORE_DEPLOY_NODE_ENV:-${NODE_ENV:-development}}"
+    if [ -n "$delivery_mode" ]; then
+      export NODE_ENV="${OPENCORE_DEPLOY_NODE_ENV:-production}"
+      unset BOOTSTRAP_ADMIN_PASSWORD OPENCORE_SMOKE_ADMIN_PASSWORD
+    fi
     export OPENCORE_APP_VERSION="$DEPLOY_APP_VERSION"
     export OPENCORE_GIT_COMMIT="$DEPLOY_GIT_COMMIT"
     export OPENCORE_BUILD_TIME="$DEPLOY_BUILD_TIME"
@@ -2628,6 +2623,13 @@ trap handle_deploy_exit EXIT
 
 cd "$ROOT_DIR"
 
+if [ -n "$delivery_mode" ]; then
+  run_with_env node - "$delivery_mode" <<'NODE'
+require('./tools/scripts/delivery.cjs').preflightDelivery(process.env, process.argv[2])
+  .catch(error => { console.error(error.message); process.exitCode = 1; });
+NODE
+fi
+
 echo "Running source guards"
 run_tools_ts_script "$ROOT_DIR/tools/scripts/check-admin-i18n.ts" \
   --root "$ROOT_DIR"
@@ -2648,7 +2650,10 @@ verify_admin_bundle_api_base_url
 echo "Applying Prisma migrations"
 run_with_env pnpm prisma:migrate
 
-if [ "${OPENCORE_DEPLOY_SEED:-true}" = "true" ]; then
+if [ "$delivery_mode" = "--delivery-install" ]; then
+  echo "Initializing the installation administrator"
+  run_with_env env OPENCORE_SEED_PROFILE=delivery pnpm prisma:seed
+elif [ -z "$delivery_mode" ] && [ "${OPENCORE_DEPLOY_SEED:-true}" = "true" ]; then
   echo "Running Prisma seed"
   run_with_env pnpm prisma:seed
 fi
@@ -2672,6 +2677,18 @@ fi
 start_api_process
 start_admin_process
 DEPLOY_SERVICES_STARTED=true
+
+# Customer data must never be populated or modified by the local acceptance
+# suite. The regular release gate always invokes this script with no flags.
+if [ -n "$delivery_mode" ]; then
+  wait_for_url "$API_BASE_URL/health/ready" "OpenCore delivery API"
+  verify_public_admin_bundle
+  echo "OpenCore delivery services are ready. Verify the administrator login."
+  exit 0
+fi
+
+# Check the full smoke tree once before starting any scenario.
+pnpm smoke:typed:check
 
 verify_admin_api_proxy_login
 verify_api_duplicate_prefix_login

@@ -3,7 +3,8 @@ import {
   ProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import { useIntl } from '@umijs/max';
+import { useAccess, useIntl } from '@umijs/max';
+import { RetryOutboxButton } from './RetryOutboxButton';
 import type {
   IntegrationOutboxProcessResult,
   IntegrationOutboxSummary,
@@ -40,6 +41,10 @@ import {
   type CurrentPageFilterOption,
   type CurrentPageSearchField,
 } from '../shared/CurrentPageFilters';
+import {
+  DeliveryTestModal,
+  type DeliveryTestValues,
+} from './DeliveryTestModal';
 import { ReadOnlyDetailDrawer } from '../shared/ReadOnlyDetailDrawer';
 
 const SMS_MANAGE_PERMISSION_MARKER = 'integration:sms:manage';
@@ -85,20 +90,12 @@ function buildPreviewPayload(
   return Object.keys(payload).length > 0 ? payload : { code: '123456' };
 }
 
-function selectSmsProviderCode(
-  outboxRows: readonly IntegrationOutboxSummary[],
-  templateCode: string,
-): string {
-  return (
-    outboxRows.find((message) => message.templateCode === templateCode)
-      ?.providerCode ??
-    outboxRows[0]?.providerCode ??
-    'sms.sandbox'
-  );
-}
-
 export default function SmsIntegrationPage() {
   const intl = useIntl();
+  const access = useAccess();
+  const canManage = access.canManageSmsIntegration;
+  const [testTemplate, setTestTemplate] =
+    useState<IntegrationTemplateSummary>();
   const [templates, setTemplates] = useState<
     readonly IntegrationTemplateSummary[]
   >([]);
@@ -428,11 +425,12 @@ export default function SmsIntegrationPage() {
         limit: 25,
       });
       setLastProcess(result);
-      message.success(
+      const notify = result.failedCount ? message.warning : message.info;
+      notify(
         formatMessage(
           'pages.integrations.sms.messages.processed',
-          'SMS outbox processed: attempted {count}',
-          { count: result.attemptedCount },
+          'SMS outbox processed: attempted {count}, failed {failed}',
+          { count: result.attemptedCount, failed: result.failedCount },
         ),
       );
       await loadSmsOperations();
@@ -450,30 +448,42 @@ export default function SmsIntegrationPage() {
     }
   };
 
-  const sendTestMessage = async (record: IntegrationTemplateSummary) => {
-    const outbox = outboxRows.find(
-      (message) => message.templateCode === record.code,
-    );
+  const sendTestMessage = async (
+    record: IntegrationTemplateSummary,
+    values: DeliveryTestValues,
+  ) => {
+    if (!canManage || testSendingCode) return;
     setTestSendingCode(record.code);
     try {
       const result = await sendOpenCoreIntegrationTestOutbox('sms', {
-        providerCode: selectSmsProviderCode(outboxRows, record.code),
+        providerCode: values.providerCode.trim(),
         templateCode: record.code,
-        recipient: '+15551234567',
-        payload: buildPreviewPayload(record, outbox),
+        recipient: values.recipient.trim(),
+        payload: buildPreviewPayload(record),
         reason: 'Admin SMS test-send',
       });
 
       setSelected(record);
       setSelectedOutbox(result.message);
       setLastTestSend(result);
-      message.success(
-        formatMessage(
-          'pages.integrations.sms.messages.testSent',
-          'SMS test-send {status}.',
-          { status: result.status },
-        ),
-      );
+      setTestTemplate(undefined);
+      if (result.status === 'failed') {
+        message.error(
+          result.error ||
+            formatMessage(
+              'pages.integrations.test.failed',
+              'Test delivery failed.',
+            ),
+        );
+      } else {
+        message.info(
+          formatMessage(
+            'pages.integrations.sms.messages.testSent',
+            'SMS test-send {status}.',
+            { status: result.status },
+          ),
+        );
+      }
       await loadSmsOperations();
     } catch (error: unknown) {
       message.error(
@@ -541,7 +551,8 @@ export default function SmsIntegrationPage() {
         <Button
           key="test-send"
           loading={testSendingCode === record.code}
-          onClick={() => void sendTestMessage(record)}
+          disabled={!canManage || !record.enabled}
+          onClick={() => setTestTemplate(record)}
           size="small"
           title={SMS_MANAGE_PERMISSION_MARKER}
           type="link"
@@ -607,9 +618,12 @@ export default function SmsIntegrationPage() {
       title: formatMessage('pages.integrations.sms.actions.column', 'Action'),
       valueType: 'option',
       render: (_, record) => (
-        <a onClick={() => void openOutboxDetail(record.id)}>
-          {formatMessage('pages.integrations.sms.actions.detail', 'Detail')}
-        </a>
+        <Space>
+          <a onClick={() => void openOutboxDetail(record.id)}>
+            {formatMessage('pages.integrations.sms.actions.detail', 'Detail')}
+          </a>
+          <RetryOutboxButton record={record} onQueued={loadSmsOperations} />
+        </Space>
       ),
     },
   ];
@@ -706,6 +720,7 @@ export default function SmsIntegrationPage() {
           </Button>,
           <Button
             key="process"
+            disabled={!canManage}
             loading={processing}
             onClick={() => void processQueuedOutbox()}
             title={SMS_MANAGE_PERMISSION_MARKER}
@@ -742,6 +757,14 @@ export default function SmsIntegrationPage() {
           />,
         ]}
       />
+      {testTemplate && (
+        <DeliveryTestModal
+          template={testTemplate}
+          sending={Boolean(testSendingCode)}
+          onCancel={() => setTestTemplate(undefined)}
+          onSend={(values) => void sendTestMessage(testTemplate, values)}
+        />
+      )}
       <ReadOnlyDetailDrawer
         fields={[
           {

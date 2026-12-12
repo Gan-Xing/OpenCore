@@ -120,6 +120,14 @@ export class CollaborationController {
     return this.repository.createNotice(body);
   }
 
+  @Patch('notices/:id/read')
+  @ApiTags('Collaboration Notices')
+  @RequirePermission('collaboration:notice:read')
+  @ApiOkResponse({ type: NoticeDto })
+  markNoticeRead(@Param('id') id: string): Promise<NoticeDto> {
+    return this.repository.markNoticeRead(id);
+  }
+
   @Patch('notices/:id/publish')
   @ApiTags('Collaboration Notices')
   @RequirePermission('collaboration:notice:update')

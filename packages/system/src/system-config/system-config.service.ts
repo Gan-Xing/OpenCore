@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { PageResult } from '@opencore/common';
 import { getRequestContext } from '@opencore/core';
@@ -62,6 +66,7 @@ export type SystemConfigFeatureFlagRule = {
 export type SystemConfigRuntimeResult = {
   environment: string;
   adminTitle: string;
+  adminLogo: string;
   featureFlags: Record<string, boolean>;
   featureFlagRules: Record<string, SystemConfigFeatureFlagRule>;
   loginLockoutMinutes: number;
@@ -84,6 +89,9 @@ export type SystemConfigFeatureFlagEvaluationResult = {
 };
 
 const ADMIN_TITLE_CONFIG_KEY = 'opencore.admin.title';
+const ADMIN_LOGO_CONFIG_KEY = 'opencore.admin.logo';
+const DEFAULT_ADMIN_LOGO = '/logo.svg';
+const PNG_PREFIX = 'data:image/png;base64,';
 const LOGIN_LOCKOUT_MINUTES_CONFIG_KEY = 'auth.login.lockoutMinutes';
 const LOGIN_MAX_FAILED_ATTEMPTS_CONFIG_KEY = 'auth.login.maxFailedAttempts';
 const ROOT_TENANT_ID = 'tenant_root';
@@ -147,11 +155,13 @@ export class SystemConfigService {
     const environment = normalizeSystemConfigEnvironment(query.environment);
     const [
       adminTitle,
+      adminLogo,
       featureFlagRules,
       loginLockoutMinutes,
       loginMaxFailedAttempts,
     ] = await Promise.all([
       this.getConfigValueByKey(ADMIN_TITLE_CONFIG_KEY, environment),
+      this.getAdminLogo(environment),
       this.listRuntimeFeatureFlagRules(environment),
       this.getConfigValueByKey(LOGIN_LOCKOUT_MINUTES_CONFIG_KEY, environment),
       this.getConfigValueByKey(
@@ -163,6 +173,7 @@ export class SystemConfigService {
     return {
       environment,
       adminTitle: adminTitle.value,
+      adminLogo,
       featureFlags: Object.fromEntries(
         Object.entries(featureFlagRules).map(([name, rule]) => [
           name,
@@ -271,6 +282,12 @@ export class SystemConfigService {
   }
 
   async createConfig(body: CreateSystemConfigDto): Promise<SystemConfigRecord> {
+    if (isBrandingKey(body.key)) {
+      assertRuntimeConfigMutation(body.key, {
+        ...body,
+        public: body.public ?? body.visibility === 'public',
+      });
+    }
     const config = await this.repository.createConfig(body);
     this.invalidateValueCache(config.key);
     return config;
@@ -318,6 +335,9 @@ export class SystemConfigService {
     const normalizedKey = normalizeConfigValueKey(key);
     const normalizedEnvironment =
       normalizeRequiredSystemConfigEnvironment(environment);
+    if (isBrandingKey(normalizedKey)) {
+      assertRuntimeConfigMutation(normalizedKey, body);
+    }
     const override = await this.repository.upsertConfigEnvironmentOverride(
       normalizedKey,
       normalizedEnvironment,
@@ -335,6 +355,9 @@ export class SystemConfigService {
     const normalizedKey = normalizeConfigValueKey(key);
     const normalizedEnvironment =
       normalizeRequiredSystemConfigEnvironment(environment);
+    if (isBrandingKey(normalizedKey)) {
+      assertRuntimeConfigMutation(normalizedKey, {});
+    }
     const result = await this.repository.deleteConfigEnvironmentOverride(
       normalizedKey,
       normalizedEnvironment,
@@ -385,6 +408,25 @@ export class SystemConfigService {
     return createSystemConfigExportPreview(
       await this.repository.listConfig(query),
     );
+  }
+
+  private async getAdminLogo(environment: string): Promise<string> {
+    try {
+      const logo = await this.getConfigValueByKey(
+        ADMIN_LOGO_CONFIG_KEY,
+        environment,
+      );
+      return isAdminLogo(logo.value) ? logo.value : DEFAULT_ADMIN_LOGO;
+    } catch (error) {
+      // Older installations can serve login before their configuration seed runs.
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException
+      ) {
+        return DEFAULT_ADMIN_LOGO;
+      }
+      throw error;
+    }
   }
 
   private async resolvePublicConfigValue(
@@ -788,16 +830,52 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function isBrandingKey(key: string): boolean {
+  return key === ADMIN_TITLE_CONFIG_KEY || key === ADMIN_LOGO_CONFIG_KEY;
+}
+
+function isAdminLogo(value: string): boolean {
+  if (value === DEFAULT_ADMIN_LOGO) return true;
+  if (
+    typeof value !== 'string' ||
+    value.length > 30000 ||
+    !value.startsWith(PNG_PREFIX)
+  ) {
+    return false;
+  }
+  const encoded = value.slice(PNG_PREFIX.length);
+  const bytes = Buffer.from(encoded, 'base64');
+  if (
+    bytes.length < 57 ||
+    bytes.toString('base64') !== encoded ||
+    bytes.toString('hex', 0, 16) !== '89504e470d0a1a0a0000000d49484452' ||
+    bytes.toString('hex', bytes.length - 12) !== '0000000049454e44ae426082'
+  ) {
+    return false;
+  }
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  return width > 0 && width <= 256 && height > 0 && height <= 256;
+}
+
 function assertRuntimeConfigMutation(
   key: string,
   body: UpdateSystemConfigDto,
 ): void {
   if (
-    key !== ADMIN_TITLE_CONFIG_KEY &&
+    !isBrandingKey(key) &&
     key !== LOGIN_LOCKOUT_MINUTES_CONFIG_KEY &&
     key !== LOGIN_MAX_FAILED_ATTEMPTS_CONFIG_KEY
   ) {
     return;
+  }
+
+  if (isBrandingKey(key) && resolveCurrentTenantId() !== ROOT_TENANT_ID) {
+    throw systemConfigForbidden(
+      'SYSTEM_CONFIG_BRANDING_ROOT_REQUIRED',
+      'Only the root tenant can configure installation branding.',
+      { key },
+    );
   }
 
   if (
@@ -815,7 +893,31 @@ function assertRuntimeConfigMutation(
     );
   }
 
-  if (key === ADMIN_TITLE_CONFIG_KEY) {
+  if (isBrandingKey(key)) {
+    if (
+      key === ADMIN_LOGO_CONFIG_KEY &&
+      body.value !== undefined &&
+      !isAdminLogo(body.value)
+    ) {
+      throw systemConfigBadRequest(
+        'SYSTEM_CONFIG_LOGO_INVALID',
+        'Upload a valid PNG logo or select the bundled logo.',
+        { key },
+      );
+    }
+    if (
+      key === ADMIN_TITLE_CONFIG_KEY &&
+      body.value !== undefined &&
+      (typeof body.value !== 'string' ||
+        !body.value.trim() ||
+        body.value.length > 80)
+    ) {
+      throw systemConfigBadRequest(
+        'SYSTEM_CONFIG_TITLE_INVALID',
+        'The admin title must contain 1 to 80 characters.',
+        { key },
+      );
+    }
     if (body.valueType !== undefined && body.valueType !== 'string') {
       throw systemConfigBadRequest(
         'SYSTEM_CONFIG_RUNTIME_VALUE_TYPE_INVALID',

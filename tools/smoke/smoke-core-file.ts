@@ -49,11 +49,16 @@ async function main() {
       contentBase64: Buffer.from(fileContent).toString('base64'),
       mimeType: 'text/plain',
       originalName: fileName,
-      uploadedBy: 'admin',
+      uploadedBy: 'impersonated-user',
     });
     createdFileId = assertString(createdFile.id, 'created file id');
     assertEqual(createdFile.tenantId, ROOT_TENANT_ID, 'created file tenant');
     assertEqual(createdFile.originalName, fileName, 'created file name');
+    assertEqual(
+      createdFile.uploadedBy,
+      smoke.username,
+      'authenticated file uploader',
+    );
     assertEqual(createdFile.mimeType, 'text/plain', 'created file MIME');
     assertEqual(
       createdFile.sizeBytes,
@@ -90,7 +95,11 @@ async function main() {
       `sha256:${runId}-updated`,
       'updated file checksum',
     );
-    assertEqual(updatedFile.uploadedBy, 'operator', 'updated file uploader');
+    assertEqual(
+      updatedFile.uploadedBy,
+      smoke.username,
+      'unchanged file uploader',
+    );
 
     const exportPreview = await clients.system.exportFiles(token, {
       page: 1,

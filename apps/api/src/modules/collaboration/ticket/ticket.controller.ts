@@ -2,14 +2,19 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
   Post,
   Query,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuditOperation } from '@opencore/audit';
+import { createApiErrorBody } from '@opencore/common';
+import type { SecurityRequestWithAuth } from '@opencore/security';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
 import {
   AssignTicketDto,
@@ -145,8 +150,12 @@ export class TicketController {
   @ApiOkResponse({ type: TicketBatchMutationDto })
   batchAssignTickets(
     @Body() body: BatchAssignTicketsDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketBatchMutationDto> {
-    return this.repository.batchAssignTickets(body);
+    return this.repository.batchAssignTickets({
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('batch/close')
@@ -159,8 +168,12 @@ export class TicketController {
   @ApiOkResponse({ type: TicketBatchMutationDto })
   batchCloseTickets(
     @Body() body: BatchTicketActionDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketBatchMutationDto> {
-    return this.repository.batchCloseTickets(body);
+    return this.repository.batchCloseTickets({
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch('batch/archive')
@@ -173,8 +186,12 @@ export class TicketController {
   @ApiOkResponse({ type: TicketBatchMutationDto })
   batchArchiveTickets(
     @Body() body: BatchTicketActionDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketBatchMutationDto> {
-    return this.repository.batchArchiveTickets(body);
+    return this.repository.batchArchiveTickets({
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Get(':id')
@@ -193,8 +210,17 @@ export class TicketController {
     resource: 'collaboration.ticket',
   })
   @ApiOkResponse({ type: TicketDto })
-  createTicket(@Body() body: CreateTicketDto): Promise<TicketDto> {
-    return this.repository.createTicket(body);
+  createTicket(
+    @Body() body: CreateTicketDto,
+    @Req() request: SecurityRequestWithAuth,
+  ): Promise<TicketDto> {
+    return this.repository.createTicket({
+      ...body,
+      createdBy: authenticatedActor(
+        request,
+        body.assignee != null ? 'collaboration:ticket:assign' : undefined,
+      ),
+    });
   }
 
   @Patch(':id')
@@ -209,8 +235,13 @@ export class TicketController {
   updateTicket(
     @Param('id') id: string,
     @Body() body: UpdateTicketDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.updateTicket(id, body);
+    const actor = authenticatedActor(
+      request,
+      body.assignee !== undefined ? 'collaboration:ticket:assign' : undefined,
+    );
+    return this.repository.updateTicket(id, body, actor);
   }
 
   @Patch(':id/assign')
@@ -225,8 +256,12 @@ export class TicketController {
   assignTicket(
     @Param('id') id: string,
     @Body() body: AssignTicketDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.assignTicket(id, body);
+    return this.repository.assignTicket(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch(':id/status')
@@ -241,8 +276,15 @@ export class TicketController {
   changeTicketStatus(
     @Param('id') id: string,
     @Body() body: ChangeTicketStatusDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.changeTicketStatus(id, body);
+    return this.repository.changeTicketStatus(id, {
+      ...body,
+      actor: authenticatedActor(
+        request,
+        body.status === 'closed' ? 'collaboration:ticket:close' : undefined,
+      ),
+    });
   }
 
   @Patch(':id/close')
@@ -257,8 +299,12 @@ export class TicketController {
   closeTicket(
     @Param('id') id: string,
     @Body() body: TicketActionDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.closeTicket(id, body);
+    return this.repository.closeTicket(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Patch(':id/reopen')
@@ -273,8 +319,12 @@ export class TicketController {
   reopenTicket(
     @Param('id') id: string,
     @Body() body: TicketActionDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.reopenTicket(id, body);
+    return this.repository.reopenTicket(id, {
+      ...body,
+      actor: authenticatedActor(request),
+    });
   }
 
   @Post(':id/comments')
@@ -289,8 +339,12 @@ export class TicketController {
   addComment(
     @Param('id') id: string,
     @Body() body: CreateTicketCommentDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.addComment(id, body);
+    return this.repository.addComment(id, {
+      ...body,
+      author: authenticatedActor(request),
+    });
   }
 
   @Post(':id/attachments')
@@ -305,8 +359,12 @@ export class TicketController {
   addAttachment(
     @Param('id') id: string,
     @Body() body: CreateTicketAttachmentDto,
+    @Req() request: SecurityRequestWithAuth,
   ): Promise<TicketDto> {
-    return this.repository.addAttachment(id, body);
+    return this.repository.addAttachment(id, {
+      ...body,
+      uploadedBy: authenticatedActor(request, 'core:file:read'),
+    });
   }
 
   @Delete(':id')
@@ -318,7 +376,38 @@ export class TicketController {
     resourceIdField: 'id',
   })
   @ApiOkResponse({ type: DeleteResultDto })
-  archiveTicket(@Param('id') id: string): Promise<{ deleted: true }> {
-    return this.repository.archiveTicket(id);
+  archiveTicket(
+    @Param('id') id: string,
+    @Req() request: SecurityRequestWithAuth,
+  ): Promise<{ deleted: true }> {
+    return this.repository.archiveTicket(id, authenticatedActor(request));
   }
+}
+
+function authenticatedActor(
+  request: SecurityRequestWithAuth,
+  additionalPermission?: string,
+): string {
+  const user = request.user;
+  if (!user?.username) {
+    throw new UnauthorizedException(
+      createApiErrorBody({
+        code: 'AUTH_USER_MISSING',
+        message: 'Missing authenticated user',
+      }),
+    );
+  }
+  if (
+    additionalPermission &&
+    !user.permissionCodes.includes(additionalPermission)
+  ) {
+    throw new ForbiddenException(
+      createApiErrorBody({
+        code: 'RBAC_PERMISSION_MISSING',
+        message: `Missing permission: ${additionalPermission}`,
+        details: { permissionCode: additionalPermission },
+      }),
+    );
+  }
+  return user.username;
 }

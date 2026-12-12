@@ -6,6 +6,7 @@ import type {
   BatchDeleteUsersRequest,
   BatchSetUserStatusRequest,
   CompleteSocialAuthRequest,
+  ConfirmPasswordRecoveryRequest,
   BatchUserMutationSummary,
   CreateMenuRequest,
   CreatePermissionRequest,
@@ -18,6 +19,8 @@ import type {
   LoginResponse,
   LogoutResponse,
   MenuSummary,
+  PasswordRecoveryRequest,
+  PasswordRecoveryResult,
   PlatformVisitTenantRequest,
   PermissionSummary,
   RbacDeleteResult,
@@ -66,6 +69,12 @@ export type SdkRequest = <T>(
 
 export type RbacClient = {
   login: (request: LoginRequest) => Promise<LoginResult>;
+  requestPasswordRecovery: (
+    body: PasswordRecoveryRequest,
+  ) => Promise<PasswordRecoveryResult>;
+  confirmPasswordRecovery: (
+    body: ConfirmPasswordRecoveryRequest,
+  ) => Promise<PasswordRecoveryResult>;
   selectTenant: (request: SelectTenantRequest) => Promise<LoginResponse>;
   switchTenant: (
     token: string,
@@ -226,6 +235,16 @@ export function createRbacClient(request: SdkRequest): RbacClient {
   return {
     login: (body) =>
       request<LoginResult>('/auth/login', {
+        method: 'POST',
+        body,
+      }),
+    requestPasswordRecovery: (body) =>
+      request<PasswordRecoveryResult>('/auth/password-recovery/request', {
+        method: 'POST',
+        body,
+      }),
+    confirmPasswordRecovery: (body) =>
+      request<PasswordRecoveryResult>('/auth/password-recovery/confirm', {
         method: 'POST',
         body,
       }),

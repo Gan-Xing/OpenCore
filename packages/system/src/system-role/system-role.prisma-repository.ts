@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { getRequestContext } from '@opencore/core';
 import { PrismaService } from '@opencore/database';
+import { isTenantPermission, TENANT_OWNER_ROLE } from './tenant-access';
 import type { CreateRoleDto, UpdateRoleDto } from './system-role.dto';
 import type { SystemRoleRecord } from './system-role.records';
 import {
@@ -109,6 +110,16 @@ export class PrismaSystemRoleRepository extends SystemRoleRepository {
     body: UpdateRoleDto,
   ): Promise<SystemRoleRecord> {
     const existingEntity = await this.findRoleEntityByCode(code);
+    if (
+      existingEntity.tenantId !== ROOT_TENANT_ID &&
+      existingEntity.system &&
+      code === TENANT_OWNER_ROLE
+    ) {
+      throw systemRoleBadRequest(
+        'SYSTEM_ROLE_SYSTEM_IMMUTABLE',
+        'The tenant owner role cannot be edited.',
+      );
+    }
     const existing = toSystemRoleRecord(existingEntity);
     const input = normalizeUpdateSystemRoleInput(existing, body);
 
@@ -205,6 +216,20 @@ export class PrismaSystemRoleRepository extends SystemRoleRepository {
   private async assertPermissionsExist(
     permissionCodes: readonly string[],
   ): Promise<void> {
+    if (resolveCurrentTenantId() !== ROOT_TENANT_ID) {
+      const allowed = getRequestContext()?.actorPermissionCodes;
+      const denied = permissionCodes.find(
+        (code) =>
+          !isTenantPermission(code) || (allowed && !allowed.includes(code)),
+      );
+      if (denied) {
+        throw systemRoleBadRequest(
+          'SYSTEM_ROLE_PERMISSION_FORBIDDEN',
+          'Permission cannot be delegated.',
+          { code: denied },
+        );
+      }
+    }
     const permissions = await this.prisma.permission.findMany({
       where: { code: { in: [...permissionCodes] } },
       select: { code: true },

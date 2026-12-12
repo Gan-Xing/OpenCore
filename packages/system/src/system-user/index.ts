@@ -4,3 +4,4 @@ export * from './system-user.password';
 export * from './system-user.records';
 export * from './system-user.repository';
 export * from './system-user.service';
+export * from './tenant-capacity';

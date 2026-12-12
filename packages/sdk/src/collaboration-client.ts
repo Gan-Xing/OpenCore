@@ -72,6 +72,7 @@ export type CollaborationClient = {
     token: string,
     body: CreateNoticeRequest,
   ) => Promise<NoticeSummary>;
+  markNoticeRead: (token: string, id: string) => Promise<NoticeSummary>;
   publishNotice: (token: string, id: string) => Promise<NoticeSummary>;
   archiveNotice: (token: string, id: string) => Promise<NoticeSummary>;
   listTodos: (token: string, query?: TodoQueryRequest) => Promise<TodoPage>;
@@ -250,6 +251,11 @@ export function createCollaborationClient(
         body,
         token,
       }),
+    markNoticeRead: (token, id) =>
+      request<NoticeSummary>(
+        `/collaboration/notices/${encodeURIComponent(id)}/read`,
+        { method: 'PATCH', token },
+      ),
     publishNotice: (token, id) =>
       request<NoticeSummary>(
         `/collaboration/notices/${encodeURIComponent(id)}/publish`,

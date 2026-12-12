@@ -51,6 +51,24 @@ export class LoginRequestDto {
   tenantCode?: string;
 }
 
+export class PasswordRecoveryRequestDto {
+  @ApiProperty({ format: 'email' })
+  email!: string;
+}
+
+export class ConfirmPasswordRecoveryDto extends PasswordRecoveryRequestDto {
+  @ApiProperty({ minLength: 24, maxLength: 24, writeOnly: true })
+  code!: string;
+
+  @ApiProperty({ minLength: 8, maxLength: 128, writeOnly: true })
+  newPassword!: string;
+}
+
+export class PasswordRecoveryResultDto {
+  @ApiProperty()
+  accepted!: boolean;
+}
+
 export class SelectTenantRequestDto {
   @ApiProperty()
   loginTicket!: string;

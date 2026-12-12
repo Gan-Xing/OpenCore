@@ -554,7 +554,7 @@ const DashboardPage: React.FC = () => {
         key: 'lockedAccounts',
         title: formatMessage(
           'pages.dashboard.metrics.lockedAccounts',
-          'Locked accounts',
+          'Account lock events',
         ),
         tone: (workbench.lockedAccounts ?? 0) > 0 ? 'warning' : 'normal',
         value: workbench.lockedAccounts,
@@ -659,7 +659,7 @@ const DashboardPage: React.FC = () => {
         key: 'lockedAccounts',
         title: formatMessage(
           'pages.dashboard.attention.lockedAccounts',
-          '{count} accounts are locked',
+          '{count} account lock events recorded',
           { count: workbench.lockedAccounts ?? 0 },
         ),
         tone: 'warning',

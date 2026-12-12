@@ -17,6 +17,7 @@ import type {
   BusinessTagPage,
   BusinessTagQueryRequest,
   BusinessTagSummary,
+  BusinessActivityQueryRequest,
   BusinessTargetQueryRequest,
   BusinessTaskPage,
   BusinessTaskQueryRequest,
@@ -90,7 +91,7 @@ export type BusinessCoreClient = {
   archiveContact: (token: string, id: string) => Promise<BusinessDeleteResult>;
   listActivities: (
     token: string,
-    query?: BusinessTargetQueryRequest,
+    query?: BusinessActivityQueryRequest,
   ) => Promise<BusinessActivityPage>;
   listFollowUps: (
     token: string,
@@ -127,7 +128,7 @@ export type BusinessCoreClient = {
   ) => Promise<BusinessOwnerTransferPage>;
   listAuditEvents: (
     token: string,
-    query?: BusinessTargetQueryRequest,
+    query?: BusinessActivityQueryRequest,
   ) => Promise<BusinessAuditEventPage>;
 };
 

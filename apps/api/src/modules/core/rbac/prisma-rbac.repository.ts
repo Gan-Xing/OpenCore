@@ -4,6 +4,7 @@ import {
 } from '@opencore/module-registry';
 import { Injectable } from '@nestjs/common';
 import { getRequestContext } from '@opencore/core';
+import { isTenantPermission } from '@opencore/system';
 import { PrismaService } from '@opencore/database';
 import type {
   SecurityDataScopeProfile,
@@ -112,6 +113,18 @@ export class PrismaRbacRepository extends RbacRepository {
     super();
   }
 
+  async upgradePasswordHash(
+    id: string,
+    expectedHash: string,
+    replacement: string,
+  ): Promise<boolean> {
+    const result = await this.prisma.user.updateMany({
+      where: { id, enabled: true, passwordHash: expectedHash },
+      data: { passwordHash: replacement },
+    });
+    return result.count === 1;
+  }
+
   async findUserByUsername(
     username: string,
   ): Promise<RbacUserRecord | undefined> {
@@ -145,7 +158,13 @@ export class PrismaRbacRepository extends RbacRepository {
   }
 
   async listPermissions(): Promise<PermissionSummaryRecord[]> {
+    const context = getRequestContext();
+    const scoped =
+      context?.tenantId &&
+      context.tenantId !== ROOT_TENANT_ID &&
+      context.actorPermissionCodes;
     const permissions = await this.prisma.permission.findMany({
+      where: scoped ? { code: { in: [...scoped] } } : undefined,
       orderBy: { code: 'asc' },
     });
 
@@ -608,11 +627,14 @@ function toTenantMembershipRecord(
         activeRoles.flatMap((role) =>
           role.permissions
             .map((rolePermission) => rolePermission.permission.code)
-            .filter((permissionCode) =>
-              isPermissionEnabledForTenantPlan(
-                permissionCode,
-                enabledModuleCodeSet,
-              ),
+            .filter(
+              (permissionCode) =>
+                (membership.tenant.id === ROOT_TENANT_ID ||
+                  isTenantPermission(permissionCode)) &&
+                isPermissionEnabledForTenantPlan(
+                  permissionCode,
+                  enabledModuleCodeSet,
+                ),
             ),
         ),
       ),

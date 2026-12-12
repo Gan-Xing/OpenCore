@@ -2,15 +2,19 @@ import { defineConfig } from 'prisma/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-loadLocalPrismaEnv();
+const explicitEnvironment =
+  process.env.NODE_ENV === 'production' ||
+  process.env.OPENCORE_SEED_PROFILE?.trim() === 'delivery';
+if (!explicitEnvironment) loadLocalPrismaEnv();
+const databaseUrl =
+  process.env.DATABASE_URL ??
+  (explicitEnvironment
+    ? undefined
+    : 'postgresql://opencore_app:opencore_local_password@localhost:5432/opencore?schema=public');
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
-  datasource: {
-    url:
-      process.env.DATABASE_URL ??
-      'postgresql://opencore_app:opencore_local_password@localhost:5432/opencore?schema=public',
-  },
+  datasource: databaseUrl ? { url: databaseUrl } : undefined,
 });
 
 function loadLocalPrismaEnv(): void {
@@ -38,7 +42,7 @@ function loadLocalPrismaEnv(): void {
     const key = trimmed.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(trimmed.slice(separatorIndex + 1).trim());
 
-    if (!process.env[key]) {
+    if (process.env[key] === undefined) {
       process.env[key] = value;
     }
   }
