@@ -406,6 +406,8 @@ export default {
     'The message has already been deleted.',
   'error.COLLABORATION_RESOURCE_CHANGED':
     'This record has changed. Refresh and retry.',
+  'error.COLLABORATION_ACTION_FORBIDDEN':
+    'Your account cannot perform this collaboration action.',
   'error.COLLABORATION_MEMBER_INVALID':
     'Select active members of this company.',
   'error.COLLABORATION_NOTICE_WINDOW_INVALID':

@@ -63,6 +63,16 @@ type Viewer = {
   permissions: readonly string[];
 };
 
+function collaborationForbidden() {
+  return new ForbiddenException(
+    createApiErrorBody({
+      code: 'COLLABORATION_ACTION_FORBIDDEN',
+      message:
+        'This account cannot perform the requested collaboration action.',
+    }),
+  );
+}
+
 function noticeReads({ tenantId, userId }: Viewer) {
   return {
     readReceipts: { where: { tenantId, userId }, select: { readAt: true } },
@@ -181,13 +191,7 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
   private async viewer(): Promise<Viewer> {
     const context = getRequestContext();
     if (!context?.actorUserId || !context.tenantId)
-      throw new ForbiddenException(
-        createApiErrorBody({
-          code: 'FORBIDDEN',
-          message:
-            'This account cannot perform the requested collaboration action.',
-        }),
-      );
+      throw collaborationForbidden();
     const tenantId = context.tenantId;
     const user = await this.prisma.user.findFirst({
       where: {
@@ -201,14 +205,7 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
       },
       select: { username: true },
     });
-    if (!user)
-      throw new ForbiddenException(
-        createApiErrorBody({
-          code: 'FORBIDDEN',
-          message:
-            'This account cannot perform the requested collaboration action.',
-        }),
-      );
+    if (!user) throw collaborationForbidden();
     return {
       tenantId,
       userId: context.actorUserId,
@@ -557,14 +554,7 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
   async completeTodo(id: string): Promise<TodoRecord> {
     const viewer = await this.viewer();
     const existing = await this.findTodo(id, viewer);
-    if (existing.assignee !== viewer.username)
-      throw new ForbiddenException(
-        createApiErrorBody({
-          code: 'FORBIDDEN',
-          message:
-            'This account cannot perform the requested collaboration action.',
-        }),
-      );
+    if (existing.assignee !== viewer.username) throw collaborationForbidden();
     assertTodoOpen(existing.status, 'completed');
     const todo = await this.prisma.collaborationTodo
       .update({
@@ -677,14 +667,7 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
   ): Promise<ApprovalLiteRecord> {
     const viewer = await this.viewer();
     const existing = await this.findApproval(id, viewer);
-    if (existing.approver !== viewer.username)
-      throw new ForbiddenException(
-        createApiErrorBody({
-          code: 'FORBIDDEN',
-          message:
-            'This account cannot perform the requested collaboration action.',
-        }),
-      );
+    if (existing.approver !== viewer.username) throw collaborationForbidden();
     assertPending(existing.status, 'Approval Lite request');
     const approval = await this.prisma.collaborationApprovalLite
       .update({

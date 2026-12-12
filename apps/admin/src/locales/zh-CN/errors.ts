@@ -287,6 +287,7 @@ export default {
   'error.INTEGRATION_WEBSOCKET_TENANT_INVALID': 'WebSocket 租户标识无效。',
   'error.COLLABORATION_MESSAGE_DELETED': '消息已删除。',
   'error.COLLABORATION_RESOURCE_CHANGED': '记录已变更，请刷新重试。',
+  'error.COLLABORATION_ACTION_FORBIDDEN': '当前账号无权执行此协作操作。',
   'error.COLLABORATION_MEMBER_INVALID': '请选择本公司已启用的成员。',
   'error.COLLABORATION_NOTICE_WINDOW_INVALID':
     '请检查公告时间，结束时间需晚于开始时间。',
