@@ -3,8 +3,10 @@ import { strToU8, zipSync } from 'fflate';
 export const OPENCORE_XLSX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+type WorksheetRows = readonly (readonly (string | number | boolean)[])[];
+
 export function createOpenCoreXlsxWorkbookBase64(input: {
-  worksheetRows: readonly (readonly string[])[];
+  worksheetRows: WorksheetRows;
   generatedAt: string;
   sheetName: string;
 }): string {
@@ -106,16 +108,19 @@ function createXlsxStylesXml(): string {
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
   </cellXfs>
+  <cellStyles count="1">
+    <cellStyle name="Normal" xfId="0" builtinId="0"/>
+  </cellStyles>
 </styleSheet>`;
 }
 
-function createXlsxWorksheetXml(rows: readonly (readonly string[])[]): string {
+function createXlsxWorksheetXml(rows: WorksheetRows): string {
   const rowXml = rows
     .map((row, rowIndex) => {
       const excelRow = rowIndex + 1;
       const cellXml = row
         .map((value, columnIndex) =>
-          createXlsxTextCell(columnIndex, excelRow, value, rowIndex === 0),
+          createXlsxCell(columnIndex, excelRow, value, rowIndex === 0),
         )
         .join('');
       return `<row r="${excelRow}">${cellXml}</row>`;
@@ -147,14 +152,28 @@ function createXlsxColumnXml(columnCount: number): string {
   }).join('');
 }
 
-function createXlsxTextCell(
+function createXlsxCell(
   columnIndex: number,
   rowIndex: number,
-  value: string,
+  value: string | number | boolean,
   header: boolean,
 ): string {
   const style = header ? ' s="1"' : '';
-  return `<c r="${columnIndexToName(columnIndex)}${rowIndex}" t="inlineStr"${style}><is><t>${escapeXml(value)}</t></is></c>`;
+  const ref = columnIndexToName(columnIndex) + rowIndex;
+  if (typeof value === 'boolean') {
+    return `<c r="${ref}" t="b"${style}><v>${Number(value)}</v></c>`;
+  }
+  // Preserve digits that would otherwise be rounded to Excel's 15-digit precision.
+  if (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Number(value.toPrecision(15)) === value
+  ) {
+    return `<c r="${ref}" t="n"${style}><v>${value}</v></c>`;
+  }
+  const text = String(value);
+  const space = text.trim() !== text ? ' xml:space="preserve"' : '';
+  return `<c r="${ref}" t="inlineStr"${style}><is><t${space}>${escapeXml(text)}</t></is></c>`;
 }
 
 function columnIndexToName(index: number): string {

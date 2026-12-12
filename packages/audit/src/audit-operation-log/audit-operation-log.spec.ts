@@ -253,6 +253,65 @@ describe('@opencore/audit audit-operation-log', () => {
     ).resolves.toMatchObject({ total: 0 });
   });
 
+  it.each([200, 400])(
+    'redactBody hides arbitrary Studio data while retaining audit attribution for HTTP %i',
+    async (statusCode) => {
+      class Target {}
+      AuditOperation({
+        action: 'import',
+        resource: 'tool.studio',
+        resourceIdField: 'moduleId',
+        redactBody: true,
+      })(Target);
+      const service = new AuditOperationLogService(
+        new SeedAuditOperationLogRepository(),
+      );
+      const interceptor = new AuditOperationLogInterceptor(
+        service,
+        createReflector(readMetadata(AUDIT_OPERATION_KEY, Target)),
+      );
+      const body = {
+        contentBase64: 'cHJpdmF0ZQ==',
+        values: { arbitraryField: 'Confidential customer note' },
+      };
+      const failure = new BadRequestException('Invalid input');
+      const call = lastValueFrom(
+        interceptor.intercept(
+          createContext({
+            body,
+            headers: { authorization: 'Bearer audit-token' },
+            method: 'POST',
+            originalUrl: '/api/tools/studio/modules/assets/import',
+            params: { moduleId: 'assets' },
+            user: { username: 'operator' },
+          }),
+          {
+            handle: () =>
+              statusCode === 200 ? of({ ok: true }) : throwError(() => failure),
+          },
+        ),
+      );
+      if (statusCode === 200) await expect(call).resolves.toEqual({ ok: true });
+      else await expect(call).rejects.toBe(failure);
+      const logs = await service.listOperationLogs({ resource: 'tool.studio' });
+      expect(logs.total).toBe(1);
+      expect(logs.items[0]).toMatchObject({
+        action: 'import',
+        actorUsername: 'operator',
+        resourceId: 'assets',
+        statusCode,
+        metadata: {
+          body: '[REDACTED]',
+          headers: { authorization: '[REDACTED]' },
+        },
+      });
+      const stored = JSON.stringify(logs);
+      expect(stored).not.toContain(body.contentBase64);
+      expect(stored).not.toContain(body.values.arbitraryField);
+      expect(stored).not.toContain('audit-token');
+    },
+  );
+
   it('records failed operations with error status codes', async () => {
     const repository = new SeedAuditOperationLogRepository();
     const service = new AuditOperationLogService(repository);

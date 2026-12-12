@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@opencore/module-registry": "workspace:*"
+    "@opencore/module-registry": "workspace:*",
+    "@opencore/contracts": "workspace:*"
   }
 }

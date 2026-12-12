@@ -15,6 +15,7 @@ const tenantOwnerModules = new Set([
   'core.audit-log',
   'core.login-log',
   'monitor.online-user',
+  'tool.studio',
   'optional.report',
   'collaboration.message',
   'collaboration.notice',

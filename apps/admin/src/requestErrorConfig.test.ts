@@ -1,9 +1,12 @@
 import { message, notification } from 'antd';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { errorConfig } from './requestErrorConfig';
+import enErrors from './locales/en-US/errors';
+import zhErrors from './locales/zh-CN/errors';
+import { errorConfig, formatRequestErrorMessage } from './requestErrorConfig';
 import { ADMIN_TOKEN_STORAGE_KEY } from '@/services/opencore/token';
 
 const mocks = vi.hoisted(() => ({
+  locale: 'zh-CN',
   push: vi.fn(),
   replace: vi.fn(),
 }));
@@ -21,7 +24,13 @@ vi.mock('antd', () => ({
 
 vi.mock('@umijs/max', () => ({
   getIntl: vi.fn(() => ({
+    locale: mocks.locale,
     formatMessage: vi.fn(({ id, defaultMessage }) => {
+      if (id.startsWith('error.STUDIO_')) {
+        const errors: Record<string, string> =
+          mocks.locale === 'zh-CN' ? zhErrors : enErrors;
+        return errors[id] ?? defaultMessage;
+      }
       const messages: Record<string, string> = {
         'app.request.errorFallback': '请求失败，请重试。',
         'app.request.noResponse': '服务器无响应，请重试。',
@@ -48,7 +57,54 @@ describe('requestErrorConfig', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.locale = 'zh-CN';
     window.localStorage.clear();
+  });
+
+  describe('Studio errors', () => {
+    const error = {
+      code: 'STUDIO_INVALID',
+      message: 'Enter a value for {serial}.',
+      details: { zh: '请填写{序列号}。', path: 'serial' },
+    };
+    it.each([
+      ['zh-CN', error.details.zh],
+      ['en-US', error.message],
+    ])(
+      'preserves specific validation messages in %s for HTTP and business errors',
+      (locale, expected) => {
+        mocks.locale = locale;
+        expect(
+          formatRequestErrorMessage({ response: { data: { error } } }),
+        ).toBe(expected);
+        expect(formatRequestErrorMessage({ info: { error } })).toBe(expected);
+      },
+    );
+    it.each([null, {}, { zh: ' ' }, { zh: 5 }])(
+      'falls back to translated validation text for unusable details %j',
+      (details) => {
+        expect(
+          formatRequestErrorMessage({ info: { error: { ...error, details } } }),
+        ).toBe(zhErrors['error.STUDIO_INVALID']);
+      },
+    );
+    it.each([
+      'STUDIO_CONFLICT',
+      'STUDIO_FORBIDDEN',
+      'STUDIO_NOT_FOUND',
+    ] as const)(
+      'uses the standard translation for %s even if validation details are present',
+      (code) => {
+        const input = { info: { error: { ...error, code } } };
+        expect(formatRequestErrorMessage(input)).toBe(
+          zhErrors[`error.${code}`],
+        );
+        mocks.locale = 'en-US';
+        expect(formatRequestErrorMessage(input)).toBe(
+          enErrors[`error.${code}`],
+        );
+      },
+    );
   });
 
   describe('errorThrower', () => {

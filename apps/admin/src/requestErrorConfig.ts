@@ -69,7 +69,23 @@ export function formatRequestErrorMessage(error: unknown): string {
     return fallbackMessage;
   }
 
-  return getIntl().formatMessage({
+  const intl = getIntl();
+  if (errorCode === 'STUDIO_INVALID') {
+    const errorInfo = getApiErrorInfo(error);
+    const details = errorInfo?.details;
+    const zh =
+      details && typeof details === 'object' && 'zh' in details
+        ? details.zh
+        : undefined;
+    const ruleMessage = intl.locale?.toLowerCase().startsWith('zh')
+      ? zh
+      : errorInfo?.message;
+    // A rule can name the specific field or step. Return it as plain text.
+    if (typeof ruleMessage === 'string' && ruleMessage.trim())
+      return ruleMessage;
+  }
+
+  return intl.formatMessage({
     id: `error.${errorCode}`,
     defaultMessage: fallbackMessage,
   });

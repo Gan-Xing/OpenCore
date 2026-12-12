@@ -1,0 +1,39 @@
+{
+  "code": "equipment",
+  "name": "设备台账",
+  "description": "维护设备编号、使用状态与采购成本",
+  "fields": [
+    {
+      "key": "asset_no",
+      "label": "设备编号",
+      "kind": "text",
+      "required": true,
+      "unique": true
+    },
+    { "key": "name", "label": "设备名称", "kind": "text", "required": true },
+    {
+      "key": "status",
+      "label": "状态",
+      "kind": "select",
+      "required": true,
+      "options": ["active", "maintenance", "retired"]
+    },
+    {
+      "key": "cost",
+      "label": "采购成本",
+      "kind": "number",
+      "min": 0,
+      "required": true
+    },
+    { "key": "purchased_on", "label": "购入日期", "kind": "date" },
+    { "key": "insured", "label": "已投保", "kind": "boolean" }
+  ],
+  "reports": [
+    { "name": "各状态设备成本", "groupBy": "status", "sumField": "cost" }
+  ],
+  "scope": "all",
+  "steps": [],
+  "dependencies": [],
+  "readRoles": [],
+  "writeRoles": []
+}

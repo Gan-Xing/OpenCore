@@ -223,6 +223,8 @@ describe('TenantFoundationService membership assignments', () => {
     await service.updateTenant(company.id, { planCode: 'system.full' });
     const [full] = await rbac.listTenantMembershipsForUser(owner.userId);
     expect(full.permissionCodes).toContain('core:role:create');
+    expect(full.permissionCodes).toContain('tool:studio:manage');
+    expect(membership.permissionCodes).not.toContain('tool:studio:read');
     expect(full.permissionCodes).not.toContain('platform:tenant:create');
   });
 
@@ -253,9 +255,40 @@ describe('TenantFoundationService membership assignments', () => {
     expect(
       await prisma.user.count({ where: { username: ownerUsername } }),
     ).toBe(0);
-    await expect(service.createTenant(body)).resolves.toMatchObject({
-      ownerUsernames: [ownerUsername],
+    const company = await service.createTenant(body);
+    expect(company.ownerUsernames).toEqual([ownerUsername]);
+    const roles = await prisma.role.findMany({
+      where: { tenantId: company.id },
+      select: {
+        code: true,
+        permissions: { select: { permission: { select: { code: true } } } },
+      },
     });
+    const grants = (code: string) =>
+      roles
+        .find((r) => r.code === code)
+        ?.permissions.map((p) => p.permission.code)
+        .sort();
+    expect(
+      grants('tenant-owner')?.filter((code) => code.startsWith('tool:studio:')),
+    ).toEqual(
+      [
+        'assign',
+        'create',
+        'delete',
+        'export',
+        'import',
+        'manage',
+        'read',
+        'update',
+      ].map((action) => 'tool:studio:' + action),
+    );
+    expect(grants('employee')).toEqual([
+      'collaboration:message:read',
+      'collaboration:notice:read',
+      'collaboration:todo:read',
+      'core:dashboard:read',
+    ]);
   }, 30000);
 
   it('manages tenant lifecycle without hard delete API', async () => {

@@ -43,6 +43,31 @@ describe('@opencore/module-registry', () => {
     );
   });
 
+  it('seeds the Studio tool under Tools and separates configuration, approval and data permissions', () => {
+    const studio = findModuleByCode('tool.studio');
+    expect(studio?.apiTags).toEqual(['Business Studio']);
+    expect(studio?.permissions.map((p) => p.code).sort()).toEqual(
+      [
+        'assign',
+        'create',
+        'delete',
+        'export',
+        'import',
+        'manage',
+        'read',
+        'update',
+      ].map((a) => 'tool:studio:' + a),
+    );
+    expect(
+      collectMenuTree().find((m) => m.key === 'tools.studio'),
+    ).toMatchObject({
+      path: '/tools/studio',
+      parentKey: 'tools',
+      permissionCode: 'tool:studio:read',
+      component: 'Tools/Studio',
+    });
+  });
+
   it.each([
     [
       'optional.export-job',

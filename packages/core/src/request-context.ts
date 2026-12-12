@@ -5,6 +5,7 @@ export type RequestContext = {
   traceId: string;
   actorUserId?: string;
   actorUsername?: string;
+  actorRoleCodes?: readonly string[];
   actorPermissionCodes?: readonly string[];
   accessMode?: string;
   membershipId?: string;
@@ -28,6 +29,7 @@ export function setRequestActorContext(
   context: Pick<
     RequestContext,
     | 'accessMode'
+    | 'actorRoleCodes'
     | 'actorPermissionCodes'
     | 'actorUserId'
     | 'actorUsername'

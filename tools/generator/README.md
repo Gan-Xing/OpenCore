@@ -5,6 +5,10 @@ OpenForge is the OpenCore code generator CLI workspace tool. The CLI package in
 `pnpm openforge:*` entrypoints. Reusable generator behavior lives in
 `@opencore/generator-core`.
 
+For runnable TypeScript modules backed by Studio, see the
+[OpenForge Studio guide](../../docs/development/openforge-studio.md).
+Start with `pnpm openforge:studio plan --schema tools/generator/examples/studio-equipment.json`.
+
 The current implementation includes S9 read-only planning plus V1 schema/config
 validation, deterministic template rendering, a virtual file system, safe apply,
 manifests, manifest-based rollback, the Stage G-I API/Admin/SDK/Test/Docs

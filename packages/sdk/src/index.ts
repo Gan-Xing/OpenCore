@@ -23,3 +23,41 @@ export * from './tenancy-client';
 export * from './tenancy-types';
 export * from './tooling-client';
 export * from './tooling-types';
+export type {
+  StudioValue,
+  StudioValues,
+  StudioField,
+  StudioStep,
+  StudioReport,
+  StudioDefinition,
+  StudioStatus,
+  StudioModule,
+  StudioVersion,
+  StudioAction,
+  StudioRecordStatus,
+  StudioEvent,
+  StudioRecord,
+  StudioPerson,
+  StudioCatalog,
+  StudioQuery,
+  StudioPage,
+  StudioGroup,
+  StudioResult,
+  StudioFile,
+  StudioImport,
+  StudioLifecycle,
+  StudioRevision,
+  StudioSave,
+  StudioCreateRow,
+  StudioUpdateRow,
+  StudioTransition,
+  StudioImportInput,
+  StudioExportInput,
+  StudioReportInput,
+} from '@opencore/contracts';
+export * from './studio-client';
+export {
+  parseDefinition,
+  parseValues,
+  StudioRuleError,
+} from '@opencore/contracts';

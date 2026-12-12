@@ -108,7 +108,7 @@ export class AuditOperationLogInterceptor implements NestInterceptor {
       requestId: getRequestContext()?.requestId ?? 'unknown',
       durationMs: Math.max(0, Date.now() - startedAt),
       metadata: redactAuditMetadata({
-        body: request.body,
+        body: options?.redactBody ? '[REDACTED]' : request.body,
         headers: {
           authorization: getHeaderValue(request.headers, 'authorization'),
           'user-agent': getHeaderValue(request.headers, 'user-agent'),

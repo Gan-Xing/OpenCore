@@ -21,6 +21,8 @@ import {
 import { createStableHash } from '../hash/stable-hash';
 import { OPENFORGE_DETERMINISTIC_TIMESTAMP } from '../planner/generate-plan';
 import { evaluatePathSafety } from '../safety/path-safety';
+import { studioPath } from '../studio/paths';
+import { STUDIO_VERSION, studioPaths } from '../studio/templates';
 
 export type RollbackOpenForgeOptions = {
   manifestPath: string;
@@ -439,7 +441,10 @@ function writeAudit(
 
   const audit: OpenForgeRollbackAudit = {
     id: rollbackAuditId(plan.manifest.id),
-    createdAt: OPENFORGE_DETERMINISTIC_TIMESTAMP,
+    createdAt:
+      plan.manifest.templateVersion === STUDIO_VERSION
+        ? new Date().toISOString()
+        : OPENFORGE_DETERMINISTIC_TIMESTAMP,
     command,
     manifestPath,
     manifestId: plan.manifest.id,
@@ -490,9 +495,14 @@ function applyRollbackPlan(
         throw new Error(`Target escaped repo root: ${entry.targetPath}`);
       }
 
+      const beforeContent = readFileSync(absolutePath, 'utf8');
+      if (
+        entry.beforeHash &&
+        createStableHash(beforeContent) !== entry.beforeHash
+      ) {
+        throw new Error(`Target changed before rollback: ${entry.targetPath}`);
+      }
       if (entry.action === 'delete') {
-        const beforeContent = readFileSync(absolutePath, 'utf8');
-
         rollbacks.push({
           absolutePath,
           existedBefore: true,
@@ -508,8 +518,6 @@ function applyRollbackPlan(
         if (backup.error || backup.content === undefined) {
           throw new Error(backup.error?.reason ?? 'Rollback backup missing.');
         }
-
-        const beforeContent = readFileSync(absolutePath, 'utf8');
 
         rollbacks.push({
           absolutePath,
@@ -599,6 +607,62 @@ export function rollbackOpenForge(
     command,
     plan,
   );
+}
+
+export function rollbackOpenForgeStudio(
+  options: RollbackOpenForgeOptions,
+): OpenForgeRollbackResult {
+  const root = repoRootFor(options.repoRoot);
+  const match =
+    /^\.openforge\/manifests\/(studio-([a-z][a-z0-9_]{0,47})-[0-9a-f-]{36})\.json$/.exec(
+      options.manifestPath,
+    );
+  if (!match)
+    throw new Error('Expected the manifestPath returned by Studio apply.');
+  studioPath(root, options.manifestPath);
+  const { manifest } = loadManifest(root, options.manifestPath);
+  const paths = new Set(studioPaths(match[2]));
+  if (
+    !manifest ||
+    manifest.id !== match[1] ||
+    manifest.templateVersion !== STUDIO_VERSION ||
+    manifest.moduleCode !== 'tool.studio' ||
+    manifest.entries.length !== paths.size
+  ) {
+    throw new Error('Invalid Studio manifest.');
+  }
+  for (const entry of manifest.entries) {
+    const action = entry.action;
+    const rollback = entry.rollbackAction;
+    if (
+      !paths.delete(entry.targetPath) ||
+      !entry.afterHash ||
+      !/^[0-9a-f]{64}$/.test(entry.afterHash) ||
+      !(
+        (action === 'created' && rollback === 'delete') ||
+        (action === 'skipped' && rollback === 'none') ||
+        (action === 'updated' && rollback === 'restore')
+      )
+    ) {
+      throw new Error('Invalid Studio manifest entry.');
+    }
+    studioPath(root, entry.targetPath);
+    if (rollback === 'restore') {
+      if (
+        !entry.backupPath ||
+        !entry.backupPath.startsWith('.openforge/backups/' + manifest.id + '/')
+      ) {
+        throw new Error('Expected a matching Studio backup path.');
+      }
+      studioPath(root, entry.backupPath);
+    }
+  }
+  studioPath(root, rollbackAuditPathFor(manifest));
+  return rollbackOpenForge({
+    ...options,
+    mode: options.mode === 'write' ? 'write' : 'dry-run',
+    yes: options.yes === true,
+  });
 }
 
 export function listOpenForgeManifests(options?: {

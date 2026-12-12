@@ -7,6 +7,7 @@ export type AuditOperationOptions = {
   resource?: string;
   resourceIdField?: string;
   disabled?: boolean;
+  redactBody?: boolean;
 };
 
 export function AuditOperation(options: AuditOperationOptions = {}) {

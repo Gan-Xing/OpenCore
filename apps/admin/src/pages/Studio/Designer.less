@@ -1,0 +1,212 @@
+.design {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  :global(.ant-form-item) {
+    min-width: 0;
+    margin-bottom: 16px;
+  }
+  :global(.ant-alert) {
+    margin-bottom: 16px;
+  }
+  :global(.ant-form-item-extra) {
+    font-size: 12px;
+    line-height: 1.6;
+    min-height: 0;
+    margin-top: 5px;
+  }
+  :global(.ant-form-item-label) {
+    overflow: visible;
+    white-space: normal;
+  }
+}
+.row,
+.palette,
+.tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.row {
+  justify-content: space-between;
+}
+.palette b {
+  margin-inline-end: 8px;
+}
+.tabs {
+  border-block: 1px solid var(--design-border);
+  padding: 12px 0;
+  gap: 6px;
+  button {
+    padding-inline: 11px;
+  }
+}
+.columns,
+.pair,
+.triple,
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-items: start;
+  > * {
+    min-width: 0;
+  }
+}
+.columns {
+  grid-template-columns: minmax(0, 1.3fr) minmax(285px, 1fr);
+}
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hint {
+  color: var(--design-muted);
+  line-height: 1.6;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.empty {
+  padding: 40px 16px;
+  border: 1px dashed var(--design-border);
+  color: var(--design-muted);
+  background: var(--design-surface);
+  text-align: center;
+  border-radius: 8px;
+}
+.inspector,
+.section {
+  padding: 16px;
+  border: 1px solid var(--design-border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.inspector {
+  background: var(--design-surface);
+  > b {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .hint {
+    margin: 12px 0 0;
+  }
+}
+.section {
+  padding-bottom: 4px;
+  .row {
+    margin-bottom: 8px;
+  }
+}
+.fieldList {
+  ol {
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    max-height: 65vh;
+    overflow: auto;
+  }
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid;
+  border-radius: 8px;
+}
+.handle {
+  cursor: grab;
+  color: var(--design-muted);
+}
+.choose {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  min-width: 0;
+  &:hover {
+    background: var(--design-surface);
+  }
+}
+.caption {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  small {
+    color: var(--design-muted);
+    font-size: 12px;
+  }
+}
+.preview {
+  max-width: 660px;
+  margin: auto;
+}
+@media (max-width: 1050px) {
+  .triple {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .triple > :last-child {
+    grid-column: 1/-1;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fieldList ol {
+    max-height: 35vh;
+  }
+}
+@media (max-width: 640px) {
+  .design :global(.ant-card-body) {
+    padding: 14px;
+  }
+  .triple,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .inspector,
+  .section {
+    padding: 12px;
+  }
+  .palette b {
+    width: 100%;
+  }
+  .palette button,
+  .tabs button {
+    padding-inline: 8px;
+  }
+  .palette,
+  .tabs {
+    gap: 6px;
+  }
+  .handle {
+    display: none;
+  }
+  .item {
+    flex-wrap: wrap;
+  }
+  .choose {
+    min-width: min(100%, 110px);
+  }
+  .caption {
+    font-size: 13px;
+  }
+}

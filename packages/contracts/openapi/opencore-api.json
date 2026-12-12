@@ -15020,6 +15020,418 @@
         "security": [{ "bearer": [] }],
         "tags": ["Tooling", "Tool OpenForge"]
       }
+    },
+    "/api/tools/studio/catalog": {
+      "get": {
+        "operationId": "StudioController_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioCatalogDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules": {
+      "post": {
+        "operationId": "StudioController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioSaveDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/versions": {
+      "get": {
+        "operationId": "StudioController_versions",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/StudioVersionDto" }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/lifecycle": {
+      "post": {
+        "operationId": "StudioController_lifecycle",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioLifecycleDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/search": {
+      "post": {
+        "operationId": "StudioController_list",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/records": {
+      "post": {
+        "operationId": "StudioController_create",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioCreateRowDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioRecordDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/records/{id}": {
+      "get": {
+        "operationId": "StudioController_get",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioRecordDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      },
+      "patch": {
+        "operationId": "StudioController_update",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioUpdateRowDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioRecordDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      },
+      "delete": {
+        "operationId": "StudioController_remove",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "revision",
+            "required": true,
+            "in": "query",
+            "schema": { "type": "number" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioDeletedDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/records/{id}/transition": {
+      "post": {
+        "operationId": "StudioController_transition",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioTransitionDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioRecordDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/import": {
+      "post": {
+        "operationId": "StudioController_import",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioImportInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioImportDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/export": {
+      "post": {
+        "operationId": "StudioController_export",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioExportInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/report": {
+      "post": {
+        "operationId": "StudioController_report",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioReportInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
     }
   },
   "info": {
@@ -15041,6 +15453,10 @@
     {
       "name": "Business Sales",
       "description": "business.sales: Business Sales"
+    },
+    {
+      "name": "Business Studio",
+      "description": "tool.studio: Business Studio"
     },
     {
       "name": "Collaboration Approval Lite",
@@ -23383,6 +23799,415 @@
           "errors": { "type": "array", "items": { "type": "object" } }
         },
         "required": ["mode", "rolledBack", "entries", "warnings", "errors"]
+      },
+      "StudioPersonDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "required": ["id", "name"]
+      },
+      "StudioRoleDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "required": ["code", "name"]
+      },
+      "StudioFieldDto": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": ["text", "textarea", "number", "date", "select", "boolean"]
+          },
+          "required": { "type": "boolean" },
+          "unique": { "type": "boolean" },
+          "options": { "type": "array", "items": { "type": "string" } },
+          "min": { "type": "number" },
+          "max": { "type": "number" }
+        },
+        "required": ["key", "label", "kind"]
+      },
+      "StudioConditionDto": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "op": { "type": "string", "enum": ["eq", "gt", "gte", "lt", "lte"] },
+          "value": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ]
+          }
+        },
+        "required": ["field", "op", "value"]
+      },
+      "StudioStepDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "approverId": { "type": "string" },
+          "condition": { "$ref": "#/components/schemas/StudioConditionDto" }
+        },
+        "required": ["name", "approverId"]
+      },
+      "StudioReportDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "groupBy": { "type": "string" },
+          "sumField": { "type": "string" }
+        },
+        "required": ["name", "groupBy"]
+      },
+      "StudioDefinitionDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "fields": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioFieldDto" }
+          },
+          "steps": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioStepDto" }
+          },
+          "reports": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioReportDto" }
+          },
+          "dependencies": { "type": "array", "items": { "type": "string" } },
+          "readRoles": { "type": "array", "items": { "type": "string" } },
+          "writeRoles": { "type": "array", "items": { "type": "string" } },
+          "scope": { "type": "string", "enum": ["all", "own"] }
+        },
+        "required": [
+          "code",
+          "name",
+          "fields",
+          "steps",
+          "reports",
+          "dependencies",
+          "readRoles",
+          "writeRoles",
+          "scope"
+        ]
+      },
+      "StudioModuleDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "code": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "enabled", "disabled", "uninstalled"]
+          },
+          "revision": { "type": "number" },
+          "version": { "type": "number" },
+          "updatedAt": { "type": "string" },
+          "definition": { "$ref": "#/components/schemas/StudioDefinitionDto" },
+          "draft": { "$ref": "#/components/schemas/StudioDefinitionDto" },
+          "canWrite": { "type": "boolean" }
+        },
+        "required": [
+          "id",
+          "code",
+          "status",
+          "revision",
+          "version",
+          "updatedAt",
+          "definition",
+          "canWrite"
+        ]
+      },
+      "StudioCatalogDto": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string" },
+          "people": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioPersonDto" }
+          },
+          "roles": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioRoleDto" }
+          },
+          "modules": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioModuleDto" }
+          }
+        },
+        "required": ["userId", "people", "roles", "modules"]
+      },
+      "StudioSaveDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "definition": { "$ref": "#/components/schemas/StudioDefinitionDto" }
+        },
+        "required": ["revision", "definition"]
+      },
+      "StudioVersionDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "publishedAt": { "type": "string" },
+          "publishedBy": { "type": "string" },
+          "definition": { "$ref": "#/components/schemas/StudioDefinitionDto" }
+        },
+        "required": ["version", "publishedAt", "publishedBy", "definition"]
+      },
+      "StudioLifecycleDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "action": {
+            "type": "string",
+            "enum": ["publish", "disable", "enable", "uninstall", "install"]
+          }
+        },
+        "required": ["revision", "action"]
+      },
+      "StudioQueryDto": {
+        "type": "object",
+        "properties": {
+          "search": { "type": "string" },
+          "field": { "type": "string" },
+          "value": { "type": "string" },
+          "page": { "type": "number" },
+          "pageSize": { "type": "number" },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "pending", "approved", "rejected", "returned"]
+          },
+          "assigned": { "type": "boolean" }
+        }
+      },
+      "StudioEventDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["submit", "withdraw", "approve", "reject", "return"]
+          },
+          "actorId": { "type": "string" },
+          "at": { "type": "string" },
+          "comment": { "type": "string" },
+          "step": { "type": "string" }
+        },
+        "required": ["action", "actorId", "at"]
+      },
+      "StudioRecordDto": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioPersonDto" }
+          },
+          "id": { "type": "string" },
+          "moduleId": { "type": "string" },
+          "revision": { "type": "number" },
+          "version": { "type": "number" },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "number" },
+                { "type": "boolean" }
+              ]
+            }
+          },
+          "createdBy": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "pending", "approved", "rejected", "returned"]
+          },
+          "steps": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioStepDto" }
+          },
+          "stepIndex": { "type": "number" },
+          "history": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioEventDto" }
+          }
+        },
+        "required": [
+          "id",
+          "moduleId",
+          "revision",
+          "version",
+          "values",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+          "status",
+          "steps",
+          "stepIndex",
+          "history"
+        ]
+      },
+      "StudioPageDto": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "number" },
+          "pageSize": { "type": "number" },
+          "total": { "type": "number" },
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioRecordDto" }
+          }
+        },
+        "required": ["page", "pageSize", "total", "items"]
+      },
+      "StudioCreateRowDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "number" },
+                { "type": "boolean" }
+              ]
+            }
+          }
+        },
+        "required": ["version", "values"]
+      },
+      "StudioUpdateRowDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "number" },
+                { "type": "boolean" }
+              ]
+            }
+          },
+          "revision": { "type": "number" }
+        },
+        "required": ["version", "values", "revision"]
+      },
+      "StudioDeletedDto": {
+        "type": "object",
+        "properties": { "deleted": { "type": "boolean" } },
+        "required": ["deleted"]
+      },
+      "StudioTransitionDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["submit", "withdraw", "approve", "reject", "return"]
+          },
+          "revision": { "type": "number" },
+          "comment": { "type": "string" }
+        },
+        "required": ["action", "revision"]
+      },
+      "StudioImportInputDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "contentBase64": { "type": "string" },
+          "commit": { "type": "boolean" }
+        },
+        "required": ["version", "contentBase64", "commit"]
+      },
+      "StudioImportIssueDto": {
+        "type": "object",
+        "properties": {
+          "row": { "type": "number" },
+          "message": { "type": "string" }
+        },
+        "required": ["row", "message"]
+      },
+      "StudioImportDto": {
+        "type": "object",
+        "properties": {
+          "valid": { "type": "number" },
+          "errors": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioImportIssueDto" }
+          },
+          "preview": {
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "number" },
+                { "type": "boolean" }
+              ]
+            },
+            "type": "array",
+            "items": { "type": "object" }
+          },
+          "inserted": { "type": "number" }
+        },
+        "required": ["valid", "errors", "preview", "inserted"]
+      },
+      "StudioExportInputDto": {
+        "type": "object",
+        "properties": {
+          "query": { "$ref": "#/components/schemas/StudioQueryDto" },
+          "format": { "type": "string", "enum": ["xlsx", "csv"] },
+          "template": { "type": "boolean" }
+        },
+        "required": ["query", "format"]
+      },
+      "StudioFileDto": {
+        "type": "object",
+        "properties": {
+          "fileName": { "type": "string" },
+          "contentBase64": { "type": "string" }
+        },
+        "required": ["fileName", "contentBase64"]
+      },
+      "StudioReportInputDto": {
+        "type": "object",
+        "properties": {
+          "query": { "$ref": "#/components/schemas/StudioQueryDto" },
+          "report": { "$ref": "#/components/schemas/StudioReportDto" }
+        },
+        "required": ["query", "report"]
+      },
+      "StudioGroupDto": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "count": { "type": "number" },
+          "sum": { "type": "number" }
+        },
+        "required": ["label", "count"]
+      },
+      "StudioResultDto": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioGroupDto" }
+          },
+          "count": { "type": "number" },
+          "sum": { "type": "number" }
+        },
+        "required": ["groups", "count"]
       },
       "ApiErrorIssue": {
         "type": "object",
