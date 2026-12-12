@@ -81,6 +81,7 @@ import {
   IntegrationRepository,
   normalizeOAuthProviderCode,
 } from './integration.repository';
+import { resolveCallbackBeforeExchange } from './oauth-callback';
 
 type SseResponse = {
   end?: () => void;
@@ -98,12 +99,6 @@ type OAuthExchangeResult = {
   providerAccountId: string;
   scopes: string;
 };
-
-const REAL_OAUTH_CALLBACK_PROVIDERS = new Set([
-  'oauth.github',
-  'oauth.google',
-  'oauth.microsoft',
-]);
 
 type RequestWithUser = SecurityRequestWithAuth;
 
@@ -596,23 +591,21 @@ export class IntegrationController {
     providerCodeInput: string,
     query: OAuthProviderCallbackDto,
   ): Promise<OAuthProviderCallbackDto> {
-    if (query.error || query.providerAccountId || !query.code) {
-      return query;
-    }
-
     const providerCode = normalizeOAuthProviderCode(providerCodeInput);
-    if (!REAL_OAUTH_CALLBACK_PROVIDERS.has(providerCode)) {
-      return query;
-    }
+    const earlyResult = resolveCallbackBeforeExchange(providerCode, query);
+    if (earlyResult) return earlyResult;
 
     const flow = await this.findOAuthCallbackFlow(providerCode, query.state);
-    if (!flow) {
-      return query;
+    if (!query.code || flow?.status !== 'pending') {
+      return { state: query.state, error: 'oauth_exchange_invalid_state' };
     }
 
     try {
       const provider =
         await this.repository.getProviderForOAuthExchange(providerCode);
+      if (!provider.enabled || provider.code !== providerCode) {
+        return { state: query.state, error: 'oauth_exchange_not_configured' };
+      }
       const redirectUri = resolveOAuthExchangeRedirectUri(
         provider.config.callbackPath,
         flow.redirectUri,
@@ -624,14 +617,15 @@ export class IntegrationController {
           : await exchangeOidcOAuthCode(query.code, provider, redirectUri);
 
       return {
-        ...query,
+        state: query.state,
+        code: query.code,
         expiresInSeconds: exchanged.expiresInSeconds,
         providerAccountId: exchanged.providerAccountId,
         scopes: exchanged.scopes,
       };
     } catch (error) {
       return {
-        ...query,
+        state: query.state,
         code: undefined,
         error: readOAuthExchangeErrorCode(error),
       };

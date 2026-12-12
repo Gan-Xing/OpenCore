@@ -1,6 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class OpenApiDriftStatusDto {
+  @ApiProperty({ nullable: true, type: String })
+  swaggerPath!: string | null;
+
   @ApiProperty({ enum: ['configured', 'invalid', 'missing'] })
   status!: 'configured' | 'invalid' | 'missing';
 

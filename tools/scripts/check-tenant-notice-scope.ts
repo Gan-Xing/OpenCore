@@ -35,7 +35,9 @@ const checks: Array<{
       'resolveCurrentTenantId',
       'tenantId_code',
       'tenantId: notice.tenantId',
-      'findNoticeRecipients(notice.tenantId)',
+      'findNoticeRecipients(notice, initialPublish)',
+      'user: activeRecipient(tenantId)',
+      'some: inAppDelivery(notice)',
     ],
   },
   {

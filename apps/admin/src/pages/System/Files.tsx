@@ -12,7 +12,7 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { FileAssetSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -57,7 +57,6 @@ type FileFormValues = {
   mimeType: string;
   originalName: string;
   sizeBytes?: number;
-  uploadedBy: string;
 };
 
 const searchFields: CurrentPageSearchField<FileAssetSummary>[] = [
@@ -112,6 +111,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 export default function FilesPage() {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
   const [form] = Form.useForm<FileFormValues>();
   const [rows, setRows] = useState<readonly FileAssetSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -285,7 +285,6 @@ export default function FilesPage() {
       mimeType: 'application/octet-stream',
       originalName: '',
       sizeBytes: undefined,
-      uploadedBy: 'admin',
     });
     setFormOpen(true);
   };
@@ -299,7 +298,6 @@ export default function FilesPage() {
         mimeType: fresh.mimeType,
         originalName: fresh.originalName,
         sizeBytes: fresh.sizeBytes,
-        uploadedBy: fresh.uploadedBy,
       });
       setFormOpen(true);
     } catch (error: unknown) {
@@ -338,7 +336,6 @@ export default function FilesPage() {
       checksum: values.checksum?.trim() || undefined,
       mimeType: values.mimeType.trim(),
       originalName: values.originalName.trim(),
-      uploadedBy: values.uploadedBy.trim(),
     };
 
     setSubmitting(true);
@@ -364,6 +361,7 @@ export default function FilesPage() {
 
         await uploadOpenCoreFile({
           ...body,
+          uploadedBy: initialState?.currentUser?.username ?? '',
           contentBase64: await readFileContentBase64(
             selectedUploadFile,
             formatMessage(
@@ -767,29 +765,6 @@ export default function FilesPage() {
               placeholder={formatMessage(
                 'pages.system.files.placeholders.checksum',
                 'sha256:...',
-              )}
-            />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.system.files.fields.uploadedBy',
-              'Uploaded by',
-            )}
-            name="uploadedBy"
-            rules={[
-              {
-                required: true,
-                message: formatMessage(
-                  'pages.system.files.validation.uploadedByRequired',
-                  'Enter an uploader.',
-                ),
-              },
-            ]}
-          >
-            <Input
-              placeholder={formatMessage(
-                'pages.system.files.placeholders.uploadedBy',
-                'admin',
               )}
             />
           </Form.Item>

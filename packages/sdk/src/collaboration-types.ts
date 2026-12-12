@@ -30,6 +30,7 @@ export type NoticeSummary = {
   title: string;
   body: string;
   status: 'archived' | 'draft' | 'published';
+  readAt?: string;
   targetAudience: readonly string[];
   validFrom?: string;
   validTo?: string;
@@ -115,6 +116,7 @@ export type TicketTransitionSummary = {
 
 export type TicketAttachmentSummary = {
   id: string;
+  fileId?: string;
   tenantId: string;
   ticketId: string;
   originalName: string;
@@ -236,7 +238,7 @@ export type UpdateTicketCategoryRequest = Partial<CreateTicketCategoryRequest>;
 export type CreateTicketRequest = {
   title: string;
   description: string;
-  createdBy: string;
+  createdBy?: string;
   priority?: TicketPriority;
   categoryId?: string;
   assignee?: string;
@@ -246,47 +248,42 @@ export type CreateTicketRequest = {
 };
 
 export type UpdateTicketRequest = Partial<
-  Pick<
-    TicketSummary,
-    | 'description'
-    | 'dueAt'
-    | 'priority'
-    | 'resolutionDueAt'
-    | 'responseDueAt'
-    | 'title'
-  >
+  Pick<TicketSummary, 'description' | 'priority' | 'title'>
 > & {
   assignee?: string | null;
   categoryId?: string | null;
+  dueAt?: string | null;
+  resolutionDueAt?: string | null;
+  responseDueAt?: string | null;
 };
 
 export type AssignTicketRequest = {
   assignee: string;
-  actor: string;
+  actor?: string;
   comment?: string;
 };
 
 export type ChangeTicketStatusRequest = {
   status: TicketStatus;
-  actor: string;
+  actor?: string;
   comment?: string;
 };
 
 export type TicketActionRequest = {
-  actor: string;
+  actor?: string;
   comment?: string;
 };
 
 export type BatchAssignTicketsRequest = {
   ids: string[];
   assignee: string;
-  actor: string;
+  actor?: string;
   comment?: string;
 };
 
 export type BatchTicketActionRequest = {
   ids: string[];
-  actor: string;
+  actor?: string;
   comment?: string;
 };
 
@@ -328,14 +325,14 @@ export type TicketExportPreview = {
 };
 
 export type CreateTicketCommentRequest = {
-  author: string;
+  author?: string;
   body: string;
 };
 
 export type CreateTicketAttachmentRequest = Pick<
   TicketAttachmentSummary,
-  'mimeType' | 'originalName' | 'sizeBytes' | 'storageKey' | 'uploadedBy'
->;
+  'mimeType' | 'originalName' | 'sizeBytes' | 'storageKey'
+> & { uploadedBy?: string };
 
 export type CollaborationDeleteResult = {
   deleted: true;

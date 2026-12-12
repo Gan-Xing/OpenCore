@@ -26,7 +26,7 @@ import {
   type SecurityTenantAccessMode,
 } from './security-auth.repository';
 import { SecurityBearerTokenService } from './security-bearer-token.service';
-import { verifySecurityPassword } from './security-password';
+import { verifyLoginPassword } from './security-password';
 
 export type AuthenticatedTenant = {
   id: string;
@@ -126,7 +126,7 @@ export class SecurityAuthService {
       password,
       context,
     );
-    const tenant = await this.resolveTenantMembershipForLogin(user.id, context);
+    const tenant = await this.resolveTenantMembershipForLogin(user, context);
     const loginTenantId =
       tenant.status === 'selected'
         ? tenant.membership.tenantId
@@ -217,8 +217,14 @@ export class SecurityAuthService {
     context: LoginContext = {},
   ): Promise<LoginResponse> {
     const userId = this.bearerTokens.verifyLoginTicket(loginTicket);
-
-    return this.createSessionForUser(userId, context, selection);
+    const user = await this.assertActiveUser(userId);
+    this.bearerTokens.verifyLoginTicket(loginTicket, user.passwordHash);
+    const membership = await this.resolveTenantMembershipForSession(userId, {
+      tenantCode: context.tenantCode,
+      tenantHost: context.tenantHost,
+      ...selection,
+    });
+    return this.issueSession(user, membership, context);
   }
 
   async switchTenant(
@@ -492,12 +498,13 @@ export class SecurityAuthService {
   }
 
   private async resolveTenantMembershipForLogin(
-    userId: string,
+    user: SecurityAuthUserRecord,
     context: LoginContext,
   ): Promise<
     | { status: 'selected'; membership: SecurityAuthTenantMembershipRecord }
     | { status: 'selection'; response: TenantSelectionLoginResponse }
   > {
+    const userId = user.id;
     const explicitSelection = hasTenantSelection(context);
 
     if (explicitSelection) {
@@ -519,7 +526,11 @@ export class SecurityAuthService {
     if (memberships.length > 1) {
       return {
         response: {
-          loginTicket: this.bearerTokens.signLoginTicket(userId),
+          loginTicket: this.bearerTokens.signLoginTicket(
+            userId,
+            undefined,
+            user.passwordHash,
+          ),
           status: 'tenant_selection_required',
           tenantOptions: memberships.map(toTenantLoginOption),
         },
@@ -675,17 +686,11 @@ export class SecurityAuthService {
 
     const user = await this.repository.findUserByUsername(normalizedUsername);
 
-    if (!user) {
-      await this.recordFailedLoginAttempt(
-        normalizedUsername,
-        policy,
-        context,
-        tenantId,
-      );
-      throw invalidCredentialsError();
-    }
-
-    if (!verifySecurityPassword(password, user.passwordHash)) {
+    const verification = await verifyLoginPassword(
+      password,
+      user?.passwordHash,
+    );
+    if (!user || !verification.valid) {
       await this.recordFailedLoginAttempt(
         normalizedUsername,
         policy,
@@ -705,6 +710,19 @@ export class SecurityAuthService {
       throw invalidCredentialsError();
     }
 
+    const replacement = verification.upgradedHash;
+    if (replacement && this.repository.upgradePasswordHash) {
+      const upgraded = await this.repository.upgradePasswordHash(
+        user.id,
+        user.passwordHash,
+        replacement,
+      );
+      if (!upgraded) throw invalidCredentialsError();
+      return {
+        normalizedUsername,
+        user: { ...user, passwordHash: replacement },
+      };
+    }
     return { normalizedUsername, user };
   }
 
@@ -780,7 +798,7 @@ export class SecurityAuthService {
 }
 
 function normalizeLoginUsername(username: string): string {
-  return username.trim();
+  return typeof username === 'string' ? username.trim() : '';
 }
 
 function extractBearerToken(authorization: string | undefined): string {

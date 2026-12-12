@@ -104,6 +104,16 @@ if (
   );
 }
 
+for (const retiredRoute of [
+  '/optional/export-jobs',
+  '/integrations/wechat',
+  '/integrations/billing-design',
+]) {
+  if (config.includes(retiredRoute)) {
+    throw new Error(`Design-only page mounted in Admin: ${retiredRoute}`);
+  }
+}
+
 for (const requiredRoute of [
   "path: '/dashboard'",
   "path: '/personal/profile'",
@@ -136,14 +146,11 @@ for (const requiredRoute of [
   "path: '/monitor/cache'",
   "path: '/monitor/online-users'",
   "path: '/optional/reports'",
-  "path: '/optional/export-jobs'",
   "path: '/integrations/providers'",
   "path: '/integrations/mail'",
   "path: '/integrations/sms'",
   "path: '/integrations/oauth'",
-  "path: '/integrations/wechat'",
   "path: '/integrations/websocket'",
-  "path: '/integrations/billing-design'",
   "path: '/403'",
   "path: '/404'",
   "path: '/500'",
@@ -184,14 +191,11 @@ for (const repeatedNestedName of [
   'collaboration.tickets',
   'collaboration.approvals',
   'optional.reports',
-  'optional.exportJobs',
   'integrations.providers',
   'integrations.mail',
   'integrations.sms',
   'integrations.oauth',
-  'integrations.wechat',
   'integrations.websocket',
-  'integrations.payment',
 ]) {
   if (config.includes(`name: '${repeatedNestedName}'`)) {
     throw new Error(
@@ -664,14 +668,11 @@ if (
   !accessRuntime.includes('monitor:online-user:read') ||
   !accessRuntime.includes('monitor:online-user:manage') ||
   !accessRuntime.includes('optional:report:read') ||
-  !accessRuntime.includes('optional:export-job:read') ||
   !accessRuntime.includes('integration:provider:read') ||
   !accessRuntime.includes('integration:mail:read') ||
   !accessRuntime.includes('integration:sms:read') ||
   !accessRuntime.includes('integration:oauth:read') ||
-  !accessRuntime.includes('integration:wechat:read') ||
-  !accessRuntime.includes('integration:websocket:read') ||
-  !accessRuntime.includes('integration:billing-design:read')
+  !accessRuntime.includes('integration:websocket:read')
 ) {
   throw new Error(
     'Admin access must guard shell, platform, collaboration, operations, and integration routes by permission code.',
@@ -711,14 +712,11 @@ if (
   !shellRegistry.includes('monitor.cache') ||
   !shellRegistry.includes('monitor.online-user') ||
   !shellRegistry.includes('optional.report') ||
-  !shellRegistry.includes('optional.export-job') ||
   !shellRegistry.includes('integration.provider') ||
   !shellRegistry.includes('integration.mail') ||
   !shellRegistry.includes('integration.sms') ||
   !shellRegistry.includes('integration.oauth') ||
-  !shellRegistry.includes('integration.wechat') ||
-  !shellRegistry.includes('integration.websocket') ||
-  !shellRegistry.includes('integration.billing-design')
+  !shellRegistry.includes('integration.websocket')
 ) {
   throw new Error('Admin shell registry must consume module-registry entries.');
 }
@@ -867,10 +865,6 @@ const reportsPage = readFileSync(
   resolve(root, 'src/pages/Optional/Reports.tsx'),
   'utf8',
 );
-const exportJobsPage = readFileSync(
-  resolve(root, 'src/pages/Optional/ExportJobs.tsx'),
-  'utf8',
-);
 const providersPage = readFileSync(
   resolve(root, 'src/pages/Integrations/Providers.tsx'),
   'utf8',
@@ -887,16 +881,8 @@ const oauthPage = readFileSync(
   resolve(root, 'src/pages/Integrations/OAuth.tsx'),
   'utf8',
 );
-const wechatPage = readFileSync(
-  resolve(root, 'src/pages/Integrations/WeChat.tsx'),
-  'utf8',
-);
 const websocketPage = readFileSync(
   resolve(root, 'src/pages/Integrations/WebSocket.tsx'),
-  'utf8',
-);
-const billingDesignPage = readFileSync(
-  resolve(root, 'src/pages/Integrations/BillingDesign.tsx'),
   'utf8',
 );
 const dashboardPage = readFileSync(
@@ -1130,7 +1116,12 @@ if (
   !cachePage.includes('@opencore/sdk') ||
   !onlineUsersPage.includes('@opencore/sdk') ||
   !reportsPage.includes('@opencore/sdk') ||
-  !exportJobsPage.includes('@opencore/sdk') ||
+  reportsPage.includes('createOperationsFixtures') ||
+  reportsPage.includes('findReportFixture') ||
+  !reportsPage.includes('getOpenCoreReportDefinitionPage') ||
+  !reportsPage.includes('getOpenCoreReportDefinition') ||
+  !opencorePlatformService.includes('operationsClient.listReports') ||
+  !opencorePlatformService.includes('operationsClient.getReport') ||
   !areaPage.includes('@opencore/sdk') ||
   !areaPage.includes('地区管理') ||
   !areaPage.includes('刷新地区数据集') ||
@@ -1194,11 +1185,6 @@ if (
   !oauthPage.includes('Unable to load live OAuth token inventory') ||
   !oauthPage.includes('canManageOAuthIntegration') ||
   !oauthPage.includes('integration:oauth:manage') ||
-  !wechatPage.includes('@opencore/sdk') ||
-  !wechatPage.includes('getOpenCoreWeChatDesign') ||
-  !wechatPage.includes('Live WeChat design') ||
-  !wechatPage.includes('Reload live WeChat design') ||
-  !wechatPage.includes('integration:wechat:read') ||
   !websocketPage.includes('@opencore/sdk') ||
   !websocketPage.includes('getOpenCoreWebSocketDesign') ||
   !websocketPage.includes('getOpenCoreWebSocketRuntimeDiagnostics') ||
@@ -1210,11 +1196,10 @@ if (
   !websocketPage.includes('Runtime connection status') ||
   !websocketPage.includes('Subscription event routing') ||
   !websocketPage.includes('Diagnostic runtime events') ||
-  !websocketPage.includes('integration:websocket:read') ||
-  !billingDesignPage.includes('@opencore/sdk')
+  !websocketPage.includes('integration:websocket:read')
 ) {
   throw new Error(
-    'Admin platform, collaboration, operations, and integration pages must consume SDK types or fixtures.',
+    'Admin platform, collaboration, operations, and integration pages must consume the SDK.',
   );
 }
 
@@ -1364,11 +1349,8 @@ if (
 }
 
 if (
-  wechatPage.includes('createIntegrationFixtures') ||
-  wechatPage.includes('findIntegrationDesignFixture') ||
   websocketPage.includes('createIntegrationFixtures') ||
   websocketPage.includes('findIntegrationDesignFixture') ||
-  !opencorePlatformService.includes('integrationClient.getWeChatDesign') ||
   !opencorePlatformService.includes('integrationClient.getWebSocketDesign') ||
   !opencorePlatformService.includes(
     'integrationClient.getWebSocketRuntimeDiagnostics',
@@ -1377,9 +1359,7 @@ if (
     'integrationClient.publishWebSocketRuntimeEvent',
   )
 ) {
-  throw new Error(
-    'Integration WeChat/WebSocket pages must use live design/runtime SDK APIs instead of static fixtures.',
-  );
+  throw new Error('WebSocket diagnostics must use the live API.');
 }
 
 if (
@@ -2473,12 +2453,9 @@ const admittedFilteredPages = [
   { exportsRows: true, name: 'cache', source: cachePage },
   { exportsRows: true, name: 'online users', source: onlineUsersPage },
   { exportsRows: true, name: 'reports', source: reportsPage },
-  { exportsRows: true, name: 'export jobs', source: exportJobsPage },
   { exportsRows: true, name: 'providers', source: providersPage },
   { exportsRows: true, name: 'oauth', source: oauthPage },
-  { exportsRows: true, name: 'wechat', source: wechatPage },
   { exportsRows: true, name: 'websocket', source: websocketPage },
-  { exportsRows: true, name: 'billing design', source: billingDesignPage },
 ];
 
 for (const page of admittedFilteredPages) {

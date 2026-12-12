@@ -120,7 +120,7 @@ async function main() {
   );
   assertEqual(
     providerTest.status,
-    'warning',
+    'failed',
     'mail sandbox provider test status',
   );
   assertEqual(
@@ -185,13 +185,22 @@ async function main() {
     payload: { name: 'Admin' },
     reason: 'smoke mail test-send',
   });
-  assertEqual(mailTestSend.status, 'sent', 'mail test-send status');
+  assertEqual(mailTestSend.status, 'failed', 'mail sandbox test-send status');
   assertEqual(
     mailTestSend.message.status,
-    'sent',
+    'failed',
     'mail test-send outbox status',
   );
-  assertString(mailTestSend.message.sentAt, 'mail test-send sentAt');
+  assertEqual(
+    Boolean(mailTestSend.message.sentAt),
+    false,
+    'mail sandbox must not be marked sent',
+  );
+  assertEqual(
+    mailTestSend.error?.includes('Sandbox'),
+    true,
+    'mail sandbox error',
+  );
   assertEqual(
     mailTestSend.message.tenantId,
     ROOT_TENANT_ID,
@@ -215,13 +224,22 @@ async function main() {
     payload: { code: '123456' },
     reason: 'smoke SMS test-send',
   });
-  assertEqual(smsTestSend.status, 'sent', 'SMS test-send status');
+  assertEqual(smsTestSend.status, 'failed', 'SMS sandbox test-send status');
   assertEqual(
     smsTestSend.message.status,
-    'sent',
+    'failed',
     'SMS test-send outbox status',
   );
-  assertString(smsTestSend.message.sentAt, 'SMS test-send sentAt');
+  assertEqual(
+    Boolean(smsTestSend.message.sentAt),
+    false,
+    'SMS sandbox must not be marked sent',
+  );
+  assertEqual(
+    smsTestSend.error?.includes('Sandbox'),
+    true,
+    'SMS sandbox error',
+  );
   assertEqual(
     smsTestSend.message.tenantId,
     ROOT_TENANT_ID,

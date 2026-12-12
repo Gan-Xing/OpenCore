@@ -142,9 +142,14 @@ export const defaultSchedulerJobHandlers: Readonly<
       },
     };
   },
-  'collaboration.ticketSlaReminders': async ({ job, prisma, tenantId }) => {
+  'collaboration.ticketSlaReminders': async ({
+    actor,
+    job,
+    prisma,
+    tenantId,
+  }) => {
     const result = await sendTicketSlaRemindersForTenant({
-      actor: normalizeOptionalText(job.payload?.actor) ?? 'system',
+      actor,
       prisma,
       tenantId,
     });

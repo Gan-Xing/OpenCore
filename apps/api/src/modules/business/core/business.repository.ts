@@ -15,6 +15,7 @@ import type {
   CreateBusinessTaskDto,
   BusinessAttachmentDto,
   BusinessActivityPageDto,
+  BusinessActivityQueryDto,
   BusinessAttachmentPageDto,
   BusinessAuditEventPageDto,
   BusinessContactQueryDto,
@@ -149,7 +150,7 @@ export abstract class BusinessRepository {
   abstract archiveOpportunity(id: string): Promise<{ deleted: true }>;
 
   abstract listActivities(
-    query?: BusinessTargetQueryDto,
+    query?: BusinessActivityQueryDto,
   ): Promise<BusinessActivityPageDto>;
 
   abstract listFollowUps(
@@ -179,7 +180,7 @@ export abstract class BusinessRepository {
     query?: BusinessTargetQueryDto,
   ): Promise<BusinessOwnerTransferPageDto>;
   abstract listAuditEvents(
-    query?: BusinessTargetQueryDto,
+    query?: BusinessActivityQueryDto,
   ): Promise<BusinessAuditEventPageDto>;
 }
 

@@ -8,6 +8,7 @@ import {
   ReloadOutlined,
   RollbackOutlined,
   TeamOutlined,
+  UploadOutlined,
 } from '@ant-design/icons';
 import {
   PageContainer,
@@ -15,16 +16,18 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type {
+  FileAssetSummary,
   TicketCategorySummary,
   TicketDashboardSummary,
   TicketPriority,
   TicketStatus,
   TicketSummary,
 } from '@opencore/sdk';
-import { useAccess, useIntl } from '@umijs/max';
+import { useAccess, useIntl, useModel } from '@umijs/max';
 import {
   Alert,
   Button,
+  DatePicker,
   Descriptions,
   Drawer,
   Empty,
@@ -39,9 +42,12 @@ import {
   Tag,
   Tooltip,
   Typography,
+  Upload,
+  type UploadFile,
   message,
 } from 'antd';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import dayjs, { type Dayjs } from 'dayjs';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addOpenCoreTicketAttachment,
   addOpenCoreTicketComment,
@@ -53,15 +59,18 @@ import {
   changeOpenCoreTicketStatus,
   closeOpenCoreTicket,
   createOpenCoreTicket,
+  downloadOpenCoreFile,
   exportOpenCoreTicketTransitions,
   exportOpenCoreTickets,
   getOpenCoreTicketDashboardSummary,
   getOpenCoreTicket,
   listOpenCoreTicketCategories,
   listOpenCoreTickets,
+  listOpenCoreUserOptions,
   reopenOpenCoreTicket,
   sendOpenCoreTicketSlaReminders,
   updateOpenCoreTicket,
+  uploadOpenCoreFile,
 } from '@/services/opencore/platform';
 import { downloadBase64File } from '../shared/downloadBase64File';
 import {
@@ -74,39 +83,42 @@ import {
 type TicketFormValues = {
   assignee?: string;
   categoryId?: string;
-  createdBy: string;
   description: string;
-  dueAt?: string;
+  dueAt?: Dayjs;
   priority?: TicketPriority;
-  responseDueAt?: string;
-  resolutionDueAt?: string;
+  responseDueAt?: Dayjs;
+  resolutionDueAt?: Dayjs;
   title: string;
 };
 
 type AssignFormValues = {
-  actor: string;
   assignee: string;
   comment?: string;
 };
 
 type StatusFormValues = {
-  actor: string;
   comment?: string;
   status: TicketStatus;
 };
 
 type CommentFormValues = {
-  author: string;
   body: string;
 };
 
-type AttachmentFormValues = {
-  mimeType: string;
-  originalName: string;
-  sizeBytes: number;
-  storageKey: string;
-  uploadedBy: string;
-};
+type AttachmentFormValues = { files: UploadFile[] };
+
+function attachmentBase64(file: File, errorMessage: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string')
+        return reject(new Error(errorMessage));
+      resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(new Error(errorMessage));
+    reader.readAsDataURL(file);
+  });
+}
 
 type BatchAssignFormValues = AssignFormValues;
 
@@ -122,16 +134,16 @@ const TICKET_ASSIGN_PERMISSION_MARKER = 'collaboration:ticket:assign';
 const TICKET_COMMENT_PERMISSION_MARKER = 'collaboration:ticket:comment';
 const TICKET_CLOSE_PERMISSION_MARKER = 'collaboration:ticket:close';
 const TICKET_DELETE_PERMISSION_MARKER = 'collaboration:ticket:delete';
-const DEFAULT_TICKET_ACTOR = 'admin';
 
-const ticketStatuses: TicketStatus[] = [
-  'new',
-  'processing',
-  'pending_confirmation',
-  'resolved',
-  'closed',
-  'canceled',
-];
+// Closing and reopening use their own actions and permission checks.
+const nextStatuses: Record<TicketStatus, TicketStatus[]> = {
+  new: ['processing', 'canceled'],
+  processing: ['pending_confirmation', 'resolved', 'canceled'],
+  pending_confirmation: ['processing', 'resolved', 'canceled'],
+  resolved: ['processing'],
+  closed: [],
+  canceled: [],
+};
 
 const ticketPriorities: TicketPriority[] = ['low', 'medium', 'high', 'urgent'];
 
@@ -162,13 +174,6 @@ function priorityColor(priority: TicketPriority): string {
   return 'default';
 }
 
-function countByStatus(
-  rows: readonly TicketSummary[],
-  status: TicketStatus,
-): number {
-  return rows.filter((row) => row.status === status).length;
-}
-
 function findCategoryName(
   categories: readonly TicketCategorySummary[],
   categoryId?: string,
@@ -183,6 +188,7 @@ function findCategoryName(
 export default function TicketsPage() {
   const access = useAccess() as {
     canAssignTickets?: boolean;
+    canReadFiles?: boolean;
     canCloseTickets?: boolean;
     canCommentTickets?: boolean;
     canCreateTickets?: boolean;
@@ -190,6 +196,16 @@ export default function TicketsPage() {
     canUpdateTickets?: boolean;
   };
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const uploader = initialState?.currentUser?.username;
+  const canAttach =
+    access.canUpdateTickets &&
+    access.canReadFiles &&
+    uploader &&
+    initialState?.permissions.includes('core:file:create');
+  const pendingUpload = useRef<
+    { source: File; asset: FileAssetSummary } | undefined
+  >(undefined);
   const [ticketForm] = Form.useForm<TicketFormValues>();
   const [assignForm] = Form.useForm<AssignFormValues>();
   const [statusForm] = Form.useForm<StatusFormValues>();
@@ -200,6 +216,10 @@ export default function TicketsPage() {
   const [categories, setCategories] = useState<
     readonly TicketCategorySummary[]
   >([]);
+  const [assignees, setAssignees] = useState<
+    Array<{ label: string; value: string }>
+  >([]);
+  const [assigneesLoading, setAssigneesLoading] = useState(false);
   const [dashboard, setDashboard] = useState<TicketDashboardSummary>();
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [selected, setSelected] = useState<TicketSummary>();
@@ -213,6 +233,7 @@ export default function TicketsPage() {
   const [attachmentTicket, setAttachmentTicket] = useState<TicketSummary>();
   const [batchAssignOpen, setBatchAssignOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingForm = useRef(false);
   const [actingTicketId, setActingTicketId] = useState<string>();
 
   const formatMessage: FormatMessage = useCallback(
@@ -278,26 +299,68 @@ export default function TicketsPage() {
     [formatMessage],
   );
 
-  const stats = useMemo(
-    () => ({
-      closed: countByStatus(rows, 'closed'),
-      new: countByStatus(rows, 'new'),
-      overdue:
-        dashboard?.overdue ??
-        rows.filter(
-          (row) =>
-            row.slaBreached || row.responseOverdue || row.resolutionOverdue,
-        ).length,
-      pending:
-        dashboard?.pending ??
-        rows.filter((row) =>
-          ['new', 'processing', 'pending_confirmation'].includes(row.status),
-        ).length,
-      processing: countByStatus(rows, 'processing'),
-      resolved: countByStatus(rows, 'resolved'),
-      total: dashboard?.total ?? rows.length,
-    }),
-    [dashboard, rows],
+  const stats = useMemo(() => {
+    const count = (status: TicketStatus) =>
+      dashboard?.byStatus.find((item) => item.key === status)?.count ?? 0;
+    return {
+      closed: count('closed'),
+      new: count('new'),
+      overdue: dashboard?.overdue ?? 0,
+      pending: dashboard?.pending ?? 0,
+      processing: count('processing'),
+      resolved: count('resolved'),
+      total: dashboard?.total ?? 0,
+    };
+  }, [dashboard]);
+
+  const needsAssignees =
+    access.canAssignTickets &&
+    (createOpen || !!assigningTicket || batchAssignOpen);
+  useEffect(() => {
+    if (!needsAssignees) return;
+    let active = true;
+    setAssigneesLoading(true);
+    setAssignees([]);
+    void listOpenCoreUserOptions({ enabled: true })
+      .then((users) => {
+        if (active) {
+          setAssignees(
+            users.map(({ displayName, username }) => ({
+              label:
+                displayName === username
+                  ? username
+                  : `${displayName} (${username})`,
+              value: username,
+            })),
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (active)
+          message.error(
+            error instanceof Error
+              ? error.message
+              : formatMessage(
+                  'pages.collaboration.tickets.messages.assignFailure',
+                  'Unable to assign ticket.',
+                ),
+          );
+      })
+      .finally(() => {
+        if (active) setAssigneesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [needsAssignees, formatMessage]);
+
+  const assigneeSelect = (
+    <Select
+      allowClear
+      showSearch={{ optionFilterProp: 'label' }}
+      loading={assigneesLoading}
+      options={assignees}
+    />
   );
 
   const categoryOptions = useMemo(
@@ -442,14 +505,14 @@ export default function TicketsPage() {
 
   const openCreateForm = () => {
     ticketForm.setFieldsValue({
-      assignee: 'ops',
+      assignee: undefined,
       categoryId: categories.find((category) => category.enabled)?.id,
-      createdBy: DEFAULT_TICKET_ACTOR,
+
       description: '',
-      dueAt: '',
+      dueAt: undefined,
       priority: 'medium',
-      responseDueAt: '',
-      resolutionDueAt: '',
+      responseDueAt: undefined,
+      resolutionDueAt: undefined,
       title: '',
     });
     setEditingTicket(undefined);
@@ -460,38 +523,51 @@ export default function TicketsPage() {
     ticketForm.setFieldsValue({
       assignee: record.assignee,
       categoryId: record.categoryId,
-      createdBy: record.createdBy,
+
       description: record.description,
-      dueAt: record.dueAt,
+      dueAt: record.dueAt ? dayjs(record.dueAt) : undefined,
       priority: record.priority,
-      responseDueAt: record.responseDueAt,
-      resolutionDueAt: record.resolutionDueAt,
+      responseDueAt: record.responseDueAt
+        ? dayjs(record.responseDueAt)
+        : undefined,
+      resolutionDueAt: record.resolutionDueAt
+        ? dayjs(record.resolutionDueAt)
+        : undefined,
       title: record.title,
     });
     setEditingTicket(record);
     setCreateOpen(true);
   };
 
-  const submitTicket = async () => {
-    const values = await ticketForm.validateFields();
+  const submitTicket = async (values: TicketFormValues) => {
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
       const payload = {
-        assignee: values.assignee?.trim() || undefined,
+        assignee: access.canAssignTickets ? values.assignee : undefined,
         categoryId: values.categoryId || undefined,
         description: values.description.trim(),
-        dueAt: values.dueAt?.trim() || undefined,
+        dueAt: values.dueAt?.toISOString(),
         priority: values.priority,
-        responseDueAt: values.responseDueAt?.trim() || undefined,
-        resolutionDueAt: values.resolutionDueAt?.trim() || undefined,
+        responseDueAt: values.responseDueAt?.toISOString(),
+        resolutionDueAt: values.resolutionDueAt?.toISOString(),
         title: values.title.trim(),
       };
       const next = editingTicket
-        ? await updateOpenCoreTicket(editingTicket.id, payload)
-        : await createOpenCoreTicket({
+        ? await updateOpenCoreTicket(editingTicket.id, {
             ...payload,
-            createdBy: values.createdBy.trim(),
-          });
+            assignee:
+              access.canAssignTickets &&
+              editingTicket.assignee !== values.assignee
+                ? (values.assignee ?? null)
+                : undefined,
+            categoryId: values.categoryId ?? null,
+            dueAt: values.dueAt?.toISOString() ?? null,
+            responseDueAt: values.responseDueAt?.toISOString() ?? null,
+            resolutionDueAt: values.resolutionDueAt?.toISOString() ?? null,
+          })
+        : await createOpenCoreTicket(payload);
       message.success(
         formatMessage(
           editingTicket
@@ -514,26 +590,26 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
     }
   };
 
   const openAssignForm = (record: TicketSummary) => {
     assignForm.setFieldsValue({
-      actor: DEFAULT_TICKET_ACTOR,
-      assignee: record.assignee ?? '',
+      assignee: undefined,
       comment: '',
     });
     setAssigningTicket(record);
   };
 
-  const submitAssign = async () => {
+  const submitAssign = async (values: AssignFormValues) => {
     if (!assigningTicket) return;
-    const values = await assignForm.validateFields();
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
       const next = await assignOpenCoreTicket(assigningTicket.id, {
-        actor: values.actor.trim(),
         assignee: values.assignee.trim(),
         comment: values.comment?.trim() || undefined,
       });
@@ -556,26 +632,26 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
     }
   };
 
   const openStatusForm = (record: TicketSummary) => {
     statusForm.setFieldsValue({
-      actor: DEFAULT_TICKET_ACTOR,
       comment: '',
-      status: record.status,
+      status: nextStatuses[record.status][0],
     });
     setStatusTicket(record);
   };
 
-  const submitStatus = async () => {
+  const submitStatus = async (values: StatusFormValues) => {
     if (!statusTicket) return;
-    const values = await statusForm.validateFields();
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
       const next = await changeOpenCoreTicketStatus(statusTicket.id, {
-        actor: values.actor.trim(),
         comment: values.comment?.trim() || undefined,
         status: values.status,
       });
@@ -598,22 +674,23 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
     }
   };
 
   const openCommentForm = (record: TicketSummary) => {
-    commentForm.setFieldsValue({ author: DEFAULT_TICKET_ACTOR, body: '' });
+    commentForm.setFieldsValue({ body: '' });
     setCommentTicket(record);
   };
 
-  const submitComment = async () => {
+  const submitComment = async (values: CommentFormValues) => {
     if (!commentTicket) return;
-    const values = await commentForm.validateFields();
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
       const next = await addOpenCoreTicketComment(commentTicket.id, {
-        author: values.author.trim(),
         body: values.body.trim(),
       });
       message.success(
@@ -635,33 +712,57 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
     }
   };
 
   const openAttachmentForm = (record: TicketSummary) => {
-    attachmentForm.setFieldsValue({
-      mimeType: 'text/plain',
-      originalName: '',
-      sizeBytes: 1,
-      storageKey: '',
-      uploadedBy: DEFAULT_TICKET_ACTOR,
-    });
+    pendingUpload.current = undefined;
+    attachmentForm.setFieldsValue({ files: [] });
     setAttachmentTicket(record);
   };
 
-  const submitAttachment = async () => {
+  const submitAttachment = async (values: AttachmentFormValues) => {
     if (!attachmentTicket) return;
-    const values = await attachmentForm.validateFields();
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
+      const file = values.files[0]?.originFileObj;
+      if (!file || !uploader) {
+        throw new Error(
+          formatMessage(
+            'pages.system.files.messages.chooseFile',
+            'Choose a file to upload.',
+          ),
+        );
+      }
+      // Keep the uploaded asset for retries when only the ticket link failed.
+      if (pendingUpload.current?.source !== file) {
+        const asset = await uploadOpenCoreFile({
+          contentBase64: await attachmentBase64(
+            file,
+            formatMessage(
+              'pages.system.files.messages.readFailure',
+              'Unable to read file.',
+            ),
+          ),
+          mimeType: file.type || 'application/octet-stream',
+          originalName: file.name,
+          uploadedBy: uploader,
+        });
+        pendingUpload.current = { source: file, asset };
+      }
+      const { mimeType, originalName, sizeBytes, storageKey } =
+        pendingUpload.current.asset;
       const next = await addOpenCoreTicketAttachment(attachmentTicket.id, {
-        mimeType: values.mimeType.trim(),
-        originalName: values.originalName.trim(),
-        sizeBytes: Number(values.sizeBytes),
-        storageKey: values.storageKey.trim(),
-        uploadedBy: values.uploadedBy.trim(),
+        mimeType,
+        originalName,
+        sizeBytes,
+        storageKey,
       });
+      pendingUpload.current = undefined;
       message.success(
         formatMessage(
           'pages.collaboration.tickets.messages.attached',
@@ -681,7 +782,27 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
+    }
+  };
+
+  const downloadAttachment = async (fileId: string, name: string) => {
+    try {
+      const { blob, filename } = await downloadOpenCoreFile(fileId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename ?? name;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      message.error(
+        formatMessage(
+          'pages.collaboration.tickets.messages.downloadFailure',
+          'Unable to download the attachment. Check file access and try again.',
+        ),
+      );
     }
   };
 
@@ -715,7 +836,7 @@ export default function TicketsPage() {
   const closeTicket = (record: TicketSummary) =>
     runTicketAction(
       record,
-      () => closeOpenCoreTicket(record.id, { actor: DEFAULT_TICKET_ACTOR }),
+      () => closeOpenCoreTicket(record.id, {}),
       'pages.collaboration.tickets.messages.closed',
       'Ticket closed.',
       'pages.collaboration.tickets.messages.closeFailure',
@@ -725,7 +846,7 @@ export default function TicketsPage() {
   const reopenTicket = (record: TicketSummary) =>
     runTicketAction(
       record,
-      () => reopenOpenCoreTicket(record.id, { actor: DEFAULT_TICKET_ACTOR }),
+      () => reopenOpenCoreTicket(record.id, {}),
       'pages.collaboration.tickets.messages.reopened',
       'Ticket reopened.',
       'pages.collaboration.tickets.messages.reopenFailure',
@@ -806,30 +927,43 @@ export default function TicketsPage() {
 
   const openBatchAssign = () => {
     batchAssignForm.setFieldsValue({
-      actor: DEFAULT_TICKET_ACTOR,
-      assignee: DEFAULT_TICKET_ACTOR,
+      assignee: undefined,
       comment: '',
     });
     setBatchAssignOpen(true);
   };
 
-  const submitBatchAssign = async () => {
-    const values = await batchAssignForm.validateFields();
+  const reportBatchResult = (result: { updated: number; skipped: number }) => {
+    if (result.skipped > 0) {
+      message.warning(
+        formatMessage(
+          'pages.collaboration.tickets.messages.batchPartial',
+          'Updated {updated} tickets. Skipped {skipped}.',
+          result,
+        ),
+      );
+      return;
+    }
+    message.success(
+      formatMessage(
+        'pages.collaboration.tickets.messages.batchUpdated',
+        'Updated {count} tickets.',
+        { count: result.updated },
+      ),
+    );
+  };
+
+  const submitBatchAssign = async (values: BatchAssignFormValues) => {
+    if (submittingForm.current) return;
+    submittingForm.current = true;
     setSubmitting(true);
     try {
       const result = await batchAssignOpenCoreTickets({
-        actor: values.actor.trim(),
         assignee: values.assignee.trim(),
         comment: values.comment?.trim() || undefined,
         ids: selectedRowKeys,
       });
-      message.success(
-        formatMessage(
-          'pages.collaboration.tickets.messages.batchUpdated',
-          'Updated {count} tickets.',
-          { count: result.updated },
-        ),
-      );
+      reportBatchResult(result);
       setBatchAssignOpen(false);
       setSelectedRowKeys([]);
       await loadTickets();
@@ -843,21 +977,18 @@ export default function TicketsPage() {
             ),
       );
     } finally {
+      submittingForm.current = false;
       setSubmitting(false);
     }
   };
 
-  const runBatchAction = async (action: () => Promise<{ updated: number }>) => {
+  const runBatchAction = async (
+    action: () => Promise<{ updated: number; skipped: number }>,
+  ) => {
     setSubmitting(true);
     try {
       const result = await action();
-      message.success(
-        formatMessage(
-          'pages.collaboration.tickets.messages.batchUpdated',
-          'Updated {count} tickets.',
-          { count: result.updated },
-        ),
-      );
+      reportBatchResult(result);
       setSelectedRowKeys([]);
       await loadTickets();
     } catch (error: unknown) {
@@ -1029,7 +1160,7 @@ export default function TicketsPage() {
             )}
           </Button>
         ) : null,
-        access.canUpdateTickets ? (
+        access.canUpdateTickets && nextStatuses[record.status].length > 0 ? (
           <Button
             key="status"
             onClick={() => openStatusForm(record)}
@@ -1057,7 +1188,7 @@ export default function TicketsPage() {
             )}
           </Button>
         ) : null,
-        access.canUpdateTickets ? (
+        canAttach ? (
           <Button
             icon={<PaperClipOutlined />}
             key="attachment"
@@ -1280,6 +1411,7 @@ export default function TicketsPage() {
         }}
         options={false}
         pagination={{ pageSize: 10 }}
+        scroll={{ x: 'max-content' }}
         rowSelection={{
           selectedRowKeys,
           onChange: (keys) => setSelectedRowKeys(keys.map(String)),
@@ -1290,7 +1422,7 @@ export default function TicketsPage() {
           filterToolbar,
           access.canAssignTickets ? (
             <Button
-              disabled={selectedCount === 0}
+              disabled={submitting || selectedCount === 0}
               key="batch-assign"
               onClick={openBatchAssign}
               title={TICKET_ASSIGN_PERMISSION_MARKER}
@@ -1303,12 +1435,11 @@ export default function TicketsPage() {
           ) : null,
           access.canCloseTickets ? (
             <Button
-              disabled={selectedCount === 0}
+              disabled={submitting || selectedCount === 0}
               key="batch-close"
               onClick={() =>
                 void runBatchAction(() =>
                   batchCloseOpenCoreTickets({
-                    actor: DEFAULT_TICKET_ACTOR,
                     ids: selectedRowKeys,
                   }),
                 )
@@ -1327,7 +1458,6 @@ export default function TicketsPage() {
               onConfirm={() =>
                 void runBatchAction(() =>
                   batchArchiveOpenCoreTickets({
-                    actor: DEFAULT_TICKET_ACTOR,
                     ids: selectedRowKeys,
                   }),
                 )
@@ -1338,7 +1468,7 @@ export default function TicketsPage() {
               )}
             >
               <Button
-                disabled={selectedCount === 0}
+                disabled={submitting || selectedCount === 0}
                 title={TICKET_DELETE_PERMISSION_MARKER}
               >
                 {formatMessage(
@@ -1363,7 +1493,16 @@ export default function TicketsPage() {
       >
         {selected ? (
           <Space direction="vertical" size={18} style={{ width: '100%' }}>
-            <Descriptions bordered column={2} size="small">
+            <Descriptions bordered column={{ xs: 1, sm: 2 }} size="small">
+              <Descriptions.Item
+                label={formatMessage(
+                  'pages.collaboration.tickets.fields.title',
+                  'Title',
+                )}
+                span={2}
+              >
+                {selected.title}
+              </Descriptions.Item>
               <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
               <Descriptions.Item
                 label={formatMessage(
@@ -1539,9 +1678,39 @@ export default function TicketsPage() {
               renderItem={(item) => (
                 <List.Item>
                   <List.Item.Meta
-                    description={`${item.mimeType} · ${item.sizeBytes} bytes · ${item.storageKey}`}
+                    description={`${item.mimeType} · ${item.sizeBytes} B`}
                     title={`${item.originalName} · ${item.uploadedBy}`}
                   />
+                  {access.canReadFiles &&
+                    (item.fileId ? (
+                      <Button
+                        type="link"
+                        aria-label={formatMessage(
+                          'pages.system.files.actions.downloadAria',
+                          'Download {name}',
+                          { name: item.originalName },
+                        )}
+                        onClick={() =>
+                          item.fileId &&
+                          void downloadAttachment(
+                            item.fileId,
+                            item.originalName,
+                          )
+                        }
+                      >
+                        {formatMessage(
+                          'pages.system.files.actions.download',
+                          'Download',
+                        )}
+                      </Button>
+                    ) : (
+                      <Typography.Text type="secondary">
+                        {formatMessage(
+                          'pages.collaboration.tickets.detail.fileUnavailable',
+                          'File unavailable',
+                        )}
+                      </Typography.Text>
+                    ))}
                 </List.Item>
               )}
             />
@@ -1557,7 +1726,7 @@ export default function TicketsPage() {
                 <List.Item>
                   <List.Item.Meta
                     description={item.comment}
-                    title={`${item.actor}: ${item.fromStatus ?? '-'} -> ${item.toStatus} · ${item.createdAt}`}
+                    title={`${item.actor} · ${item.fromStatus ? `${statusLabels[item.fromStatus]} → ` : ''}${statusLabels[item.toStatus]} · ${dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss')}`}
                   />
                 </List.Item>
               )}
@@ -1573,7 +1742,7 @@ export default function TicketsPage() {
           setCreateOpen(false);
           setEditingTicket(undefined);
         }}
-        onOk={() => void submitTicket()}
+        onOk={() => ticketForm.submit()}
         open={createOpen}
         title={formatMessage(
           editingTicket
@@ -1582,7 +1751,7 @@ export default function TicketsPage() {
           editingTicket ? 'Edit ticket' : 'Create ticket',
         )}
       >
-        <Form form={ticketForm} layout="vertical">
+        <Form form={ticketForm} layout="vertical" onFinish={submitTicket}>
           <Form.Item
             label={formatMessage(
               'pages.collaboration.tickets.fields.title',
@@ -1602,16 +1771,6 @@ export default function TicketsPage() {
             rules={[requiredRule]}
           >
             <Input.TextArea rows={4} />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.collaboration.tickets.fields.createdBy',
-              'Creator',
-            )}
-            name="createdBy"
-            rules={editingTicket ? [] : [requiredRule]}
-          >
-            <Input disabled={Boolean(editingTicket)} />
           </Form.Item>
           <Form.Item
             label={formatMessage(
@@ -1636,15 +1795,17 @@ export default function TicketsPage() {
           >
             <Select allowClear options={categoryOptions} />
           </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.collaboration.tickets.fields.assignee',
-              'Assignee',
-            )}
-            name="assignee"
-          >
-            <Input />
-          </Form.Item>
+          {access.canAssignTickets ? (
+            <Form.Item
+              label={formatMessage(
+                'pages.collaboration.tickets.fields.assignee',
+                'Assignee',
+              )}
+              name="assignee"
+            >
+              {assigneeSelect}
+            </Form.Item>
+          ) : null}
           <Form.Item
             label={formatMessage(
               'pages.collaboration.tickets.fields.dueAt',
@@ -1652,7 +1813,7 @@ export default function TicketsPage() {
             )}
             name="dueAt"
           >
-            <Input placeholder="2026-07-01T00:00:00.000Z" />
+            <DatePicker showTime style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             label={formatMessage(
@@ -1661,7 +1822,7 @@ export default function TicketsPage() {
             )}
             name="responseDueAt"
           >
-            <Input placeholder="2026-07-01T08:00:00.000Z" />
+            <DatePicker showTime style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             label={formatMessage(
@@ -1670,7 +1831,7 @@ export default function TicketsPage() {
             )}
             name="resolutionDueAt"
           >
-            <Input placeholder="2026-07-03T00:00:00.000Z" />
+            <DatePicker showTime style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>
@@ -1679,17 +1840,14 @@ export default function TicketsPage() {
         destroyOnClose
         okButtonProps={{ loading: submitting }}
         onCancel={() => setAssigningTicket(undefined)}
-        onOk={() => void submitAssign()}
+        onOk={() => assignForm.submit()}
         open={Boolean(assigningTicket)}
         title={formatMessage(
           'pages.collaboration.tickets.actions.assign',
           'Assign',
         )}
       >
-        <Form form={assignForm} layout="vertical">
-          <Form.Item label="Actor" name="actor" rules={[requiredRule]}>
-            <Input />
-          </Form.Item>
+        <Form form={assignForm} layout="vertical" onFinish={submitAssign}>
           <Form.Item
             label={formatMessage(
               'pages.collaboration.tickets.fields.assignee',
@@ -1698,9 +1856,15 @@ export default function TicketsPage() {
             name="assignee"
             rules={[requiredRule]}
           >
-            <Input />
+            {assigneeSelect}
           </Form.Item>
-          <Form.Item label="Comment" name="comment">
+          <Form.Item
+            label={formatMessage(
+              'pages.collaboration.tickets.actions.comment',
+              'Comment',
+            )}
+            name="comment"
+          >
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>
@@ -1710,17 +1874,14 @@ export default function TicketsPage() {
         destroyOnClose
         okButtonProps={{ loading: submitting }}
         onCancel={() => setStatusTicket(undefined)}
-        onOk={() => void submitStatus()}
+        onOk={() => statusForm.submit()}
         open={Boolean(statusTicket)}
         title={formatMessage(
           'pages.collaboration.tickets.actions.status',
           'Status',
         )}
       >
-        <Form form={statusForm} layout="vertical">
-          <Form.Item label="Actor" name="actor" rules={[requiredRule]}>
-            <Input />
-          </Form.Item>
+        <Form form={statusForm} layout="vertical" onFinish={submitStatus}>
           <Form.Item
             label={formatMessage(
               'pages.collaboration.common.fields.status',
@@ -1730,13 +1891,22 @@ export default function TicketsPage() {
             rules={[requiredRule]}
           >
             <Select
-              options={ticketStatuses.map((status) => ({
+              options={(statusTicket
+                ? nextStatuses[statusTicket.status]
+                : []
+              ).map((status) => ({
                 label: statusLabels[status],
                 value: status,
               }))}
             />
           </Form.Item>
-          <Form.Item label="Comment" name="comment">
+          <Form.Item
+            label={formatMessage(
+              'pages.collaboration.tickets.actions.comment',
+              'Comment',
+            )}
+            name="comment"
+          >
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>
@@ -1746,18 +1916,22 @@ export default function TicketsPage() {
         destroyOnClose
         okButtonProps={{ loading: submitting }}
         onCancel={() => setCommentTicket(undefined)}
-        onOk={() => void submitComment()}
+        onOk={() => commentForm.submit()}
         open={Boolean(commentTicket)}
         title={formatMessage(
           'pages.collaboration.tickets.actions.comment',
           'Comment',
         )}
       >
-        <Form form={commentForm} layout="vertical">
-          <Form.Item label="Author" name="author" rules={[requiredRule]}>
-            <Input />
-          </Form.Item>
-          <Form.Item label="Comment" name="body" rules={[requiredRule]}>
+        <Form form={commentForm} layout="vertical" onFinish={submitComment}>
+          <Form.Item
+            label={formatMessage(
+              'pages.collaboration.tickets.actions.comment',
+              'Comment',
+            )}
+            name="body"
+            rules={[requiredRule]}
+          >
             <Input.TextArea rows={4} />
           </Form.Item>
         </Form>
@@ -1766,43 +1940,52 @@ export default function TicketsPage() {
       <Modal
         destroyOnClose
         okButtonProps={{ loading: submitting }}
-        onCancel={() => setAttachmentTicket(undefined)}
-        onOk={() => void submitAttachment()}
+        onCancel={() => {
+          if (submitting) return;
+          pendingUpload.current = undefined;
+          setAttachmentTicket(undefined);
+        }}
+        onOk={() => attachmentForm.submit()}
         open={Boolean(attachmentTicket)}
         title={formatMessage(
           'pages.collaboration.tickets.actions.attachment',
           'Attachment',
         )}
       >
-        <Form form={attachmentForm} layout="vertical">
+        <Form
+          form={attachmentForm}
+          layout="vertical"
+          onFinish={submitAttachment}
+        >
           <Form.Item
-            label={formatMessage(
-              'pages.collaboration.tickets.fields.originalName',
-              'File name',
-            )}
-            name="originalName"
-            rules={[requiredRule]}
+            label={formatMessage('pages.system.files.fields.file', 'File')}
+            name="files"
+            valuePropName="fileList"
+            getValueFromEvent={(event) => event.fileList}
+            rules={[
+              {
+                type: 'array',
+                required: true,
+                min: 1,
+                message: formatMessage(
+                  'pages.system.files.messages.chooseFile',
+                  'Choose a file to upload.',
+                ),
+              },
+            ]}
           >
-            <Input />
-          </Form.Item>
-          <Form.Item label="MIME" name="mimeType" rules={[requiredRule]}>
-            <Input />
-          </Form.Item>
-          <Form.Item label="Size" name="sizeBytes" rules={[requiredRule]}>
-            <Input type="number" />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(
-              'pages.collaboration.tickets.fields.storageKey',
-              'Storage key',
-            )}
-            name="storageKey"
-            rules={[requiredRule]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item label="Uploader" name="uploadedBy" rules={[requiredRule]}>
-            <Input />
+            <Upload
+              beforeUpload={() => false}
+              disabled={submitting}
+              maxCount={1}
+            >
+              <Button icon={<UploadOutlined />}>
+                {formatMessage(
+                  'pages.system.files.actions.chooseFile',
+                  'Choose file',
+                )}
+              </Button>
+            </Upload>
           </Form.Item>
         </Form>
       </Modal>
@@ -1811,17 +1994,18 @@ export default function TicketsPage() {
         destroyOnClose
         okButtonProps={{ loading: submitting }}
         onCancel={() => setBatchAssignOpen(false)}
-        onOk={() => void submitBatchAssign()}
+        onOk={() => batchAssignForm.submit()}
         open={batchAssignOpen}
         title={formatMessage(
           'pages.collaboration.tickets.actions.batchAssign',
           'Batch assign',
         )}
       >
-        <Form form={batchAssignForm} layout="vertical">
-          <Form.Item label="Actor" name="actor" rules={[requiredRule]}>
-            <Input />
-          </Form.Item>
+        <Form
+          form={batchAssignForm}
+          layout="vertical"
+          onFinish={submitBatchAssign}
+        >
           <Form.Item
             label={formatMessage(
               'pages.collaboration.tickets.fields.assignee',
@@ -1830,9 +2014,15 @@ export default function TicketsPage() {
             name="assignee"
             rules={[requiredRule]}
           >
-            <Input />
+            {assigneeSelect}
           </Form.Item>
-          <Form.Item label="Comment" name="comment">
+          <Form.Item
+            label={formatMessage(
+              'pages.collaboration.tickets.actions.comment',
+              'Comment',
+            )}
+            name="comment"
+          >
             <Input.TextArea rows={3} />
           </Form.Item>
         </Form>

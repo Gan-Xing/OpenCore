@@ -156,6 +156,7 @@ const SocialLogin: React.FC = () => {
   return (
     <div className={styles.container}>
       <Helmet>
+        <link rel="icon" href={initialState?.settings?.logo ?? Settings.logo} />
         <title>
           {intl.formatMessage({
             id: 'pages.login.social.title',
@@ -165,6 +166,16 @@ const SocialLogin: React.FC = () => {
         </title>
       </Helmet>
       <main className={styles.panel}>
+        <Space align="center">
+          <img
+            src={initialState?.settings?.logo ?? Settings.logo}
+            width={32}
+            height={32}
+            style={{ objectFit: 'contain' }}
+            alt="logo"
+          />
+          <Typography.Text strong>{runtimeTitle}</Typography.Text>
+        </Space>
         {pageState === 'loading' ? (
           <Result
             icon={<Spin />}
@@ -174,7 +185,7 @@ const SocialLogin: React.FC = () => {
             })}
             subTitle={intl.formatMessage({
               id: 'pages.login.social.loadingHint',
-              defaultMessage: 'Please wait while OpenCore verifies this login.',
+              defaultMessage: 'Verifying your sign-in. Please wait.',
             })}
           />
         ) : null}
@@ -218,7 +229,7 @@ const SocialLogin: React.FC = () => {
                 <Typography.Title level={4} style={{ margin: 0 }}>
                   {intl.formatMessage({
                     id: 'pages.login.social.bindingTitle',
-                    defaultMessage: 'Bind an existing OpenCore account',
+                    defaultMessage: 'Bind an existing account',
                   })}
                 </Typography.Title>
                 <Typography.Text type="secondary">
@@ -230,7 +241,7 @@ const SocialLogin: React.FC = () => {
               message={intl.formatMessage({
                 id: 'pages.login.social.bindingNotice',
                 defaultMessage:
-                  'Enter your OpenCore username and password once. Future logins can use this social account directly.',
+                  'Enter your username and password once. Future logins can use this social account directly.',
               })}
               showIcon
               type="info"
@@ -270,7 +281,7 @@ const SocialLogin: React.FC = () => {
           </Space>
         ) : null}
       </main>
-      <Footer />
+      <Footer productName={runtimeTitle} />
     </div>
   );
 };
@@ -303,7 +314,7 @@ function formatSocialCallbackFailureMessage(
     return formatMessage({
       id: 'pages.login.social.errors.requestFailed',
       defaultMessage:
-        'OpenCore could not reach the OAuth provider. Check server network access to the provider.',
+        'Could not reach the OAuth provider. Check server network access to the provider.',
     });
   }
 

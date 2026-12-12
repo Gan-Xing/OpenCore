@@ -14,6 +14,12 @@ describe('createRbacClient', () => {
     const client = createRbacClient(request);
 
     await client.login({ username: 'admin', password: 'admin123' });
+    await client.requestPasswordRecovery({ email: 'test@example.org' });
+    await client.confirmPasswordRecovery({
+      email: 'test@example.org',
+      code: 'one-time-code',
+      newPassword: 'new-password',
+    });
     await client.selectTenant({ loginTicket: 'ticket', tenantCode: 'root' });
     await client.switchTenant('token', { tenantCode: 'root' });
     await client.visitTenantAsPlatform('token', {
@@ -152,6 +158,8 @@ describe('createRbacClient', () => {
 
     expect(calls).toEqual([
       { path: '/auth/login', method: 'POST' },
+      { path: '/auth/password-recovery/request', method: 'POST' },
+      { path: '/auth/password-recovery/confirm', method: 'POST' },
       { path: '/auth/select-tenant', method: 'POST' },
       { path: '/auth/switch-tenant', method: 'POST', token: 'token' },
       { path: '/auth/platform-visit', method: 'POST', token: 'token' },

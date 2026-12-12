@@ -18,13 +18,17 @@ import {
   resolveAuditOperationLogLocation,
 } from '@opencore/audit';
 import { AuthService, type AuthenticatedUser } from './auth.service';
+import { PasswordRecoveryService } from './password-recovery.service';
 import {
   BindSocialAuthLoginDto,
   CompleteSocialAuthDto,
+  ConfirmPasswordRecoveryDto,
   LoginRequestDto,
   LoginResultDto,
   LoginResponseDto,
   LogoutResponseDto,
+  PasswordRecoveryRequestDto,
+  PasswordRecoveryResultDto,
   PlatformVisitTenantRequestDto,
   SelectTenantRequestDto,
   SocialAuthFlowDto,
@@ -57,6 +61,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly socialAuth: SocialAuthService,
     private readonly operationLogs: AuditOperationLogService,
+    private readonly passwordRecovery: PasswordRecoveryService,
   ) {}
 
   @Post('login')
@@ -72,6 +77,24 @@ export class AuthController {
       userAgent: getHeaderValue(request.headers, 'user-agent'),
       requestId: getRequestContext()?.requestId,
     });
+  }
+
+  @Post('password-recovery/request')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PasswordRecoveryResultDto })
+  requestPasswordRecovery(
+    @Body() body: PasswordRecoveryRequestDto,
+  ): Promise<PasswordRecoveryResultDto> {
+    return this.passwordRecovery.request(body?.email);
+  }
+
+  @Post('password-recovery/confirm')
+  @HttpCode(200)
+  @ApiOkResponse({ type: PasswordRecoveryResultDto })
+  confirmPasswordRecovery(
+    @Body() body: ConfirmPasswordRecoveryDto,
+  ): Promise<PasswordRecoveryResultDto> {
+    return this.passwordRecovery.confirm(body);
   }
 
   @Post('select-tenant')

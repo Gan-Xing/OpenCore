@@ -36,6 +36,7 @@ import { OnlineUserService } from '@opencore/online-user';
 import type { OnlineUserSessionRecord } from '@opencore/online-user';
 import { AuditLoginLogService } from '@opencore/audit';
 import {
+  matchesSystemUserDataScope,
   SystemMenuService,
   SystemRoleService,
   SystemUserService,
@@ -544,9 +545,20 @@ export class RbacController {
   @Get('users/:id')
   @ApiTags('Core Users')
   @RequirePermission('core:user:read')
+  @RequireDataScope({ userIdField: 'id', deptIdField: 'deptId' })
   @ApiOkResponse({ type: UserSummaryDto })
-  getUser(@Param('id') id: string): Promise<UserSummaryDto> {
-    return this.users.getUser(id);
+  async getUser(
+    @Param('id') id: string,
+    @Req() request: RequestWithUser,
+  ): Promise<UserSummaryDto> {
+    const user = await this.users.getUser(id);
+    const scope = toSystemUserDataScopeFilter(request.dataScope?.constraint);
+    if (!matchesSystemUserDataScope(user, scope)) {
+      throw rbacNotFound('SYSTEM_USER_NOT_FOUND', 'User not found.', {
+        userId: id,
+      });
+    }
+    return user;
   }
 
   @Post('users')

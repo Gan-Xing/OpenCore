@@ -30,6 +30,12 @@ export function readDatabaseOptionsFromEnv(
 }
 
 export function loadLocalDatabaseEnv(startDirectory = process.cwd()): void {
+  const env = process.env;
+  if (
+    env.NODE_ENV === 'production' ||
+    env.OPENCORE_SEED_PROFILE?.trim() === 'delivery'
+  )
+    return;
   const envPath = findLocalDatabaseEnvPath(startDirectory);
 
   if (!envPath) {
@@ -54,8 +60,8 @@ export function loadLocalDatabaseEnv(startDirectory = process.cwd()): void {
     const key = trimmed.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(trimmed.slice(separatorIndex + 1).trim());
 
-    if (!process.env[key]) {
-      process.env[key] = value;
+    if (env[key] === undefined) {
+      env[key] = value;
     }
   }
 }

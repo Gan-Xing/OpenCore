@@ -80,7 +80,11 @@ const DEFAULT_S3_SECRET_ACCESS_KEY = 'opencore-local-secret-key';
 export function loadRuntimeConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): RuntimeConfig {
-  if (env === process.env) {
+  if (
+    env === process.env &&
+    env.NODE_ENV !== 'production' &&
+    env.OPENCORE_SEED_PROFILE?.trim() !== 'delivery'
+  ) {
     loadLocalRuntimeEnv();
   }
 
@@ -551,7 +555,7 @@ function loadLocalRuntimeEnv(): void {
     const key = trimmed.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(trimmed.slice(separatorIndex + 1).trim());
 
-    if (!process.env[key]) {
+    if (process.env[key] === undefined) {
       process.env[key] = value;
     }
   }

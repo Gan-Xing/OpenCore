@@ -65,19 +65,31 @@ const useStyles = createStyles(({ token, css }) => ({
   `,
 }));
 
-const Footer: React.FC = () => {
+const Footer: React.FC<{ productName?: string | false }> = ({
+  productName,
+}) => {
   const { styles } = useStyles();
   const intl = useIntl();
   const year = new Date().getFullYear();
-  const productName = intl.formatMessage({
-    id: 'app.footer.product',
-    defaultMessage: 'OpenCore Admin',
-  });
+  const title =
+    productName ||
+    intl.formatMessage({
+      id: 'app.footer.product',
+      defaultMessage: 'OpenCore Admin',
+    });
+
+  if (process.env.NODE_ENV !== 'development') {
+    return (
+      <div className={styles.footer}>
+        {title} &copy; {year}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.footer}>
       <div className={styles.copyright}>
-        {productName} &copy; {year}
+        {title} &copy; {year}
       </div>
       <div className={styles.meta}>
         <span className={styles.group}>

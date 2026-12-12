@@ -2,6 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
 export function loadLocalFileEnv(env: NodeJS.ProcessEnv = process.env): void {
+  if (
+    env.NODE_ENV === 'production' ||
+    env.OPENCORE_SEED_PROFILE?.trim() === 'delivery'
+  )
+    return;
   const envPath = findLocalEnvPath();
 
   if (!envPath) {
@@ -26,7 +31,7 @@ export function loadLocalFileEnv(env: NodeJS.ProcessEnv = process.env): void {
     const key = trimmed.slice(0, separatorIndex).trim();
     const value = stripEnvQuotes(trimmed.slice(separatorIndex + 1).trim());
 
-    if (!env[key]) {
+    if (env[key] === undefined) {
       env[key] = value;
     }
   }

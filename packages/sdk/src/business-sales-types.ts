@@ -143,7 +143,7 @@ export type UpdateSalesLeadRequest = Partial<
   >
 > & { status?: SalesWritableLeadStatus; tags?: string[] };
 export type ConvertSalesLeadRequest = {
-  actor: string;
+  actor?: string;
   customerName?: string;
   opportunityName?: string;
   amount?: string;
@@ -179,7 +179,7 @@ export type UpdateSalesOpportunityRequest = Partial<
 > & { tags?: string[] };
 export type ChangeSalesOpportunityStageRequest = {
   stage: SalesOpportunityStage;
-  actor: string;
+  actor?: string;
   closeReason?: string;
 };
 

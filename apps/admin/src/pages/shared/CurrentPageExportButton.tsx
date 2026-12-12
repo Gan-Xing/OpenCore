@@ -1,6 +1,6 @@
 import { DownloadOutlined } from '@ant-design/icons';
 import type { CurrentPageExportProtocolSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useAccess, useIntl } from '@umijs/max';
 import { Button, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { getOpenCoreExportProtocol } from '../../services/opencore/platform';
@@ -250,7 +250,7 @@ export function buildCurrentPageCsv<T extends object>(
   return [header, ...body].join('\n');
 }
 
-function downloadCsv(filename: string, csv: string): void {
+export function downloadCsv(filename: string, csv: string): void {
   if (typeof document === 'undefined') {
     return;
   }
@@ -264,7 +264,14 @@ function downloadCsv(filename: string, csv: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function CurrentPageExportButton<T extends object>({
+export function CurrentPageExportButton<T extends object>(
+  props: CurrentPageExportButtonProps<T>,
+) {
+  const { canReadExportTools } = useAccess();
+  return canReadExportTools ? <AuthorizedPageExport {...props} /> : null;
+}
+
+function AuthorizedPageExport<T extends object>({
   columns,
   disabled,
   filename,

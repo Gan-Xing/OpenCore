@@ -11,7 +11,8 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { ApprovalLiteSummary } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
+import { useIntl, useModel } from '@umijs/max';
+import { MemberSelect } from './MemberSelect';
 import {
   Alert,
   Button,
@@ -50,12 +51,10 @@ type ApprovalFormValues = {
   approver: string;
   businessId?: string;
   businessType?: string;
-  requester: string;
   title: string;
 };
 
 type DecisionFormValues = {
-  actor: string;
   comment?: string;
 };
 
@@ -69,7 +68,6 @@ type FormatMessage = (
 
 const APPROVAL_CREATE_PERMISSION_MARKER = 'collaboration:approval-lite:create';
 const APPROVAL_UPDATE_PERMISSION_MARKER = 'collaboration:approval-lite:update';
-const DEFAULT_DECISION_ACTOR = 'admin';
 
 const searchFields: CurrentPageSearchField<ApprovalLiteSummary>[] = [
   'tenantId',
@@ -192,6 +190,16 @@ function createExportColumns(
 
 export default function ApprovalsPage() {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
+  const username = initialState?.currentUser?.username ?? '';
+  const canCreate = Boolean(
+    username &&
+    initialState?.permissions.includes(APPROVAL_CREATE_PERMISSION_MARKER),
+  );
+  const canUpdate = Boolean(
+    username &&
+    initialState?.permissions.includes(APPROVAL_UPDATE_PERMISSION_MARKER),
+  );
   const [createForm] = Form.useForm<ApprovalFormValues>();
   const [decisionForm] = Form.useForm<DecisionFormValues>();
   const [rows, setRows] = useState<readonly ApprovalLiteSummary[]>([]);
@@ -351,10 +359,9 @@ export default function ApprovalsPage() {
 
   const openCreateForm = () => {
     createForm.setFieldsValue({
-      approver: 'admin',
+      approver: undefined,
       businessId: '',
       businessType: '',
-      requester: 'developer',
       title: '',
     });
     setCreateOpen(true);
@@ -365,7 +372,6 @@ export default function ApprovalsPage() {
     nextDecision: ApprovalDecision,
   ) => {
     decisionForm.setFieldsValue({
-      actor: DEFAULT_DECISION_ACTOR,
       comment: '',
     });
     setDecisionRecord(record);
@@ -385,7 +391,7 @@ export default function ApprovalsPage() {
         approver: values.approver.trim(),
         businessId: values.businessId?.trim() || undefined,
         businessType: values.businessType?.trim() || undefined,
-        requester: values.requester.trim(),
+        requester: username,
         title: values.title.trim(),
       });
       message.success(
@@ -419,7 +425,7 @@ export default function ApprovalsPage() {
     setActingApprovalId(decisionRecord.id);
     try {
       const body = {
-        actor: values.actor.trim(),
+        actor: username,
         comment: values.comment?.trim() || undefined,
       };
       const next =
@@ -543,6 +549,8 @@ export default function ApprovalsPage() {
             type="link"
           />
         </Tooltip>,
+        canUpdate &&
+        record.approver === username &&
         record.status === 'pending' ? (
           <Button
             icon={<CheckCircleOutlined />}
@@ -559,6 +567,8 @@ export default function ApprovalsPage() {
             )}
           </Button>
         ) : null,
+        canUpdate &&
+        record.approver === username &&
         record.status === 'pending' ? (
           <Popconfirm
             key="reject"
@@ -668,6 +678,7 @@ export default function ApprovalsPage() {
           <Button
             icon={<PlusOutlined />}
             key="create"
+            disabled={!canCreate}
             onClick={openCreateForm}
             title={APPROVAL_CREATE_PERMISSION_MARKER}
             type="primary"
@@ -798,23 +809,13 @@ export default function ApprovalsPage() {
           <Space align="start" style={{ width: '100%' }}>
             <Form.Item
               label={formatMessage(
-                'pages.collaboration.approvals.fields.requester',
-                'Requester',
-              )}
-              name="requester"
-              rules={[requiredRule]}
-            >
-              <Input maxLength={80} />
-            </Form.Item>
-            <Form.Item
-              label={formatMessage(
                 'pages.collaboration.approvals.fields.approver',
                 'Approver',
               )}
               name="approver"
               rules={[requiredRule]}
             >
-              <Input maxLength={80} />
+              <MemberSelect />
             </Form.Item>
           </Space>
           <Space align="start" style={{ width: '100%' }}>
@@ -858,16 +859,6 @@ export default function ApprovalsPage() {
         }
       >
         <Form<DecisionFormValues> form={decisionForm} layout="vertical">
-          <Form.Item
-            label={formatMessage(
-              'pages.collaboration.common.fields.actor',
-              'Actor',
-            )}
-            name="actor"
-            rules={[requiredRule]}
-          >
-            <Input maxLength={80} />
-          </Form.Item>
           <Form.Item
             label={formatMessage(
               'pages.collaboration.approvals.fields.comment',

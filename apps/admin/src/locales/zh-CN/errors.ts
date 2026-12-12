@@ -1,8 +1,19 @@
 export default {
+  'error.BUSINESS_COMMERCE_AMOUNT_INVALID':
+    '请输入大于零的金额，最多保留两位小数。',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_BALANCE_CHANGED':
+    '已收金额有变动，本次未入账。请关闭窗口，核对最新收款记录。',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_STATUS_INVALID':
+    '应收单已结清或已取消，不能继续收款。',
+  'error.BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_EXCEEDS_AMOUNT':
+    '收款金额不能超过未收余额。',
   'error.AUTH_INVALID_CREDENTIALS': '用户名或密码错误。',
   'error.AUTH_USER_UNAVAILABLE': '用户已停用或不存在。',
-  'error.AUTH_SOCIAL_ACCOUNT_ALREADY_BOUND':
-    '该社交账号已绑定其他 OpenCore 用户。',
+  'error.AUTH_RECOVERY_PASSWORD_INVALID':
+    '请输入 8 到 128 位密码，首尾不能有空格。',
+  'error.AUTH_RECOVERY_CODE_INVALID': '重置码无效或已过期，请重新申请。',
+  'error.AUTH_RECOVERY_UNAVAILABLE': '邮箱找回暂未启用，请联系管理员。',
+  'error.AUTH_SOCIAL_ACCOUNT_ALREADY_BOUND': '该社交账号已绑定其他用户。',
   'error.AUTH_SOCIAL_ACCOUNT_AMBIGUOUS': '该社交账号绑定状态异常。',
   'error.AUTH_SOCIAL_FIELD_REQUIRED': '社交登录参数不能为空。',
   'error.AUTH_SOCIAL_FLOW_NOT_COMPLETED': '社交登录流程尚未完成或已过期。',
@@ -166,7 +177,8 @@ export default {
   'error.SYSTEM_NOTICE_DELIVERY_PROVIDER_INVALID': '通知投递通道无效。',
   'error.SYSTEM_NOTICE_DELIVERY_PROVIDER_STATUS_INVALID':
     '通知投递通道状态无效。',
-  'error.SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID': '通知投递收件人无效。',
+  'error.SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID':
+    '收件人的邮箱或手机号缺失或格式有误，请补全用户资料后重试。',
   'error.SYSTEM_NOTICE_DELIVERY_STATUS_INVALID': '通知投递状态无效。',
   'error.SYSTEM_NOTICE_DISPATCH_STATUS_INVALID': '通知发布后才能创建投递任务。',
   'error.SYSTEM_NOTICE_INBOX_NOT_FOUND': '收件箱通知不存在。',
@@ -274,6 +286,10 @@ export default {
   'error.INTEGRATION_WEBSOCKET_ROOM_INVALID': 'WebSocket 房间名无效。',
   'error.INTEGRATION_WEBSOCKET_TENANT_INVALID': 'WebSocket 租户标识无效。',
   'error.COLLABORATION_MESSAGE_DELETED': '消息已删除。',
+  'error.COLLABORATION_RESOURCE_CHANGED': '记录已变更，请刷新重试。',
+  'error.COLLABORATION_MEMBER_INVALID': '请选择本公司已启用的成员。',
+  'error.COLLABORATION_NOTICE_WINDOW_INVALID':
+    '请检查公告时间，结束时间需晚于开始时间。',
   'error.COLLABORATION_MESSAGE_NOT_FOUND': '消息不存在。',
   'error.COLLABORATION_MESSAGE_READ_STATUS_INVALID':
     '消息当前状态不能标记为已读。',
@@ -282,6 +298,9 @@ export default {
   'error.COLLABORATION_RESOURCE_NOT_FOUND': '协作资源不存在。',
   'error.COLLABORATION_RESOURCE_NOT_PENDING': '协作资源不是待处理状态。',
   'error.COLLABORATION_TODO_STATUS_TERMINAL': '待办已处于终态。',
+  'error.COLLABORATION_TICKET_ASSIGNEE_INVALID': '请选择本公司已启用的成员。',
+  'error.COLLABORATION_TICKET_ATTACHMENT_INVALID':
+    '请选择本公司已上传且未关联其他工单的文件。',
   'error.COLLABORATION_TICKET_BOOLEAN_INVALID': '工单布尔查询值无效。',
   'error.COLLABORATION_TICKET_BATCH_EMPTY': '请先选择至少一个工单。',
   'error.COLLABORATION_TICKET_CATEGORY_NOT_FOUND': '工单分类不存在。',
@@ -446,6 +465,9 @@ export default {
   'error.SYSTEM_CONFIG_RUNTIME_INTEGER_INVALID':
     '运行时配置值必须是允许范围内的整数。',
   'error.SYSTEM_CONFIG_RUNTIME_VALUE_TYPE_INVALID': '运行时配置值类型无效。',
+  'error.SYSTEM_CONFIG_BRANDING_ROOT_REQUIRED': '仅平台管理员可设置系统品牌。',
+  'error.SYSTEM_CONFIG_LOGO_INVALID': '请上传有效的系统标志，或恢复默认图片。',
+  'error.SYSTEM_CONFIG_TITLE_INVALID': '系统名称应为 1 到 80 个字符。',
   'error.SYSTEM_CONFIG_RUNTIME_VISIBILITY_INVALID': '运行时配置必须保持公开。',
   'error.SYSTEM_CONFIG_SECRET_KEY_VISIBILITY_REQUIRED':
     '密钥类配置键必须显式标记为密钥可见性。',
@@ -476,6 +498,20 @@ export default {
   'error.SYSTEM_CONFIG_VAULT_KEY_ID_INVALID': '配置密钥 ID 格式无效。',
   'error.SYSTEM_CONFIG_VAULT_KEY_MATERIAL_INVALID': '配置密钥材料无效。',
   'error.SYSTEM_CONFIG_VAULT_KEY_NOT_CONFIGURED': '配置密钥未配置。',
+  'error.SYSTEM_ROLE_PERMISSION_FORBIDDEN':
+    '该权限超出你的授权范围或仅限平台使用。',
+  'error.SYSTEM_ROLE_SYSTEM_IMMUTABLE': '不能修改企业管理员的内置角色。',
+  'error.SYSTEM_USER_ROLE_FORBIDDEN': '你不能分配此角色。',
+  'error.SYSTEM_USER_SHARED_IDENTITY':
+    '跨企业账号的个人资料和密码只能由本人修改。',
+  'error.TENANT_MEMBER_ACCOUNT_LIMIT_REACHED':
+    '企业账号数已达上限，请联系平台管理员调整套餐或账号上限。',
+  'error.TENANT_OWNER_INVALID': '请填写首位企业管理员的账号信息。',
+  'error.TENANT_OWNER_PASSWORD_INVALID': '管理员密码长度须为 8 到 128 个字符。',
+  'error.TENANT_OWNER_PLAN_INVALID':
+    '请选择已启用且包含工作台和用户管理的套餐。',
+  'error.TENANT_OWNER_ALREADY_EXISTS':
+    '该管理员账号或邮箱已被使用，请修改后重试。',
   'error.SYSTEM_ROLE_ALREADY_EXISTS': '角色编码已存在。',
   'error.SYSTEM_ROLE_BOOLEAN_INVALID': '角色布尔字段必须是布尔值。',
   'error.SYSTEM_ROLE_CANNOT_DELETE_SYSTEM': '系统内置角色不能删除。',

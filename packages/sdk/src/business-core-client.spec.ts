@@ -26,6 +26,9 @@ describe('createBusinessCoreClient', () => {
       targetId: 'customer 1',
       targetType: 'customer',
     });
+    await client.listActivities('token', { targetType: 'contract' });
+    await client.listAuditEvents('token', { targetType: 'receivable' });
+    await client.completeTask('token', 'task-id', {});
 
     expect(calls).toEqual([
       { path: '/business/core/export?page=1&pageSize=20&resource=customers' },
@@ -33,6 +36,9 @@ describe('createBusinessCoreClient', () => {
       {
         path: '/business/core/audit-events?targetId=customer+1&targetType=customer',
       },
+      { path: '/business/core/activity?targetType=contract' },
+      { path: '/business/core/audit-events?targetType=receivable' },
+      { path: '/business/core/tasks/task-id/complete', method: 'PATCH' },
     ]);
   });
 });

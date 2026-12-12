@@ -70,6 +70,15 @@ async function main() {
     const loginResponse = await login();
     token = assertString(loginResponse.accessToken, 'login accessToken');
     smoke.setToken(token);
+    // The registry allows report.refresh without creating it in the demo seed.
+    // A missing root job would make every run lookup return 404, even if the
+    // foreign run were visible to this user.
+    const job = await upsertSmokeJob();
+    assertEqual(job.code, JOB_CODE, 'smoke job code');
+    assertEqual(job.tenantId, ROOT_TENANT_ID, 'smoke job tenant');
+    assertEqual(job.queueName, 'reports', 'smoke job queue');
+    assertEqual(job.enabled, true, 'smoke job initial enabled');
+
     await seedForeignTenantSchedulerRun();
     await assertForeignTenantSchedulerHidden();
 
@@ -175,12 +184,6 @@ async function main() {
       'maintenance retention job list',
     );
 
-    const job = await upsertSmokeJob();
-    assertEqual(job.code, JOB_CODE, 'smoke job code');
-    assertEqual(job.tenantId, ROOT_TENANT_ID, 'smoke job tenant');
-    assertEqual(job.queueName, 'reports', 'smoke job queue');
-    assertEqual(job.enabled, true, 'smoke job initial enabled');
-
     await apiRequest(`/monitor/jobs/${encodeURIComponent(JOB_CODE)}`, {
       method: 'PATCH',
       expected: [400],
@@ -202,7 +205,7 @@ async function main() {
       method: 'POST',
       expected: [400],
       body: {
-        actor: username,
+        actor: 'impersonated-user',
         metadata: { source: 'monitor.jobs.disabled-trigger-smoke', runId },
       },
     });
@@ -218,8 +221,12 @@ async function main() {
       {
         method: 'POST',
         body: {
-          actor: username,
-          metadata: { source: 'monitor.jobs.run-now-smoke', runId },
+          actor: 'impersonated-user',
+          metadata: {
+            source: 'monitor.jobs.run-now-smoke',
+            runId,
+            actor: 'other-user',
+          },
         },
       },
     );
@@ -295,7 +302,7 @@ async function main() {
       {
         method: 'POST',
         body: {
-          actor: username,
+          actor: 'impersonated-user',
           metadata: { source: 'monitor.jobs.failure-smoke', runId },
         },
       },
@@ -346,7 +353,7 @@ async function main() {
     const dispatch = await apiRequest('/monitor/jobs/dispatch-due', {
       method: 'POST',
       body: {
-        actor: username,
+        actor: 'impersonated-user',
         limit: 1,
         metadata: { source: 'monitor.jobs.dispatch-smoke', runId },
         now: smokeCron.now,
@@ -357,6 +364,11 @@ async function main() {
     assertEqual(dispatch.skippedCount, 0, 'scheduler dispatch skipped count');
     assertArray(dispatch.queuedRuns, 'scheduler dispatch queued runs');
     const queuedRun = dispatch.queuedRuns[0];
+    assertEqual(
+      queuedRun.metadata.actor,
+      username,
+      'scheduler dispatcher actor',
+    );
     assertEqual(queuedRun.jobCode, JOB_CODE, 'scheduler queued run job code');
     assertEqual(
       queuedRun.tenantId,
@@ -374,7 +386,7 @@ async function main() {
     const worker = await apiRequest('/monitor/jobs/worker/claim', {
       method: 'POST',
       body: {
-        actor: username,
+        actor: 'impersonated-user',
         limit: 1,
         metadata: { source: 'monitor.jobs.worker-smoke', runId },
         queueName: 'reports',
@@ -385,7 +397,9 @@ async function main() {
     assertEqual(worker.failedCount, 0, 'scheduler worker failed count');
     assertArray(worker.runs, 'scheduler worker runs');
     const workerRun = worker.runs[0];
+    assertEqual(workerRun.metadata.actor, username, 'scheduler worker actor');
     assertEqual(workerRun.id, queuedRun.id, 'scheduler worker run id');
+    await assertForeignTenantSchedulerHidden();
     assertEqual(
       workerRun.tenantId,
       ROOT_TENANT_ID,
@@ -661,7 +675,7 @@ async function assertForeignTenantSchedulerHidden() {
   assertEqual(
     foreignRun?.status,
     'queued',
-    'foreign scheduler run preserved before root worker claim',
+    'foreign scheduler run must stay queued across root worker claim',
   );
 }
 

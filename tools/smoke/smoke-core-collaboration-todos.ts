@@ -1,3 +1,4 @@
+import { createCollaborationMember } from './collaboration-member';
 import { disconnectSmokePrisma, getSmokePrisma } from './prisma';
 import {
   assertArray,
@@ -16,6 +17,7 @@ const FOREIGN_TENANT_ID = 'tenant_collaboration_todo_smoke_foreign';
 const FOREIGN_TODO_ID = `todo_foreign_${runSafeId}`;
 
 async function main() {
+  let cleanupMember: (() => Promise<void>) | undefined;
   const createdTodoIds: string[] = [];
 
   try {
@@ -56,8 +58,13 @@ async function main() {
     assertEqual(seededDetail.tenantId, ROOT_TENANT_ID, 'seeded todo tenant id');
     assertEqual(seededDetail.status, 'pending', 'seeded todo status');
 
+    const peer = await createCollaborationMember(smoke, token, [
+      'collaboration:todo:read',
+      'collaboration:todo:update',
+    ]);
+    cleanupMember = peer.cleanup;
     const created = await clients.collaboration.createTodo(token, {
-      actor: username,
+      actor: 'forged',
       assignee: 'admin',
       businessId: runId,
       businessType: 'smoke',
@@ -87,19 +94,31 @@ async function main() {
       createdTodoId,
       {
         actor: username,
-        assignee: 'ops',
+        assignee: peer.username,
       },
     );
     assertEqual(assigned.status, 'assigned', 'assigned todo status');
-    assertEqual(assigned.assignee, 'ops', 'assigned todo assignee');
+    assertEqual(assigned.assignee, peer.username, 'assigned todo assignee');
     assertTimelineAction(assigned, 'assigned', 'assigned todo timeline');
 
-    const completed = await clients.collaboration.completeTodo(
+    assertEqual(created.timeline[0]?.actor, username, 'authenticated creator');
+    await smoke.apiRequest(`/collaboration/todos/${createdTodoId}/complete`, {
+      method: 'PATCH',
+      body: { actor: peer.username },
       token,
+      expected: [403],
+    });
+    const completed = await clients.collaboration.completeTodo(
+      peer.token,
       createdTodoId,
-      { actor: 'ops' },
+      { actor: 'forged' },
     );
     assertEqual(completed.status, 'completed', 'completed todo status');
+    assertEqual(
+      completed.timeline.at(-1)?.actor,
+      peer.username,
+      'authenticated assignee completes task',
+    );
     assertString(completed.completedAt, 'completed todo completedAt');
     assertTimelineAction(completed, 'completed', 'completed todo timeline');
 
@@ -175,6 +194,8 @@ async function main() {
               ]
             : []),
           'auth.login',
+          'collaboration.todos.assignee-only-completion',
+          'collaboration.todos.authenticated-actor',
           'collaboration.todos.foreign-hidden',
           'collaboration.todos.seeded-list-detail',
           'collaboration.todos.create',
@@ -193,6 +214,7 @@ async function main() {
     await cleanupCreatedTodos(createdTodoIds);
     throw error;
   } finally {
+    await cleanupMember?.();
     await cleanupForeignTenantTodo().catch(() => undefined);
     await disconnectSmokePrisma();
   }

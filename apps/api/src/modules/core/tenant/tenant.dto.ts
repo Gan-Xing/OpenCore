@@ -252,7 +252,24 @@ export class TenantQueryDto {
   orderDirection?: string;
 }
 
+export class CreateTenantOwnerDto {
+  @ApiProperty()
+  username!: string;
+
+  @ApiProperty()
+  displayName!: string;
+
+  @ApiProperty({ required: false, format: 'email' })
+  email?: string;
+
+  @ApiProperty({ writeOnly: true, minLength: 8, maxLength: 128 })
+  password!: string;
+}
+
 export class CreateTenantDto {
+  @ApiProperty({ required: false, type: CreateTenantOwnerDto })
+  owner?: CreateTenantOwnerDto;
+
   @ApiProperty()
   code!: string;
 

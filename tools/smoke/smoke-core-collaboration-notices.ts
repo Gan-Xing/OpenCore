@@ -1,3 +1,4 @@
+import { createCollaborationMember } from './collaboration-member';
 import { disconnectSmokePrisma, getSmokePrisma } from './prisma';
 import {
   assertArray,
@@ -16,6 +17,7 @@ const FOREIGN_TENANT_ID = 'tenant_collaboration_notice_smoke_foreign';
 const FOREIGN_NOTICE_ID = `notice_foreign_${runSafeId}`;
 
 async function main() {
+  let cleanupMember: (() => Promise<void>) | undefined;
   let createdNoticeId: string | undefined;
 
   try {
@@ -30,6 +32,7 @@ async function main() {
       assertOpenApiPath(openApi, '/api/collaboration/notices/{id}');
       assertOpenApiPath(openApi, '/api/collaboration/notices/{id}/publish');
       assertOpenApiPath(openApi, '/api/collaboration/notices/{id}/archive');
+      assertOpenApiPath(openApi, '/api/collaboration/notices/{id}/read');
     }
 
     const loginResponse = await smoke.login();
@@ -58,10 +61,14 @@ async function main() {
     );
     assertEqual(seededDetail.status, 'draft', 'seeded notice status');
 
+    const peer = await createCollaborationMember(smoke, token, [
+      'collaboration:notice:read',
+    ]);
+    cleanupMember = peer.cleanup;
     const created = await clients.collaboration.createNotice(token, {
       body: 'Collaboration notices smoke body.',
-      createdBy: username,
-      targetAudience: ['admin', 'ops'],
+      createdBy: 'incorrect-author',
+      targetAudience: [username, peer.username],
       title: `Smoke notice ${runId}`,
     });
     createdNoticeId = assertString(created.id, 'created notice id');
@@ -89,11 +96,47 @@ async function main() {
     );
     assertEqual(detail.id, createdNoticeId, 'created notice detail id');
 
+    assertEqual(created.createdBy, username, 'notice authenticated author');
+    await smoke.apiRequest(`/collaboration/notices/${createdNoticeId}`, {
+      token: peer.token,
+      expected: [404],
+    });
     const published = await clients.collaboration.publishNotice(
       token,
       createdNoticeId,
     );
     assertEqual(published.status, 'published', 'published notice status');
+    const received = await clients.collaboration.getNotice(
+      peer.token,
+      createdNoticeId,
+    );
+    assertEqual(
+      received.status,
+      'published',
+      'audience receives published notice',
+    );
+    const read = await clients.collaboration.markNoticeRead(
+      peer.token,
+      createdNoticeId,
+    );
+    assertString(read.readAt, 'member read receipt');
+    const again = await clients.collaboration.markNoticeRead(
+      peer.token,
+      createdNoticeId,
+    );
+    assertEqual(again.readAt, read.readAt, 'first receipt retained');
+    assertEqual(
+      (await clients.collaboration.getNotice(peer.token, createdNoticeId))
+        .readAt,
+      read.readAt,
+      'receipt persists',
+    );
+    assertEqual(
+      (await clients.collaboration.getNotice(token, createdNoticeId)).readAt,
+      undefined,
+      'author receipt independent',
+    );
+
     assertString(published.publishedAt, 'published notice publishedAt');
 
     await smoke.apiRequest(
@@ -101,11 +144,51 @@ async function main() {
       { expected: [400], method: 'PATCH', token },
     );
 
+    for (const inactive of [
+      { targetAudience: [username] },
+      { targetAudience: [peer.username], validTo: '2000-01-01T00:00:00Z' },
+      { targetAudience: [peer.username], validFrom: '2099-01-01T00:00:00Z' },
+    ]) {
+      const blocked = await clients.collaboration.createNotice(token, {
+        ...inactive,
+        title: 'Visibility check',
+        body: 'Test member filtering',
+        createdBy: username,
+      });
+      try {
+        await clients.collaboration.publishNotice(token, blocked.id);
+        await smoke.apiRequest(`/collaboration/notices/${blocked.id}`, {
+          token: peer.token,
+          expected: [404],
+        });
+        await smoke.apiRequest(`/collaboration/notices/${blocked.id}/read`, {
+          method: 'PATCH',
+          token: peer.token,
+          expected: [404],
+        });
+        assertPageExcludesId(
+          await clients.collaboration.listNotices(peer.token),
+          blocked.id,
+          'inactive or unrelated notice excluded',
+        );
+      } finally {
+        await cleanupCreatedNotice(blocked.id);
+      }
+    }
     const archived = await clients.collaboration.archiveNotice(
       token,
       createdNoticeId,
     );
     assertEqual(archived.status, 'archived', 'archived notice status');
+    await smoke.apiRequest(`/collaboration/notices/${createdNoticeId}/read`, {
+      token: peer.token,
+      method: 'PATCH',
+      expected: [404],
+    });
+    await smoke.apiRequest(`/collaboration/notices/${createdNoticeId}`, {
+      token: peer.token,
+      expected: [404],
+    });
     assertString(archived.archivedAt, 'archived notice archivedAt');
 
     await smoke.apiRequest(
@@ -138,6 +221,8 @@ async function main() {
               ]
             : []),
           'auth.login',
+          'collaboration.notices.receipts-persist-per-member',
+          'collaboration.notices.audience-window-and-archive',
           'collaboration.notices.foreign-hidden',
           'collaboration.notices.seeded-list-detail',
           'collaboration.notices.create',
@@ -155,6 +240,7 @@ async function main() {
     await cleanupCreatedNotice(createdNoticeId);
     throw error;
   } finally {
+    await cleanupMember?.();
     await cleanupForeignTenantNotice().catch(() => undefined);
     await disconnectSmokePrisma();
   }

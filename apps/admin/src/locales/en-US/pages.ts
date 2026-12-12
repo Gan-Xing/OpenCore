@@ -1,13 +1,29 @@
 export default {
-  'pages.layouts.userLayout.title':
-    'OpenCore enterprise administration console',
+  'pages.layouts.userLayout.title': 'Enterprise administration console',
   'pages.login.failure': 'Login failed. Please try again.',
   'pages.login.success': 'Login successful.',
   'pages.login.username.placeholder': 'Username',
   'pages.login.username.required': 'Please input your username.',
-  'pages.login.tenantCode.placeholder': 'Tenant code',
-  'pages.login.tenantSelectionRequired':
-    'Please select a tenant before continuing.',
+  'pages.login.tenantCode.placeholder': 'Company code (optional)',
+  'pages.login.recovery.forgot': 'Forgot password?',
+  'pages.login.recovery.title': 'Reset password',
+  'pages.login.recovery.email': 'Account email',
+  'pages.login.recovery.emailInvalid': 'Enter your account email address.',
+  'pages.login.recovery.send': 'Send reset code',
+  'pages.login.recovery.sent':
+    'If this address matches an active account, a reset code will arrive by email. It expires in 15 minutes. Wait one minute before requesting a new code.',
+  'pages.login.recovery.code': 'Reset code',
+  'pages.login.recovery.codeHint':
+    'Enter the 24-character code from your email.',
+  'pages.login.recovery.password': 'New password',
+  'pages.login.recovery.passwordHint': 'Enter 8 to 128 characters.',
+  'pages.login.recovery.repeat': 'Confirm new password',
+  'pages.login.recovery.mismatch': 'The two passwords must match.',
+  'pages.login.recovery.confirm': 'Reset password',
+  'pages.login.recovery.back': 'Return to email entry',
+  'pages.login.recovery.success':
+    'Password reset. Sign in with your new password.',
+  'pages.login.tenantSelectionRequired': 'Choose a company',
   'pages.login.password.placeholder': 'Password',
   'pages.login.password.required': 'Please input your password.',
   'pages.login.rememberMe': 'Remember me',
@@ -17,8 +33,8 @@ export default {
   'pages.login.social.bindSubmit': 'Bind and login',
   'pages.login.social.bindSuccess': 'Social account bound.',
   'pages.login.social.bindingNotice':
-    'Enter your OpenCore username and password once. Future logins can use this social account directly.',
-  'pages.login.social.bindingTitle': 'Bind an existing OpenCore account',
+    'Enter your username and password once. Future logins can use this social account directly.',
+  'pages.login.social.bindingTitle': 'Bind an existing account',
   'pages.login.social.callbackRejected':
     'Social login was rejected or expired.',
   'pages.login.social.divider': 'Other sign-in methods',
@@ -33,15 +49,14 @@ export default {
   'pages.login.social.errors.notConfigured':
     'Social login is not fully configured.',
   'pages.login.social.errors.requestFailed':
-    'OpenCore could not reach the OAuth provider. Check server network access to the provider.',
+    'Could not reach the OAuth provider. Check server network access to the provider.',
   'pages.login.social.errors.redirectUriMismatch':
     'GitHub login is misconfigured: the callback URL does not match the GitHub OAuth App.',
   'pages.login.social.failure': 'Social login failed',
   'pages.login.social.hint':
     'Unavailable channels require third-party app configuration before use.',
   'pages.login.social.loading': 'Completing social login',
-  'pages.login.social.loadingHint':
-    'Please wait while OpenCore verifies this login.',
+  'pages.login.social.loadingHint': 'Verifying your sign-in. Please wait.',
   'pages.login.social.startFailure': 'Unable to start social login.',
   'pages.login.social.success': 'Login successful',
   'pages.login.social.title': 'Social login',
@@ -120,6 +135,9 @@ export default {
   'pages.system.tenants.fields.modules': 'Modules',
   'pages.system.tenants.fields.name': 'Name',
   'pages.system.tenants.fields.owner': 'Owner',
+  'pages.system.tenants.fields.ownerName': 'Administrator name',
+  'pages.system.tenants.fields.ownerEmail': 'Administrator email',
+  'pages.system.tenants.fields.ownerPassword': 'Initial administrator password',
   'pages.system.tenants.fields.ownerUsername': 'Owner username',
   'pages.system.tenants.fields.owners': 'Owners',
   'pages.system.tenants.fields.password': 'Password',
@@ -533,6 +551,14 @@ export default {
     'Only secret config keeps secret versions',
   'pages.system.config.secretVersions.title': 'Secret Versions',
   'pages.system.config.section': 'System Config',
+  'pages.system.config.brand.title': 'System name',
+  'pages.system.config.brand.logo': 'System logo',
+  'pages.system.config.brand.upload': 'Choose image',
+  'pages.system.config.brand.reset': 'Restore default',
+  'pages.system.config.brand.fileHint':
+    'PNG, JPEG or WebP up to 2 MB. Visible on the login page and in all workspaces.',
+  'pages.system.config.brand.invalid':
+    'Choose a valid PNG, JPEG or WebP image up to 2 MB.',
   'pages.system.config.system.custom': 'custom',
   'pages.system.config.system.system': 'system',
   'pages.system.config.title': 'System Config',
@@ -1367,6 +1393,23 @@ export default {
   'pages.integrations.websocket.subscriptionStatus.active': 'active',
   'pages.integrations.websocket.subscriptionStatus.closed': 'closed',
   'pages.integrations.websocket.title': 'WebSocket Runtime',
+  'pages.integrations.test.retry': 'Queue retry',
+  'pages.integrations.test.confirmRetry': 'Requeue this message for delivery?',
+  'pages.integrations.test.queued':
+    'Queued for retry. Check the outbox after processing.',
+  'pages.integrations.test.retryFailure':
+    'Unable to requeue. Refresh the outbox and retry.',
+  'pages.integrations.test.send': 'Send test',
+  'pages.integrations.test.provider': 'Delivery provider',
+  'pages.integrations.test.providerCode': 'Enter the configured provider code',
+  'pages.integrations.test.email': 'Test email address',
+  'pages.integrations.test.phone': 'Test phone number',
+  'pages.integrations.test.invalidPhone': 'Enter a valid phone number.',
+  'pages.integrations.test.unconfigured':
+    'No active delivery provider configured.',
+  'pages.integrations.test.failed': 'Test delivery failed.',
+  'pages.integrations.test.loadFailed':
+    'Unable to load providers. Reopen to retry.',
   'pages.integrations.mail.actions.column': 'Action',
   'pages.integrations.mail.actions.detail': 'Detail',
   'pages.integrations.mail.actions.previewTemplate': 'Preview template',
@@ -1429,9 +1472,10 @@ export default {
   'pages.integrations.mail.messages.processFailure':
     'Unable to process mail outbox.',
   'pages.integrations.mail.messages.processed':
-    'Mail outbox processed: attempted {count}',
+    'Mail outbox processed: attempted {count}, failed {failed}',
   'pages.integrations.mail.messages.testFailure': 'Unable to send mail test.',
-  'pages.integrations.mail.messages.testSent': 'Mail test-send {status}.',
+  'pages.integrations.mail.messages.testSent':
+    'Mail provider returned {status}. Verify receipt in the test mailbox.',
   'pages.integrations.mail.previewPolicy.allowed': 'preview allowed',
   'pages.integrations.mail.previewPolicy.blocked': 'preview blocked',
   'pages.integrations.mail.search.outbox': 'Search live mail outbox',
@@ -1567,9 +1611,10 @@ export default {
   'pages.integrations.sms.messages.processFailure':
     'Unable to process SMS outbox.',
   'pages.integrations.sms.messages.processed':
-    'SMS outbox processed: attempted {count}',
+    'SMS outbox processed: attempted {count}, failed {failed}',
   'pages.integrations.sms.messages.testFailure': 'Unable to send SMS test.',
-  'pages.integrations.sms.messages.testSent': 'SMS test-send {status}.',
+  'pages.integrations.sms.messages.testSent':
+    'SMS provider returned {status}. Verify receipt on the test phone.',
   'pages.integrations.sms.search.outbox': 'Search live SMS outbox',
   'pages.integrations.sms.search.templates': 'Search live SMS templates',
   'pages.integrations.sms.static.notRun': 'not run',
@@ -2204,7 +2249,8 @@ export default {
   'pages.dashboard.attention.failedOutbox': '{count} delivery messages failed',
   'pages.dashboard.attention.failedOutboxDesc':
     'Check provider diagnostics before replaying messages.',
-  'pages.dashboard.attention.lockedAccounts': '{count} accounts are locked',
+  'pages.dashboard.attention.lockedAccounts':
+    '{count} account lock events recorded',
   'pages.dashboard.attention.lockedAccountsDesc':
     'Review login logs before unlocking users.',
   'pages.dashboard.attention.none': 'No active attention items',
@@ -2241,7 +2287,7 @@ export default {
   'pages.dashboard.metrics.failedJobsDesc': 'Scheduler run failures',
   'pages.dashboard.metrics.failedOutbox': 'Failed outbox',
   'pages.dashboard.metrics.failedOutboxDesc': 'Mail/SMS outbox',
-  'pages.dashboard.metrics.lockedAccounts': 'Locked accounts',
+  'pages.dashboard.metrics.lockedAccounts': 'Account lock events',
   'pages.dashboard.metrics.lockedAccountsDesc': 'Account locked logs',
   'pages.dashboard.metrics.onlineUsers': 'Online users',
   'pages.dashboard.metrics.onlineUsersDesc': 'Distinct active accounts',
@@ -2450,6 +2496,16 @@ export default {
   'pages.optional.common.actions.column': 'Action',
   'pages.optional.common.actions.detail': 'Detail',
   'pages.optional.common.fields.id': 'ID',
+  'pages.optional.reports.tickets': 'Ticket report',
+  'pages.optional.reports.definitions': 'Report definitions',
+  'pages.optional.reports.failure':
+    'Could not load the report. Please try again.',
+  'pages.optional.reports.refresh': 'Refresh',
+  'pages.optional.reports.createdAt': 'Created at',
+  'pages.optional.reports.all': 'All',
+  'pages.optional.reports.export': 'Export all {count} matches',
+  'pages.optional.reports.exportFailure':
+    'Unable to export a consistent result. Refresh the report and retry.',
   'pages.optional.reports.detail.title': 'Report Detail',
   'pages.optional.reports.fields.code': 'Code',
   'pages.optional.reports.fields.description': 'Description',
@@ -2482,6 +2538,7 @@ export default {
   'pages.system.managementTable.actions.viewRecord': 'View {key}',
   'pages.system.managementTable.detail.title': '{title} Detail',
   'pages.system.managementTable.search.placeholder': 'Search {title}',
+  'pages.collaboration.retryMembers': 'Retry loading members',
   'pages.collaboration.section': 'Collaboration',
   'pages.collaboration.common.actions.column': 'Action',
   'pages.collaboration.common.actions.detail': 'Detail',
@@ -2635,6 +2692,7 @@ export default {
     'Archive selected tickets?',
   'pages.collaboration.tickets.detail.attachments': 'Attachments',
   'pages.collaboration.tickets.detail.comments': 'Comments',
+  'pages.collaboration.tickets.detail.fileUnavailable': 'File unavailable',
   'pages.collaboration.tickets.detail.loadFailure': 'Unable to load ticket.',
   'pages.collaboration.tickets.detail.noAttachments': 'No attachments.',
   'pages.collaboration.tickets.detail.noComments': 'No comments.',
@@ -2670,6 +2728,8 @@ export default {
     'Unable to add ticket attachment.',
   'pages.collaboration.tickets.messages.batchFailure':
     'Unable to update selected tickets.',
+  'pages.collaboration.tickets.messages.batchPartial':
+    'Updated {updated} tickets. Skipped {skipped}.',
   'pages.collaboration.tickets.messages.batchUpdated':
     'Updated {count} tickets.',
   'pages.collaboration.tickets.messages.closeFailure':
@@ -2679,6 +2739,8 @@ export default {
     'Unable to add ticket comment.',
   'pages.collaboration.tickets.messages.commented': 'Ticket comment added.',
   'pages.collaboration.tickets.messages.created': 'Ticket created.',
+  'pages.collaboration.tickets.messages.downloadFailure':
+    'Unable to download the attachment. Check file access and try again.',
   'pages.collaboration.tickets.messages.exportFailure':
     'Unable to export tickets.',
   'pages.collaboration.tickets.messages.exported': 'Ticket export downloaded.',
@@ -2812,6 +2874,8 @@ export default {
   'pages.tools.export.fields.sensitiveFieldPolicy': 'Sensitive field policy',
   'pages.tools.export.load.failure': 'Unable to load export protocol.',
   'pages.tools.export.load.liveFailure': 'Unable to load live export tooling',
+  'pages.tools.export.planDownload':
+    'Download plan (1 CSV row, no business data)',
   'pages.tools.export.policy.preview':
     'Preview requests use the live Tool Export API and cap row counts at the server protocol limit.',
   'pages.tools.export.preview.failure': 'Unable to create export preview.',
@@ -3117,6 +3181,10 @@ export default {
   'pages.business.core.targetType.customer': 'Customer',
   'pages.business.core.targetType.lead': 'Lead',
   'pages.business.core.targetType.opportunity': 'Opportunity',
+  'pages.business.core.targetType.product': 'Product',
+  'pages.business.core.targetType.quote': 'Quote',
+  'pages.business.core.targetType.contract': 'Contract',
+  'pages.business.core.targetType.receivable': 'Receivable',
   'pages.business.core.taskStatus.canceled': 'Canceled',
   'pages.business.core.taskStatus.done': 'Done',
   'pages.business.core.taskStatus.open': 'Open',

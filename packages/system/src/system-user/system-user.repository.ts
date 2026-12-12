@@ -85,6 +85,24 @@ export type SystemUserDataScopeFilter =
       deptIds?: readonly string[];
     };
 
+export function matchesSystemUserDataScope(
+  user: Pick<SystemUserRecord, 'id' | 'deptId'>,
+  dataScope: SystemUserDataScopeFilter,
+): boolean {
+  if (dataScope.type === 'all') {
+    return true;
+  }
+
+  if (dataScope.type === 'none') {
+    return false;
+  }
+
+  return (
+    Boolean(dataScope.userIds?.includes(user.id)) ||
+    Boolean(user.deptId && dataScope.deptIds?.includes(user.deptId))
+  );
+}
+
 export type SystemUserListQuery = {
   createdFrom?: string;
   createdTo?: string;

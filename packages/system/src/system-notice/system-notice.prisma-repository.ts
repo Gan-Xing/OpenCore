@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { PageResult } from '@opencore/common';
 import { getRequestContext } from '@opencore/core';
 import { PrismaService } from '@opencore/database';
+import { TENANT_OWNER_ROLE } from '../system-role/tenant-access';
 import type { Prisma } from '@prisma/client';
 import type {
   CreateSystemNoticeFromTemplateDto,
@@ -42,6 +43,7 @@ import {
   normalizeUpdateSystemNoticeTemplateInput,
   normalizeUpdateSystemNoticeInput,
   getSystemNoticeDeliveryProvider,
+  resolveSystemNoticeRecipient,
   renderSystemNoticeTemplate,
   systemNoticeBadRequest,
   systemNoticeConflict,
@@ -147,6 +149,8 @@ type PrismaNoticeDeliveryRecipient = {
   id: string;
   username: string;
   displayName: string;
+  email: string | null;
+  mobile: string | null;
 };
 
 const ROOT_TENANT_ID = 'tenant_root';
@@ -710,7 +714,11 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
         archivedAt: null,
       },
     });
-    await this.dispatchPublishedNotice(toSystemNoticeRecord(notice), 'in_app');
+    await this.dispatchPublishedNotice(
+      toSystemNoticeRecord(notice),
+      'in_app',
+      true,
+    );
 
     return toSystemNoticeRecord(notice);
   }
@@ -738,10 +746,13 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
   private async dispatchPublishedNotice(
     notice: SystemNoticeRecord,
     channel: SystemNoticeDeliveryChannel,
+    initialPublish = false,
   ): Promise<SystemNoticeDeliveryMutationResult> {
     assertNoticeCanDispatch(notice.status);
     const provider = getSystemNoticeDeliveryProvider(channel);
-    const recipients = await this.findNoticeRecipients(notice.tenantId);
+    // A ticket or test send may have exactly one intended recipient. Re-dispatch
+    // must never expand that audience, even when switching to mail or SMS.
+    const recipients = await this.findNoticeRecipients(notice, initialPublish);
     const existingRows = await this.prisma.systemNoticeDelivery.findMany({
       where: {
         tenantId: notice.tenantId,
@@ -768,7 +779,10 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
           status: 'delivered',
           provider,
           providerStatus: 'pending',
-          recipient: createNoticeDeliveryRecipient(channel, recipient),
+          recipient:
+            channel === 'in_app'
+              ? null
+              : resolveSystemNoticeRecipient(channel, recipient),
           attemptCount: 0,
           title: notice.title,
           content: notice.content,
@@ -820,13 +834,17 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
         channel,
         provider,
         providerStatus: { in: ['pending', 'failed'] },
+        user: {
+          ...activeRecipient(notice.tenantId),
+          noticeDeliveries: { some: inAppDelivery(notice) },
+        },
         ...(channel === 'in_app' ? {} : { providerMessageId: null }),
       },
       select: {
         id: true,
         username: true,
         displayName: true,
-        recipient: true,
+        user: { select: { username: true, email: true, mobile: true } },
         title: true,
         content: true,
         type: true,
@@ -950,7 +968,10 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
       id: string;
       username: string;
       displayName: string;
-      recipient: string | null;
+      user: Pick<
+        PrismaNoticeDeliveryRecipient,
+        'username' | 'email' | 'mobile'
+      >;
       title: string;
       content: string;
       type: string;
@@ -959,15 +980,13 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
   ): Promise<number> {
     let queuedOutboxCount = 0;
 
-    for (const row of rows) {
-      const recipient =
-        row.recipient ??
-        createExternalNoticeDeliveryRecipient(channel, {
-          username: row.username,
-        });
-
-      assertNoticeDeliveryRecipient(channel, recipient);
-
+    // Validate the whole batch against current profiles before writing any
+    // outbox rows. Stored addresses can be stale or from a legacy fallback.
+    const deliveries = rows.map((row) => ({
+      row,
+      recipient: resolveSystemNoticeRecipient(channel, row.user),
+    }));
+    for (const { row, recipient } of deliveries) {
       const outbox = await this.prisma.integrationOutbox.create({
         data: {
           tenantId: notice.tenantId,
@@ -1011,13 +1030,41 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
   }
 
   private async findNoticeRecipients(
-    tenantId: string,
+    notice: SystemNoticeRecord,
+    initialPublish: boolean,
   ): Promise<readonly PrismaNoticeDeliveryRecipient[]> {
+    const { tenantId } = notice;
     const memberships = await this.prisma.tenantMembership.findMany({
       where: {
         tenantId,
         status: 'active',
-        user: { enabled: true },
+        user: {
+          enabled: true,
+          ...(initialPublish
+            ? {}
+            : {
+                noticeDeliveries: { some: inAppDelivery(notice) },
+              }),
+        },
+        ...(initialPublish && notice.audience === 'admin'
+          ? {
+              OR: [
+                { isOwner: true },
+                {
+                  roles: {
+                    some: {
+                      tenantId,
+                      role: {
+                        tenantId,
+                        enabled: true,
+                        code: { in: ['admin', TENANT_OWNER_ROLE] },
+                      },
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
       },
       select: {
         user: {
@@ -1025,6 +1072,8 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
             id: true,
             username: true,
             displayName: true,
+            email: true,
+            mobile: true,
           },
         },
       },
@@ -1051,6 +1100,8 @@ export class PrismaSystemNoticeRepository extends SystemNoticeRepository {
             id: true,
             username: true,
             displayName: true,
+            email: true,
+            mobile: true,
           },
         },
       },
@@ -1226,69 +1277,6 @@ function toSystemNoticeDeliveryRecord(
   };
 }
 
-function createNoticeDeliveryRecipient(
-  channel: SystemNoticeDeliveryChannel,
-  recipient: Pick<PrismaNoticeDeliveryRecipient, 'username'>,
-): string | undefined {
-  if (channel === 'mail') {
-    return `${normalizeRecipientLocalPart(recipient.username)}@opencore.local`;
-  }
-
-  if (channel === 'sms') {
-    return `+1555${createStableNumericSuffix(recipient.username)}`;
-  }
-
-  return undefined;
-}
-
-function createExternalNoticeDeliveryRecipient(
-  channel: Exclude<SystemNoticeDeliveryChannel, 'in_app'>,
-  recipient: Pick<PrismaNoticeDeliveryRecipient, 'username'>,
-): string {
-  return channel === 'mail'
-    ? `${normalizeRecipientLocalPart(recipient.username)}@opencore.local`
-    : `+1555${createStableNumericSuffix(recipient.username)}`;
-}
-
-function assertNoticeDeliveryRecipient(
-  channel: Exclude<SystemNoticeDeliveryChannel, 'in_app'>,
-  recipient: string,
-): void {
-  if (channel === 'mail' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipient)) {
-    throw systemNoticeBadRequest(
-      'SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID',
-      `Notice mail delivery recipient is invalid: ${recipient}`,
-      { channel, recipient },
-    );
-  }
-
-  if (channel === 'sms' && !/^\+?[0-9]{6,20}$/.test(recipient)) {
-    throw systemNoticeBadRequest(
-      'SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID',
-      `Notice SMS delivery recipient is invalid: ${recipient}`,
-      { channel, recipient },
-    );
-  }
-}
-
-function normalizeRecipientLocalPart(username: string): string {
-  const normalized = username
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '.')
-    .replace(/^[._-]+|[._-]+$/g, '');
-
-  return normalized || 'user';
-}
-
-function createStableNumericSuffix(value: string): string {
-  const sum = [...value].reduce(
-    (current, character) => current + character.charCodeAt(0),
-    0,
-  );
-
-  return String(sum % 10000000).padStart(7, '0');
-}
-
 function toSystemNoticeTemplateRecord(
   template: PrismaSystemNoticeTemplate,
 ): SystemNoticeTemplateRecord {
@@ -1371,6 +1359,17 @@ function createDeliveryTextWhere(filters: {
   return and.length > 0 ? { AND: and } : {};
 }
 
+function activeRecipient(tenantId: string) {
+  return {
+    enabled: true,
+    tenantMemberships: { some: { tenantId, status: 'active' } },
+  };
+}
+
+function inAppDelivery(notice: SystemNoticeRecord) {
+  return { tenantId: notice.tenantId, noticeId: notice.id, channel: 'in_app' };
+}
+
 function createInboxWhere(
   userId: string,
   filters: {
@@ -1386,6 +1385,14 @@ function createInboxWhere(
     tenantId,
     status: 'published',
     audience: { in: ['all', 'admin'] },
+    deliveries: {
+      some: {
+        tenantId,
+        userId,
+        channel: 'in_app',
+        user: activeRecipient(tenantId),
+      },
+    },
     ...(filters.type ? { type: filters.type } : {}),
     ...createDateRangeWhere('createdAt', filters),
     ...(filters.keyword

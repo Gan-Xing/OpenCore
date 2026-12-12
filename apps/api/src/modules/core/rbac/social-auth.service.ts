@@ -5,6 +5,7 @@ import { createApiErrorBody } from '@opencore/common';
 import { PrismaService } from '@opencore/database';
 import { IntegrationRepository } from '../../integration/integration/integration.repository';
 import {
+  assertOAuthProviderReady,
   createOAuthTokenId,
   createOAuthTokenSecretRefs,
   normalizeOAuthProviderCode,
@@ -15,6 +16,10 @@ import type {
   OAuthCallbackAuditRecord,
 } from '../../integration/integration/integration.seed';
 import type { OAuthProviderCallbackDto } from '../../integration/integration/integration.dto';
+import {
+  resolveCallbackBeforeExchange,
+  supportedOAuthProviders,
+} from '../../integration/integration/oauth-callback';
 import { AuthService, type LoginContext } from './auth.service';
 import type {
   BindSocialAuthLoginDto,
@@ -61,11 +66,6 @@ type SocialFlowState = {
 };
 
 const SOCIAL_LOGIN_SUBJECT_TYPE = 'social-login';
-const SUPPORTED_SOCIAL_PROVIDERS = new Set([
-  'oauth.github',
-  'oauth.google',
-  'oauth.microsoft',
-]);
 const SOCIAL_PROVIDER_META: Record<string, { icon: string; name: string }> = {
   'oauth.alipay': { icon: 'alipay-circle', name: '支付宝' },
   'oauth.douyin': { icon: 'tik-tok', name: '抖音' },
@@ -106,7 +106,7 @@ export class SocialAuthService {
       );
     }
 
-    if (!SUPPORTED_SOCIAL_PROVIDERS.has(providerCode)) {
+    if (!supportedOAuthProviders.has(providerCode)) {
       throw socialAuthBadRequest(
         'AUTH_SOCIAL_PROVIDER_UNSUPPORTED',
         'Social login provider is modeled but not enabled for sign-in.',
@@ -233,8 +233,26 @@ export class SocialAuthService {
     providerCode: string,
     query: OAuthProviderCallbackDto,
   ): Promise<OAuthProviderCallbackDto> {
-    if (query.error || query.providerAccountId) {
-      return { ...query, state: normalizeRequiredText(query.state, 'state') };
+    const state = normalizeRequiredText(query.state, 'state');
+    const earlyResult = resolveCallbackBeforeExchange(providerCode, query);
+    if (earlyResult) return { ...earlyResult, state };
+    const flow = await this.prisma.integrationOAuthFlow.findUnique({
+      where: { state },
+      select: {
+        providerCode: true,
+        status: true,
+        subjectType: true,
+        expiresAt: true,
+      },
+    });
+    if (
+      !flow ||
+      flow.providerCode !== providerCode ||
+      flow.subjectType !== SOCIAL_LOGIN_SUBJECT_TYPE ||
+      flow.status !== 'pending' ||
+      flow.expiresAt <= new Date()
+    ) {
+      return { state, error: 'oauth_exchange_invalid_state' };
     }
 
     try {
@@ -248,12 +266,12 @@ export class SocialAuthService {
         expiresInSeconds: exchanged.expiresInSeconds,
         providerAccountId: exchanged.providerAccountId,
         scopes: exchanged.scopes,
-        state: normalizeRequiredText(query.state, 'state'),
+        state,
       };
     } catch (error) {
       return {
         error: readOAuthExchangeErrorCode(error),
-        state: normalizeRequiredText(query.state, 'state'),
+        state,
       };
     }
   }
@@ -268,6 +286,7 @@ export class SocialAuthService {
   }> {
     const provider =
       await this.integration.getProviderForOAuthExchange(providerCode);
+    assertOAuthProviderReady(provider);
     const clientId = readConfigString(provider.config.clientId);
     const clientSecret =
       process.env.OPENCORE_GITHUB_OAUTH_CLIENT_SECRET?.trim();
@@ -365,6 +384,7 @@ export class SocialAuthService {
   }> {
     const provider =
       await this.integration.getProviderForOAuthExchange(providerCode);
+    assertOAuthProviderReady(provider);
     const shortProvider = providerCode.replace(/^oauth\./, '');
     const clientId = readConfigString(provider.config.clientId);
     const clientSecret =
@@ -602,7 +622,7 @@ export class SocialAuthService {
     };
     const unsupported =
       profile.bindingStatus === 'ready' &&
-      !SUPPORTED_SOCIAL_PROVIDERS.has(provider.code);
+      !supportedOAuthProviders.has(provider.code);
     const issue: SocialAuthProviderIssue | undefined = unsupported
       ? 'unsupported_provider'
       : profile.bindingIssue;

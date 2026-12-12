@@ -17,6 +17,7 @@ export type SecurityBearerTokenPayload = {
   iat?: number;
   exp?: number;
   typ?: 'access' | 'login-ticket';
+  credentialTag?: string;
   tid?: string;
   mid?: string;
   am?: SecurityTenantAccessMode;
@@ -71,12 +72,21 @@ export class SecurityBearerTokenService {
   signLoginTicket(
     subject: string,
     ttlSeconds = DEFAULT_SECURITY_LOGIN_TICKET_TTL_SECONDS,
+    passwordHash?: string,
   ): string {
-    return this.signPayload({ sub: subject, typ: 'login-ticket' }, ttlSeconds)
-      .accessToken;
+    return this.signPayload(
+      {
+        sub: subject,
+        typ: 'login-ticket',
+        credentialTag: passwordHash
+          ? this.sign(`login-ticket:${subject}:${passwordHash}`)
+          : undefined,
+      },
+      ttlSeconds,
+    ).accessToken;
   }
 
-  verifyLoginTicket(ticket: string | undefined): string {
+  verifyLoginTicket(ticket: string | undefined, passwordHash?: string): string {
     if (!ticket) {
       throw bearerTokenError(
         'AUTH_LOGIN_TICKET_MISSING',
@@ -86,7 +96,14 @@ export class SecurityBearerTokenService {
 
     const token = this.verifyTokenPayload(ticket);
 
-    if (token.type !== 'login-ticket') {
+    if (
+      token.type !== 'login-ticket' ||
+      (passwordHash !== undefined &&
+        !safeEqual(
+          token.credentialTag ?? '',
+          this.sign(`login-ticket:${token.subject}:${passwordHash}`),
+        ))
+    ) {
       throw bearerTokenError(
         'AUTH_LOGIN_TICKET_INVALID',
         'Invalid login ticket',
@@ -154,9 +171,10 @@ export class SecurityBearerTokenService {
     return this.verifyTokenPayload(token).subject;
   }
 
-  verifyTokenPayload(
-    token: string,
-  ): VerifiedSecurityBearerToken & { type: 'access' | 'login-ticket' } {
+  verifyTokenPayload(token: string): VerifiedSecurityBearerToken & {
+    type: 'access' | 'login-ticket';
+    credentialTag?: string;
+  } {
     const [payload, signature] = token.split('.');
 
     if (!payload || !signature || !safeEqual(signature, this.sign(payload))) {
@@ -184,6 +202,7 @@ export class SecurityBearerTokenService {
 
     return {
       accessMode: decoded.am,
+      credentialTag: decoded.credentialTag,
       subject: decoded.sub,
       tokenId: decoded.jti ?? createLegacyTokenId(decoded),
       expiresAt: new Date(decoded.exp * 1000).toISOString(),

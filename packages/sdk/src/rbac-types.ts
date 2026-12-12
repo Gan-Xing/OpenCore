@@ -55,6 +55,15 @@ export type TenantSelectionLoginResponse = {
 
 export type LoginResult = LoginResponse | TenantSelectionLoginResponse;
 
+export type PasswordRecoveryRequest = { email: string };
+
+export type ConfirmPasswordRecoveryRequest = PasswordRecoveryRequest & {
+  code: string;
+  newPassword: string;
+};
+
+export type PasswordRecoveryResult = { accepted: boolean };
+
 export type SelectTenantRequest = {
   loginTicket: string;
   tenantId?: string;

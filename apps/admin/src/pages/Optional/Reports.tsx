@@ -3,14 +3,26 @@ import {
   ProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import {
-  createOperationsFixtures,
-  findReportFixture,
-  type ReportDefinitionSummary,
+import type {
+  ReportDefinitionSummary,
+  ReportDefinitionPage,
 } from '@opencore/sdk';
-import { useIntl } from '@umijs/max';
-import { Tag, Typography } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useAccess, useIntl } from '@umijs/max';
+import {
+  Alert,
+  Button,
+  Pagination,
+  Tabs,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  getOpenCoreReportDefinition,
+  getOpenCoreReportDefinitionPage,
+} from '@/services/opencore/platform';
+import { TicketStatusReport } from './TicketStatusReport';
 import {
   CurrentPageExportButton,
   type CurrentPageExportColumn,
@@ -23,7 +35,7 @@ import {
 } from '../shared/CurrentPageFilters';
 import { ReadOnlyDetailDrawer } from '../shared/ReadOnlyDetailDrawer';
 
-const rows = createOperationsFixtures().reports;
+const noReports: readonly ReportDefinitionSummary[] = [];
 const searchFields: CurrentPageSearchField<ReportDefinitionSummary>[] = [
   'tenantId',
   'code',
@@ -40,7 +52,73 @@ type FormatMessage = (
 
 export default function ReportsPage() {
   const intl = useIntl();
+  const access = useAccess();
+  const definitions = <ReportDefinitions />;
+  return (
+    <PageContainer
+      title={intl.formatMessage({
+        id: 'pages.optional.reports.title',
+        defaultMessage: 'Reports',
+      })}
+    >
+      {access.canReadTickets ? (
+        <Tabs
+          items={[
+            {
+              key: 'tickets',
+              label: intl.formatMessage({
+                id: 'pages.optional.reports.tickets',
+                defaultMessage: 'Ticket report',
+              }),
+              children: <TicketStatusReport />,
+            },
+            {
+              key: 'definitions',
+              label: intl.formatMessage({
+                id: 'pages.optional.reports.definitions',
+                defaultMessage: 'Report definitions',
+              }),
+              children: definitions,
+            },
+          ]}
+        />
+      ) : (
+        definitions
+      )}
+    </PageContainer>
+  );
+}
+
+function ReportDefinitions() {
+  const intl = useIntl();
+  const access = useAccess();
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<ReportDefinitionPage>();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<ReportDefinitionSummary>();
+  const [opening, setOpening] = useState<string>();
+  const rows = result?.items ?? noReports;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    setResult(undefined);
+    getOpenCoreReportDefinitionPage({ page, pageSize: 20 })
+      .then((data) => {
+        if (active) setResult(data);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [page, revision]);
   const formatMessage: FormatMessage = useCallback(
     (id, defaultMessage, values) =>
       values
@@ -137,7 +215,7 @@ export default function ReportsPage() {
           predicate: (record, value) => record.owner === value,
         },
       ],
-      [formatMessage, statusLabels],
+      [formatMessage, rows, statusLabels],
     );
   const { filteredRows, toolbar: filterToolbar } =
     useCurrentPageFilters<ReportDefinitionSummary>({
@@ -150,8 +228,21 @@ export default function ReportsPage() {
       selectFilters: filterOptions,
     });
 
-  const openDetail = (code: string) => {
-    setSelected(findReportFixture(code));
+  const openDetail = async (code: string) => {
+    if (opening) return;
+    setOpening(code);
+    try {
+      setSelected(await getOpenCoreReportDefinition(code));
+    } catch {
+      message.error(
+        formatMessage(
+          'pages.optional.reports.failure',
+          'Could not load the report. Please try again.',
+        ),
+      );
+    } finally {
+      setOpening(undefined);
+    }
   };
 
   const columns: ProColumns<ReportDefinitionSummary>[] = [
@@ -167,7 +258,7 @@ export default function ReportsPage() {
       title: formatMessage('pages.optional.reports.fields.code', 'Code'),
       dataIndex: 'code',
       render: (_, record) => (
-        <Typography.Link onClick={() => openDetail(record.code)}>
+        <Typography.Link onClick={() => void openDetail(record.code)}>
           {record.code}
         </Typography.Link>
       ),
@@ -192,38 +283,66 @@ export default function ReportsPage() {
       title: formatMessage('pages.optional.common.actions.column', 'Action'),
       valueType: 'option',
       render: (_, record) => (
-        <a onClick={() => openDetail(record.code)}>
+        <Button
+          type="link"
+          loading={opening === record.code}
+          onClick={() => void openDetail(record.code)}
+        >
           {formatMessage('pages.optional.common.actions.detail', 'Detail')}
-        </a>
+        </Button>
       ),
     },
   ];
 
   return (
-    <PageContainer
-      title={formatMessage('pages.optional.reports.title', 'Reports')}
-      subTitle={formatMessage(
-        'pages.optional.section',
-        'Optional Capabilities',
+    <>
+      {failed && (
+        <Alert
+          showIcon
+          type="error"
+          message={formatMessage(
+            'pages.optional.reports.failure',
+            'Could not load the report. Please try again.',
+          )}
+        />
       )}
-    >
       <ProTable<ReportDefinitionSummary>
+        loading={loading}
+        scroll={{ x: 830 }}
         rowKey="code"
         search={false}
         options={false}
         toolBarRender={() => [
           filterToolbar,
-          <CurrentPageExportButton<ReportDefinitionSummary>
-            key="export"
-            columns={exportColumns}
-            resource="optional-reports"
-            rows={filteredRows}
-          />,
+          <Button
+            key="refresh"
+            disabled={loading}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            {formatMessage('pages.optional.reports.refresh', 'Refresh')}
+          </Button>,
+          access.canReadExportTools && (
+            <CurrentPageExportButton<ReportDefinitionSummary>
+              key="export"
+              columns={exportColumns}
+              resource="optional-reports"
+              rows={filteredRows}
+            />
+          ),
         ]}
         pagination={false}
         dataSource={filteredRows}
         columns={columns}
       />
+      {result && result.total > result.pageSize && (
+        <Pagination
+          current={page}
+          total={result.total}
+          pageSize={result.pageSize}
+          showSizeChanger={false}
+          onChange={setPage}
+        />
+      )}
       <ReadOnlyDetailDrawer
         fields={[
           {
@@ -284,6 +403,6 @@ export default function ReportsPage() {
           formatMessage('pages.optional.reports.detail.title', 'Report Detail')
         }
       />
-    </PageContainer>
+    </>
   );
 }

@@ -285,4 +285,6 @@ export type BusinessCommerceActionRequest = { actor?: string };
 export type RecordBusinessReceivablePaymentRequest = {
   actor?: string;
   amount: string;
+  /** Paid total before this payment. Reuse on retries to avoid duplicate charges. */
+  expectedPaidAmount?: string;
 };

@@ -299,6 +299,37 @@ async function main() {
       originalAdminTitle,
       'initial runtime admin title',
     );
+    const logoKey = 'opencore.admin.logo';
+    const logo = await smoke.clients.system.getConfig(token, logoKey);
+    assertEqual(logo.system, true, 'built-in installation logo');
+    assertEqual(
+      initialRuntimeConfig.adminLogo,
+      logo.value,
+      'public installation logo',
+    );
+    await smoke.apiRequest('/core/config/opencore.admin.logo', {
+      method: 'PATCH',
+      body: { value: 'https://example.invalid/logo.png' },
+      expected: [400],
+    });
+    const testLogo =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    try {
+      await smoke.clients.system.updateConfig(token, logoKey, {
+        value: testLogo,
+      });
+      const changed = await smoke.clients.system.getConfigRuntime();
+      assertEqual(changed.adminLogo, testLogo, 'updated public logo');
+    } finally {
+      await smoke.clients.system.updateConfig(token, logoKey, {
+        value: logo.value,
+      });
+    }
+    assertEqual(
+      (await smoke.clients.system.getConfigRuntime()).adminLogo,
+      logo.value,
+      'restored public logo',
+    );
     assertObject(
       initialRuntimeConfig.featureFlags,
       'initial runtime feature flags',
@@ -1337,7 +1368,7 @@ async function main() {
         method: 'POST',
         body: {
           reason: 'Smoke rotation',
-          rotatedBy: username,
+          rotatedBy: 'impersonated-user',
           value: 'rotated-secret-smoke-value',
         },
       },
@@ -1449,7 +1480,7 @@ async function main() {
       method: 'POST',
       body: {
         reason: 'Smoke vault key rotation',
-        rotatedBy: username,
+        rotatedBy: 'impersonated-user',
       },
     });
     assertEqual(vaultRotation.provider, 'env', 'vault key rotation provider');
@@ -1638,6 +1669,7 @@ async function main() {
           'core.config.runtime-feature-flag-rollout',
           'core.config.runtime-feature-flag-audience',
           'core.config.runtime-feature-flag-guards',
+          'core.config.runtime-branding',
           'core.config.runtime-login-policy',
           'core.config.runtime-login-policy-guards',
           'core.config.runtime-login-attempt-policy',

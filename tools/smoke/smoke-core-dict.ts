@@ -75,7 +75,7 @@ async function main() {
     assertEqual(importResult.failed, 0, 'dict import apply failures');
     assertOptionValues(
       importDictCode,
-      await publicSimpleList(importDictCode),
+      await tenantSimpleList(token, importDictCode),
       ['primary'],
       'imported dict simple-list options',
     );
@@ -191,7 +191,7 @@ async function main() {
     );
     assertEqual(betaDetail.value, 'beta', 'beta detail value');
 
-    const initialOptions = await publicSimpleList(dictCode);
+    const initialOptions = await tenantSimpleList(token, dictCode);
     assertOptionValues(
       dictCode,
       initialOptions,
@@ -216,7 +216,7 @@ async function main() {
     });
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       ['alpha'],
       'batch-disabled item simple-list options',
     );
@@ -226,7 +226,7 @@ async function main() {
       ids: [betaItemId],
     });
 
-    const enabledOptions = await publicSimpleList(dictCode);
+    const enabledOptions = await tenantSimpleList(token, dictCode);
     assertOptionValues(
       dictCode,
       enabledOptions,
@@ -239,7 +239,7 @@ async function main() {
     });
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       [],
       'disabled dict simple-list options',
     );
@@ -254,7 +254,7 @@ async function main() {
     });
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       [],
       'batch-disabled dict simple-list options',
     );
@@ -292,14 +292,14 @@ async function main() {
     await clients.system.restoreDictItem(token, alphaItemId);
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       ['alpha-updated', 'beta'],
       'restored dict item simple-list options',
     );
     await clients.system.deleteDictItem(token, dictCode, alphaItemId);
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       ['beta'],
       'post-delete simple-list options',
     );
@@ -315,7 +315,7 @@ async function main() {
     await clients.system.hardDeleteDictItem(token, betaItemId);
     assertOptionValues(
       dictCode,
-      await publicSimpleList(dictCode),
+      await tenantSimpleList(token, dictCode),
       [],
       'post-batch-delete simple-list options',
     );
@@ -360,7 +360,7 @@ async function main() {
           'core.dict.export',
           'core.dict.item.export',
           'core.dict.item.detail',
-          'core.dict.simple-list.public-consumer',
+          'core.dict.simple-list.authenticated',
           'core.dict.simple-list.disabled-item-filtered',
           'core.dict.item.batch-status',
           'core.dict.item.update',
@@ -391,11 +391,10 @@ async function main() {
   }
 }
 
-async function publicSimpleList(code: string) {
-  const options = await request<readonly DictDataOptionSummary[]>(
-    `${apiPrefix}/core/dict-data/simple-list?dictCode=${encodeURIComponent(code)}`,
-    { expected: [200] },
-  );
+async function tenantSimpleList(token: string, code: string) {
+  const options = await clients.system.listDictDataOptions(token, {
+    dictCode: code,
+  });
   assertArray(options, 'dict simple-list options');
   return options;
 }
@@ -480,7 +479,7 @@ async function assertForeignTenantDictHidden(token: string) {
   );
   assertOptionValues(
     FOREIGN_DICT_CODE,
-    await publicSimpleList(FOREIGN_DICT_CODE),
+    await tenantSimpleList(token, FOREIGN_DICT_CODE),
     [],
     'foreign tenant simple-list options',
   );

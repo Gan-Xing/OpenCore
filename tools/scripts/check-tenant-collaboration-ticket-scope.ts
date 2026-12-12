@@ -2,6 +2,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
+const schema = readFileSync(join(root, 'prisma/schema.prisma'), 'utf8');
+const tenant = schema.match(/^model Tenant\s*\{([^}]+)\}/m)?.[1] ?? '';
+
+// Check the owning model and field types independently of Prisma's column alignment.
+for (const [field, type] of Object.entries({
+  ticketCategories: 'TicketCategory',
+  tickets: 'Ticket',
+  ticketComments: 'TicketComment',
+  ticketTransitions: 'TicketTransition',
+  ticketAttachments: 'TicketAttachment',
+})) {
+  if (
+    !new RegExp(`^\\s*${field}\\s+${type}\\[\\](?:\\s|$)`, 'm').test(tenant)
+  ) {
+    throw new Error(`Tenant must declare ${field} ${type}[]`);
+  }
+}
 
 const checks: Array<{
   file: string;
@@ -10,11 +27,6 @@ const checks: Array<{
   {
     file: 'prisma/schema.prisma',
     markers: [
-      'ticketCategories       TicketCategory[]',
-      'tickets                Ticket[]',
-      'ticketComments         TicketComment[]',
-      'ticketTransitions      TicketTransition[]',
-      'ticketAttachments      TicketAttachment[]',
       'model TicketCategory',
       'model Ticket',
       'model TicketComment',

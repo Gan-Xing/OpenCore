@@ -4,6 +4,7 @@ import {
   assertOpenApiPath,
   assertString,
   createTypedSmokeRuntime,
+  HttpStatusError,
 } from './runtime';
 
 const smoke = createTypedSmokeRuntime();
@@ -101,14 +102,14 @@ async function main() {
     const submittedQuote = await clients.businessCommerce.submitQuote(
       token,
       quote.id,
-      { actor: username },
+      { actor: 'other-employee' },
     );
     assertEqual(submittedQuote.status, 'sent', 'submitted quote status');
 
     const acceptedQuote = await clients.businessCommerce.acceptQuote(
       token,
       quote.id,
-      { actor: username },
+      { actor: 'other-employee' },
     );
     assertEqual(acceptedQuote.status, 'accepted', 'accepted quote status');
 
@@ -125,7 +126,7 @@ async function main() {
     const activeContract = await clients.businessCommerce.activateContract(
       token,
       contract.id,
-      { actor: username },
+      { actor: 'other-employee' },
     );
     assertEqual(activeContract.status, 'active', 'active contract status');
 
@@ -151,13 +152,89 @@ async function main() {
       'past-due receivable status',
     );
 
-    const paidReceivable =
-      await clients.businessCommerce.recordReceivablePayment(
-        token,
-        receivable.id,
-        { actor: username, amount: '100.00' },
-      );
+    const pay = (amount: string, expectedPaidAmount?: string) =>
+      clients.businessCommerce.recordReceivablePayment(token, receivable.id, {
+        actor: username,
+        amount,
+        expectedPaidAmount,
+      });
+    const getReceivable = () =>
+      clients.businessCommerce.getReceivable(token, receivable.id);
+    const replay = await Promise.allSettled([
+      pay('31.25', '0.00'),
+      pay('31.25', '0.00'),
+    ]);
+    assertEqual(
+      replay.filter((result) => result.status === 'fulfilled').length,
+      1,
+      'single accepted payment for a duplicate submission',
+    );
+    const rejected = replay.find((result) => result.status === 'rejected');
+    if (
+      !(rejected?.reason instanceof HttpStatusError) ||
+      rejected.reason.status !== 400 ||
+      !rejected.reason.message.includes(
+        'BUSINESS_COMMERCE_RECEIVABLE_BALANCE_CHANGED',
+      )
+    ) {
+      throw new Error('Expected a stale payment rejection.');
+    }
+    const partial = await getReceivable();
+    assertEqual(partial.status, 'partial', 'partial payment status');
+    assertEqual(partial.paidAmount, '31.25', 'partial payment recorded once');
+    // Distinct installments from older clients still serialize without lost writes.
+    await Promise.all([pay('16.02'), pay('7.73')]);
+    assertEqual(
+      (await getReceivable()).paidAmount,
+      '55.00',
+      'concurrent installment total',
+    );
+    const paymentPath =
+      `/business/commerce/receivables/${encodeURIComponent(receivable.id)}/pay` as const;
+    await smoke.apiRequest(paymentPath, {
+      method: 'PATCH',
+      body: { amount: '45.01' },
+      expected: [400],
+    });
+    assertEqual(
+      (await getReceivable()).paidAmount,
+      '55.00',
+      'overpayment did not change balance',
+    );
+    const paidReceivable = await pay('45.00', '55.00');
     assertEqual(paidReceivable.status, 'paid', 'paid receivable status');
+    assertEqual(paidReceivable.paidAmount, '100.00', 'paid in full');
+    await smoke.apiRequest(paymentPath, {
+      method: 'PATCH',
+      body: { amount: '0.01' },
+      expected: [400],
+    });
+    assertEqual(
+      (await getReceivable()).paidAmount,
+      '100.00',
+      'no payments accepted after settlement',
+    );
+
+    for (const [targetType, targetId] of [
+      ['product', product.id],
+      ['quote', quote.id],
+      ['contract', contract.id],
+      ['receivable', receivable.id],
+    ] as const) {
+      const query = { targetType, targetId };
+      const [audit, activity] = await Promise.all([
+        clients.businessCore.listAuditEvents(token, query),
+        clients.businessCore.listActivities(token, query),
+      ]);
+      assertNumberAtLeast(audit.items.length, 1, targetType + ' audit records');
+      assertEqual(activity.total, audit.total, targetType + ' activity total');
+      for (const item of [...audit.items, ...activity.items]) {
+        assertEqual(item.targetId, targetId, 'commerce record');
+        assertEqual(item.targetType, targetType, 'commerce type');
+        assertEqual(item.actor, username, 'session actor');
+      }
+    }
+    console.log('business-commerce.unified-audit-actor');
 
     const exportPreview = await clients.businessCommerce.exportBusinessCommerce(
       token,

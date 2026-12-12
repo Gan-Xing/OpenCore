@@ -16,7 +16,6 @@ import {
   BUSINESS_QUOTE_STATUSES,
   BUSINESS_RECEIVABLE_STATUSES,
   BUSINESS_WRITABLE_PRODUCT_STATUSES,
-  type BusinessCommerceActionDto,
   type BusinessCommerceExportPreviewDto,
   type BusinessCommerceExportQueryDto,
   type BusinessCommerceSummaryDto,
@@ -80,6 +79,11 @@ type BusinessContractRow = Prisma.BusinessContractGetPayload<{
 type BusinessReceivableRow = Prisma.BusinessReceivableGetPayload<{
   include: typeof RECEIVABLE_INCLUDE;
 }>;
+
+type LockedReceivable = Pick<
+  BusinessReceivableRow,
+  'id' | 'amount' | 'paidAmount' | 'status' | 'dueAt'
+>;
 
 type NormalizedQuoteLine = {
   discountRate: Prisma.Decimal;
@@ -305,12 +309,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
         description: normalizeOptionalText(body.description),
       },
     });
-    await this.writeAudit(
+    await writeAudit(
+      this.prisma,
       tenantId,
       'product',
       product.id,
       'create-product',
-      'system',
     );
 
     return toProductRecord(product);
@@ -354,7 +358,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           : { description: normalizeNullableText(body.description) }),
       },
     });
-    await this.writeAudit(tenantId, 'product', id, 'update-product', 'system');
+    await writeAudit(this.prisma, tenantId, 'product', id, 'update-product');
 
     return toProductRecord(product);
   }
@@ -366,7 +370,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date(), status: 'archived' },
     });
-    await this.writeAudit(tenantId, 'product', id, 'archive-product', 'system');
+    await writeAudit(this.prisma, tenantId, 'product', id, 'archive-product');
 
     return { deleted: true };
   }
@@ -424,14 +428,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           tenantId,
         })),
       });
-      await writeAudit(
-        tx,
-        tenantId,
-        'quote',
-        created.id,
-        'create-quote',
-        created.owner,
-      );
+      await writeAudit(tx, tenantId, 'quote', created.id, 'create-quote');
 
       return this.findQuoteById(tx, tenantId, created.id);
     });
@@ -499,14 +496,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           })),
         });
       }
-      await writeAudit(
-        tx,
-        tenantId,
-        'quote',
-        id,
-        'update-quote',
-        body.owner ?? existing.owner,
-      );
+      await writeAudit(tx, tenantId, 'quote', id, 'update-quote');
 
       return this.findQuoteById(tx, tenantId, id);
     });
@@ -514,10 +504,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     return toQuoteRecord(quote);
   }
 
-  async submitQuote(
-    id: string,
-    body: BusinessCommerceActionDto = {},
-  ): Promise<BusinessQuoteDto> {
+  async submitQuote(id: string): Promise<BusinessQuoteDto> {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveQuote(id);
     if (existing.status !== 'draft') {
@@ -533,21 +520,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       data: { issuedAt: new Date(), status: 'sent' },
       include: QUOTE_INCLUDE,
     });
-    await this.writeAudit(
-      tenantId,
-      'quote',
-      id,
-      'submit-quote',
-      normalizeOptionalText(body.actor) ?? quote.owner,
-    );
+    await writeAudit(this.prisma, tenantId, 'quote', id, 'submit-quote');
 
     return toQuoteRecord(quote);
   }
 
-  async acceptQuote(
-    id: string,
-    body: BusinessCommerceActionDto = {},
-  ): Promise<BusinessQuoteDto> {
+  async acceptQuote(id: string): Promise<BusinessQuoteDto> {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveQuote(id);
     if (!['draft', 'sent'].includes(existing.status)) {
@@ -563,13 +541,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       data: { acceptedAt: new Date(), status: 'accepted' },
       include: QUOTE_INCLUDE,
     });
-    await this.writeAudit(
-      tenantId,
-      'quote',
-      id,
-      'accept-quote',
-      normalizeOptionalText(body.actor) ?? quote.owner,
-    );
+    await writeAudit(this.prisma, tenantId, 'quote', id, 'accept-quote');
 
     return toQuoteRecord(quote);
   }
@@ -581,7 +553,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date(), status: 'archived' },
     });
-    await this.writeAudit(tenantId, 'quote', id, 'archive-quote', 'system');
+    await writeAudit(this.prisma, tenantId, 'quote', id, 'archive-quote');
 
     return { deleted: true };
   }
@@ -648,12 +620,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       },
       include: CONTRACT_INCLUDE,
     });
-    await this.writeAudit(
+    await writeAudit(
+      this.prisma,
       tenantId,
       'contract',
       contract.id,
       'create-contract',
-      contract.owner,
     );
 
     return toContractRecord(contract);
@@ -719,21 +691,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       },
       include: CONTRACT_INCLUDE,
     });
-    await this.writeAudit(
-      tenantId,
-      'contract',
-      id,
-      'update-contract',
-      contract.owner,
-    );
+    await writeAudit(this.prisma, tenantId, 'contract', id, 'update-contract');
 
     return toContractRecord(contract);
   }
 
-  async activateContract(
-    id: string,
-    body: BusinessCommerceActionDto = {},
-  ): Promise<BusinessContractDto> {
+  async activateContract(id: string): Promise<BusinessContractDto> {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveContract(id);
     if (existing.status !== 'draft') {
@@ -748,21 +711,18 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       data: { status: 'active' },
       include: CONTRACT_INCLUDE,
     });
-    await this.writeAudit(
+    await writeAudit(
+      this.prisma,
       tenantId,
       'contract',
       id,
       'activate-contract',
-      normalizeOptionalText(body.actor) ?? contract.owner,
     );
 
     return toContractRecord(contract);
   }
 
-  async completeContract(
-    id: string,
-    body: BusinessCommerceActionDto = {},
-  ): Promise<BusinessContractDto> {
+  async completeContract(id: string): Promise<BusinessContractDto> {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveContract(id);
     if (existing.status !== 'active') {
@@ -777,12 +737,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       data: { status: 'completed' },
       include: CONTRACT_INCLUDE,
     });
-    await this.writeAudit(
+    await writeAudit(
+      this.prisma,
       tenantId,
       'contract',
       id,
       'complete-contract',
-      normalizeOptionalText(body.actor) ?? contract.owner,
     );
 
     return toContractRecord(contract);
@@ -795,13 +755,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date(), status: 'archived' },
     });
-    await this.writeAudit(
-      tenantId,
-      'contract',
-      id,
-      'archive-contract',
-      'system',
-    );
+    await writeAudit(this.prisma, tenantId, 'contract', id, 'archive-contract');
 
     return { deleted: true };
   }
@@ -855,12 +809,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       },
       include: RECEIVABLE_INCLUDE,
     });
-    await this.writeAudit(
+    await writeAudit(
+      this.prisma,
       tenantId,
       'receivable',
       receivable.id,
       'create-receivable',
-      contract.owner,
     );
 
     return toReceivableRecord(receivable);
@@ -871,50 +825,45 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     body: UpdateBusinessReceivableDto,
   ): Promise<BusinessReceivableDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findReceivable(id);
-    assertReceivableWritable(existing);
-    const amount =
-      body.amount === undefined
-        ? existing.amount
-        : parseMoney(body.amount, 'amount');
-    if (amount.lt(existing.paidAmount)) {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_RECEIVABLE_AMOUNT_BELOW_PAID',
-        'receivable amount cannot be lower than paid amount.',
-        {
-          amount: amount.toFixed(2),
-          paidAmount: existing.paidAmount.toFixed(2),
+    return this.withLockedReceivable(tenantId, id, async (tx, existing) => {
+      assertReceivableWritable(existing);
+      const amount =
+        body.amount === undefined
+          ? existing.amount
+          : parseMoney(body.amount, 'amount');
+      if (amount.lt(existing.paidAmount)) {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_RECEIVABLE_AMOUNT_BELOW_PAID',
+          'receivable amount cannot be lower than paid amount.',
+          {
+            amount: amount.toFixed(2),
+            paidAmount: existing.paidAmount.toFixed(2),
+          },
+        );
+      }
+      const dueAt =
+        body.dueAt === undefined
+          ? existing.dueAt
+          : parseRequiredDate(body.dueAt, 'dueAt');
+      const receivable = await tx.businessReceivable.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          ...(body.name === undefined
+            ? {}
+            : { name: requireText(body.name, 'name') }),
+          ...(body.amount === undefined ? {} : { amount }),
+          ...(body.dueAt === undefined ? {} : { dueAt }),
+          ...(body.remark === undefined
+            ? {}
+            : { remark: normalizeNullableText(body.remark) }),
+          status: deriveReceivableStatus(amount, existing.paidAmount, dueAt),
         },
-      );
-    }
-    const dueAt =
-      body.dueAt === undefined
-        ? existing.dueAt
-        : parseRequiredDate(body.dueAt, 'dueAt');
-    const receivable = await this.prisma.businessReceivable.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        ...(body.name === undefined
-          ? {}
-          : { name: requireText(body.name, 'name') }),
-        ...(body.amount === undefined ? {} : { amount }),
-        ...(body.dueAt === undefined ? {} : { dueAt }),
-        ...(body.remark === undefined
-          ? {}
-          : { remark: normalizeNullableText(body.remark) }),
-        status: deriveReceivableStatus(amount, existing.paidAmount, dueAt),
-      },
-      include: RECEIVABLE_INCLUDE,
-    });
-    await this.writeAudit(
-      tenantId,
-      'receivable',
-      id,
-      'update-receivable',
-      receivable.contract.owner,
-    );
+        include: RECEIVABLE_INCLUDE,
+      });
+      await writeAudit(tx, tenantId, 'receivable', id, 'update-receivable');
 
-    return toReceivableRecord(receivable);
+      return toReceivableRecord(receivable);
+    });
   }
 
   async recordReceivablePayment(
@@ -922,72 +871,112 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     body: RecordBusinessReceivablePaymentDto,
   ): Promise<BusinessReceivableDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findReceivable(id);
-    if (['canceled', 'paid'].includes(existing.status)) {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_STATUS_INVALID',
-        'receivable cannot accept payment in current status.',
-        { id, status: existing.status },
-      );
-    }
-    const amount = parsePositiveMoney(body.amount, 'amount');
-    const paidAmount = existing.paidAmount.plus(amount);
-    if (paidAmount.gt(existing.amount)) {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_EXCEEDS_AMOUNT',
-        'payment exceeds receivable balance.',
+    return this.withLockedReceivable(tenantId, id, async (tx, existing) => {
+      if (['canceled', 'paid'].includes(existing.status)) {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_STATUS_INVALID',
+          'receivable cannot accept payment in current status.',
+          { id, status: existing.status },
+        );
+      }
+      if (
+        body.expectedPaidAmount !== undefined &&
+        !existing.paidAmount.eq(
+          parsePaymentMoney(body.expectedPaidAmount, 'expectedPaidAmount'),
+        )
+      ) {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_RECEIVABLE_BALANCE_CHANGED',
+          'Payment total changed. Refresh the receivable and check previous payments before retrying.',
+          { id, paidAmount: decimalText(existing.paidAmount) },
+        );
+      }
+      const amount = parsePaymentMoney(body.amount, 'amount');
+      const paidAmount = existing.paidAmount.plus(amount);
+      if (paidAmount.gt(existing.amount)) {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_RECEIVABLE_PAYMENT_EXCEEDS_AMOUNT',
+          'payment exceeds receivable balance.',
+          {
+            amount: existing.amount.toFixed(2),
+            paidAmount: existing.paidAmount.toFixed(2),
+            paymentAmount: amount.toFixed(2),
+          },
+        );
+      }
+      const paid = paidAmount.eq(existing.amount);
+      const receivable = await tx.businessReceivable.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          paidAmount,
+          paidAt: paid ? new Date() : null,
+          status: paid ? 'paid' : 'partial',
+        },
+        include: RECEIVABLE_INCLUDE,
+      });
+      await writeAudit(
+        tx,
+        tenantId,
+        'receivable',
+        id,
+        'record-receivable-payment',
         {
-          amount: existing.amount.toFixed(2),
-          paidAmount: existing.paidAmount.toFixed(2),
-          paymentAmount: amount.toFixed(2),
+          paymentAmount: decimalText(amount),
+          paidAmount: decimalText(paidAmount),
+          previousPaidAmount: decimalText(existing.paidAmount),
         },
       );
-    }
-    const paid = paidAmount.eq(existing.amount);
-    const receivable = await this.prisma.businessReceivable.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        paidAmount,
-        paidAt: paid ? new Date() : null,
-        status: paid ? 'paid' : 'partial',
-      },
-      include: RECEIVABLE_INCLUDE,
-    });
-    await this.writeAudit(
-      tenantId,
-      'receivable',
-      id,
-      'record-receivable-payment',
-      normalizeOptionalText(body.actor) ?? receivable.contract.owner,
-      { paymentAmount: amount.toFixed(2) },
-    );
 
-    return toReceivableRecord(receivable);
+      return toReceivableRecord(receivable);
+    });
   }
 
   async cancelReceivable(id: string): Promise<{ deleted: true }> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findReceivable(id);
-    if (existing.status === 'paid') {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_RECEIVABLE_CANCEL_PAID',
-        'paid receivable cannot be canceled.',
-        { id },
-      );
-    }
-    await this.prisma.businessReceivable.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { canceledAt: new Date(), status: 'canceled' },
-    });
-    await this.writeAudit(
-      tenantId,
-      'receivable',
-      id,
-      'cancel-receivable',
-      'system',
-    );
+    return this.withLockedReceivable(tenantId, id, async (tx, existing) => {
+      if (existing.status === 'paid') {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_RECEIVABLE_CANCEL_PAID',
+          'paid receivable cannot be canceled.',
+          { id },
+        );
+      }
+      await tx.businessReceivable.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { canceledAt: new Date(), status: 'canceled' },
+      });
+      await writeAudit(tx, tenantId, 'receivable', id, 'cancel-receivable');
 
-    return { deleted: true };
+      return { deleted: true };
+    });
+  }
+
+  // All writers of an existing receivable take the same row lock before
+  // checking its balance. A failed audit rolls the entire mutation back.
+  private withLockedReceivable<T>(
+    tenantId: string,
+    id: string,
+    mutate: (
+      tx: PrismaTransactionClient,
+      existing: LockedReceivable,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      const [existing] = await tx.$queryRaw<LockedReceivable[]>`
+        SELECT "id", "amount", "paidAmount", "status", "dueAt"
+        FROM "BusinessReceivable"
+        WHERE "tenantId" = ${tenantId} AND "id" = ${id}
+        FOR UPDATE
+      `;
+      if (!existing) {
+        throw commerceNotFound(
+          'BUSINESS_COMMERCE_RECEIVABLE_NOT_FOUND',
+          'business receivable not found.',
+          { id },
+        );
+      }
+      return mutate(tx, existing);
+    });
   }
 
   private async findActiveProduct(id: string) {
@@ -1107,25 +1096,6 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
         { customerId },
       );
     }
-  }
-
-  private async writeAudit(
-    tenantId: string,
-    targetType: string,
-    targetId: string,
-    action: string,
-    actor: string,
-    detail: Record<string, unknown> = {},
-  ): Promise<void> {
-    await writeAudit(
-      this.prisma,
-      tenantId,
-      targetType,
-      targetId,
-      action,
-      actor,
-      detail,
-    );
   }
 }
 
@@ -1489,7 +1459,7 @@ function assertContractWritable(contract: BusinessContractRow): void {
   }
 }
 
-function assertReceivableWritable(receivable: BusinessReceivableRow): void {
+function assertReceivableWritable(receivable: LockedReceivable): void {
   if (['paid', 'canceled'].includes(receivable.status)) {
     throw commerceBadRequest(
       'BUSINESS_COMMERCE_RECEIVABLE_NOT_WRITABLE',
@@ -1594,6 +1564,23 @@ function parseOptionalReceivableStatus(
     'business receivable status is invalid.',
     { status: value },
   );
+}
+
+function parsePaymentMoney(
+  value: unknown,
+  field: 'amount' | 'expectedPaidAmount',
+): Prisma.Decimal {
+  const text = requireText(value, field);
+  if (!/^\d{1,16}(?:\.\d{1,2})?$/.test(text)) {
+    throw commerceBadRequest(
+      'BUSINESS_COMMERCE_AMOUNT_INVALID',
+      'Enter a decimal amount with up to two decimal places.',
+      { field },
+    );
+  }
+  return field === 'amount'
+    ? parsePositiveMoney(text, field)
+    : parseMoney(text, field);
 }
 
 function parseMoney(value: unknown, field: string): Prisma.Decimal {
@@ -1733,13 +1720,13 @@ async function writeAudit(
   targetType: string,
   targetId: string,
   action: string,
-  actor: string,
   detail: Record<string, unknown> = {},
 ): Promise<void> {
+  const session = getRequestContext();
   await client.businessAuditEvent.create({
     data: {
       action,
-      actor,
+      actor: session?.actorUsername ?? session?.actorUserId ?? 'system',
       detail: JSON.parse(JSON.stringify(detail)) as Prisma.InputJsonValue,
       targetId,
       targetType,

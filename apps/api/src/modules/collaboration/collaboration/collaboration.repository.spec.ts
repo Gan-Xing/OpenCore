@@ -232,6 +232,40 @@ describe('CollaborationRepository', () => {
     ).toBe(false);
   });
 
+  it('keeps the first notice receipt separately per member', async () => {
+    const repository = new SeedCollaborationRepository();
+    const notice = await repository.createNotice({
+      title: 'Tenant release',
+      body: 'Deployment',
+      targetAudience: ['one', 'two'],
+      createdBy: 'one',
+    });
+    const asUser = <T>(actorUserId: string, run: () => T) =>
+      runWithRequestContext(
+        {
+          requestId: 'test',
+          traceId: 'test',
+          tenantId: 'tenant_root',
+          actorUserId,
+        },
+        run,
+      );
+    await expect(repository.markNoticeRead(notice.id)).rejects.toThrow();
+    await repository.publishNotice(notice.id);
+    const read = await asUser('one', () =>
+      repository.markNoticeRead(notice.id),
+    );
+    expect(read.readAt).toEqual(expect.any(String));
+    expect(
+      (await asUser('one', () => repository.markNoticeRead(notice.id))).readAt,
+    ).toBe(read.readAt);
+    expect(
+      (await asUser('two', () => repository.getNotice(notice.id))).readAt,
+    ).toBeUndefined();
+    await repository.archiveNotice(notice.id);
+    await expect(repository.markNoticeRead(notice.id)).rejects.toThrow();
+  });
+
   it('supports notice draft, publish, archive lifecycle', async () => {
     const repository = new SeedCollaborationRepository();
     const notice = await repository.createNotice({

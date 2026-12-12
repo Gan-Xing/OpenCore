@@ -234,6 +234,12 @@ export class AllowAllSecurityAuthSessionRepository extends SecurityAuthSessionRe
 }
 
 export abstract class SecurityAuthUserRepository {
+  upgradePasswordHash?(
+    id: string,
+    expectedHash: string,
+    replacement: string,
+  ): Promise<boolean>;
+
   abstract findUserByUsername(
     username: string,
   ): Promise<SecurityAuthUserRecord | undefined>;

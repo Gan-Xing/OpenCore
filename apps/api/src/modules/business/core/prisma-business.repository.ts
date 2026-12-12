@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { createApiErrorBody } from '@opencore/common';
 import { Prisma } from '@prisma/client';
 import { getRequestContext } from '@opencore/core';
 import {
@@ -8,7 +9,6 @@ import {
 } from '@opencore/database';
 import type {
   ChangeBusinessOpportunityStageDto,
-  CompleteBusinessTaskDto,
   ConvertBusinessLeadDto,
   ConvertBusinessLeadResultDto,
   CreateBusinessAttachmentDto,
@@ -22,6 +22,7 @@ import type {
   BusinessAttachmentDto,
   BusinessActivityDto,
   BusinessActivityPageDto,
+  BusinessActivityQueryDto,
   BusinessAttachmentPageDto,
   BusinessAuditEventDto,
   BusinessAuditEventPageDto,
@@ -63,6 +64,7 @@ import type {
 } from './business.dto';
 import {
   BUSINESS_CUSTOMER_STATUSES,
+  BUSINESS_ACTIVITY_TARGET_TYPES,
   BUSINESS_CUSTOMER_LIFECYCLE_STAGES,
   BUSINESS_FOLLOW_UP_METHODS,
   BUSINESS_LEAD_STATUSES,
@@ -440,7 +442,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
             targetType: 'lead',
             targetId: created.id,
             action: 'create-lead',
-            actor: created.owner,
+            actor: businessActor(),
             detail: toInputJson({ number: created.number }),
           },
         });
@@ -504,7 +506,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
             }),
       },
     });
-    await this.writeAudit(tenantId, 'lead', id, 'update-lead', lead.owner);
+    await this.writeAudit(tenantId, 'lead', id, 'update-lead');
 
     return toLeadRecord(lead);
   }
@@ -514,7 +516,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
     body: ConvertBusinessLeadDto,
   ): Promise<ConvertBusinessLeadResultDto> {
     const tenantId = resolveCurrentTenantId();
-    const actor = requireText(body.actor, 'actor');
+    const actor = businessActor();
     const result = await retryBusinessNumberConflicts(() =>
       this.prisma.$transaction(async (tx) => {
         const lead = await tx.salesLead.findUnique({
@@ -669,13 +671,12 @@ export class PrismaBusinessRepository extends BusinessRepository {
     const existing = await this.findActiveLead(id);
     assertLeadWritable(existing, id);
     const toOwner = requireText(body.toOwner, 'toOwner');
-    const actor = requireText(body.actor, 'actor');
     const lead = await this.prisma.salesLead.update({
       where: { tenantId_id: { tenantId, id } },
       data: { owner: toOwner },
     });
     await this.writeTransfer(tenantId, 'lead', id, existing.owner, body);
-    await this.writeAudit(tenantId, 'lead', id, 'transfer-lead', actor, {
+    await this.writeAudit(tenantId, 'lead', id, 'transfer-lead', {
       fromOwner: existing.owner,
       toOwner,
     });
@@ -690,7 +691,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date(), status: 'archived' },
     });
-    await this.writeAudit(tenantId, 'lead', id, 'archive-lead', 'system');
+    await this.writeAudit(tenantId, 'lead', id, 'archive-lead');
 
     return { deleted: true };
   }
@@ -761,7 +762,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
             fromStage: 'potential',
             toStage: 'assigned',
             reason: 'Created customer record.',
-            actor: created.owner,
+            actor: businessActor(),
             detail: toInputJson({ source: 'customer-create' }),
             createdAt: lifecycleChangedAt,
           },
@@ -772,7 +773,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
             targetType: 'customer',
             targetId: created.id,
             action: 'create-customer',
-            actor: created.owner,
+            actor: businessActor(),
             detail: toInputJson({ number: created.number }),
           },
         });
@@ -847,13 +848,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
       },
       include: CUSTOMER_INCLUDE,
     });
-    await this.writeAudit(
-      tenantId,
-      'customer',
-      id,
-      'update-customer',
-      customer.owner,
-    );
+    await this.writeAudit(tenantId, 'customer', id, 'update-customer');
 
     return toCustomerRecord(customer);
   }
@@ -865,24 +860,16 @@ export class PrismaBusinessRepository extends BusinessRepository {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveCustomer(id);
     const toOwner = requireText(body.toOwner, 'toOwner');
-    const actor = requireText(body.actor, 'actor');
     const customer = await this.prisma.businessCustomer.update({
       where: { tenantId_id: { tenantId, id } },
       data: { owner: toOwner },
       include: CUSTOMER_INCLUDE,
     });
     await this.writeTransfer(tenantId, 'customer', id, existing.owner, body);
-    await this.writeAudit(
-      tenantId,
-      'customer',
-      id,
-      'transfer-customer',
-      actor,
-      {
-        fromOwner: existing.owner,
-        toOwner,
-      },
-    );
+    await this.writeAudit(tenantId, 'customer', id, 'transfer-customer', {
+      fromOwner: existing.owner,
+      toOwner,
+    });
 
     return toCustomerRecord(customer);
   }
@@ -919,7 +906,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           targetType: 'customer',
           targetId: id,
           action: 'archive-customer',
-          actor: 'system',
+          actor: businessActor(),
           detail: toInputJson({}),
         },
       });
@@ -992,7 +979,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           targetType: 'contact',
           targetId: created.id,
           action: 'create-contact',
-          actor: created.owner,
+          actor: businessActor(),
           detail: toInputJson({}),
         },
       });
@@ -1081,7 +1068,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           targetType: 'contact',
           targetId: id,
           action: 'update-contact',
-          actor: updated.owner,
+          actor: businessActor(),
           detail: toInputJson({}),
         },
       });
@@ -1099,7 +1086,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date() },
     });
-    await this.writeAudit(tenantId, 'contact', id, 'archive-contact', 'system');
+    await this.writeAudit(tenantId, 'contact', id, 'archive-contact');
 
     return { deleted: true };
   }
@@ -1168,7 +1155,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
             targetType: 'opportunity',
             targetId: created.id,
             action: 'create-opportunity',
-            actor: created.owner,
+            actor: businessActor(),
             detail: toInputJson({ number: created.number }),
           },
         });
@@ -1256,7 +1243,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           targetType: 'opportunity',
           targetId: id,
           action: 'update-opportunity',
-          actor: updated.owner,
+          actor: businessActor(),
           detail: toInputJson({}),
         },
       });
@@ -1274,7 +1261,6 @@ export class PrismaBusinessRepository extends BusinessRepository {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveOpportunity(id);
     const stage = parseChoice(body.stage, BUSINESS_OPPORTUNITY_STAGES, 'stage');
-    const actor = requireText(body.actor, 'actor');
     const opportunity = await this.prisma.salesOpportunity.update({
       where: { tenantId_id: { tenantId, id } },
       data: {
@@ -1295,7 +1281,6 @@ export class PrismaBusinessRepository extends BusinessRepository {
       'opportunity',
       id,
       'change-opportunity-stage',
-      actor,
       { fromStage: existing.stage, toStage: stage },
     );
 
@@ -1309,21 +1294,16 @@ export class PrismaBusinessRepository extends BusinessRepository {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findActiveOpportunity(id);
     const toOwner = requireText(body.toOwner, 'toOwner');
-    const actor = requireText(body.actor, 'actor');
     const opportunity = await this.prisma.salesOpportunity.update({
       where: { tenantId_id: { tenantId, id } },
       data: { owner: toOwner },
       include: OPPORTUNITY_INCLUDE,
     });
     await this.writeTransfer(tenantId, 'opportunity', id, existing.owner, body);
-    await this.writeAudit(
-      tenantId,
-      'opportunity',
-      id,
-      'transfer-opportunity',
-      actor,
-      { fromOwner: existing.owner, toOwner },
-    );
+    await this.writeAudit(tenantId, 'opportunity', id, 'transfer-opportunity', {
+      fromOwner: existing.owner,
+      toOwner,
+    });
 
     return toOpportunityRecord(opportunity);
   }
@@ -1335,19 +1315,13 @@ export class PrismaBusinessRepository extends BusinessRepository {
       where: { tenantId_id: { tenantId, id } },
       data: { archivedAt: new Date() },
     });
-    await this.writeAudit(
-      tenantId,
-      'opportunity',
-      id,
-      'archive-opportunity',
-      'system',
-    );
+    await this.writeAudit(tenantId, 'opportunity', id, 'archive-opportunity');
 
     return { deleted: true };
   }
 
   async listActivities(
-    query: BusinessTargetQueryDto = {},
+    query: BusinessActivityQueryDto = {},
   ): Promise<BusinessActivityPageDto> {
     const tenantId = resolveCurrentTenantId();
     const page = normalizeBusinessPageWindow(query);
@@ -1468,7 +1442,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           content: requireText(body.content, 'content'),
           outcome: normalizeOptionalText(body.outcome),
           nextContactAt,
-          createdBy: requireText(body.createdBy, 'createdBy'),
+          createdBy: businessActor(),
         },
       });
       await this.touchFollowUpTarget(
@@ -1535,7 +1509,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           ),
           dueAt: parseOptionalDate(body.dueAt, 'dueAt'),
           remark: normalizeOptionalText(body.remark),
-          createdBy: requireText(body.createdBy, 'createdBy'),
+          createdBy: businessActor(),
         },
       });
       await tx.businessAuditEvent.create({
@@ -1555,13 +1529,9 @@ export class PrismaBusinessRepository extends BusinessRepository {
     return toTaskRecord(task);
   }
 
-  async completeTask(
-    id: string,
-    body: CompleteBusinessTaskDto,
-  ): Promise<BusinessTaskDto> {
+  async completeTask(id: string): Promise<BusinessTaskDto> {
     const tenantId = resolveCurrentTenantId();
     const existing = await this.findTask(id);
-    const actor = requireText(body.actor, 'actor');
     if (existing.status !== 'open') {
       return existing;
     }
@@ -1574,7 +1544,6 @@ export class PrismaBusinessRepository extends BusinessRepository {
       task.targetType as BusinessTargetType,
       task.targetId,
       'complete-task',
-      actor,
       { taskId: task.id },
     );
 
@@ -1617,7 +1586,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           mimeType: requireText(body.mimeType, 'mimeType'),
           sizeBytes: normalizePositiveInteger(body.sizeBytes, 'sizeBytes'),
           storageKey: requireText(body.storageKey, 'storageKey'),
-          uploadedBy: requireText(body.uploadedBy, 'uploadedBy'),
+          uploadedBy: businessActor(),
         },
       });
       await tx.businessAuditEvent.create({
@@ -1657,10 +1626,16 @@ export class PrismaBusinessRepository extends BusinessRepository {
   }
 
   async listAuditEvents(
-    query: BusinessTargetQueryDto = {},
+    query: BusinessActivityQueryDto = {},
   ): Promise<BusinessAuditEventPageDto> {
     const tenantId = resolveCurrentTenantId();
-    const where = buildTargetWhere(tenantId, query);
+    const where = {
+      tenantId,
+      targetType: { in: allowedActivityTargets(query) },
+      ...(query.targetId === undefined
+        ? {}
+        : { targetId: requireText(query.targetId, 'targetId') }),
+    };
     const page = normalizeBusinessPageWindow(query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.businessAuditEvent.findMany({
@@ -1955,7 +1930,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
         targetId,
         fromOwner: fromOwner ?? null,
         toOwner: requireText(body.toOwner, 'toOwner'),
-        actor: requireText(body.actor, 'actor'),
+        actor: businessActor(),
         reason: normalizeOptionalText(body.reason),
       },
     });
@@ -1966,7 +1941,6 @@ export class PrismaBusinessRepository extends BusinessRepository {
     targetType: BusinessTargetType,
     targetId: string,
     action: string,
-    actor: string,
     detail: Record<string, unknown> = {},
   ): Promise<void> {
     await this.prisma.businessAuditEvent.create({
@@ -1975,11 +1949,16 @@ export class PrismaBusinessRepository extends BusinessRepository {
         targetType,
         targetId,
         action,
-        actor: normalizeOptionalText(actor) ?? 'system',
+        actor: businessActor(),
         detail: toInputJson(detail),
       },
     });
   }
+}
+
+function businessActor(): string {
+  const context = getRequestContext();
+  return context?.actorUsername ?? context?.actorUserId ?? 'system';
 }
 
 function resolveCurrentTenantId(): string {
@@ -2215,16 +2194,39 @@ function buildTaskWhere(tenantId: string, query: BusinessTaskQueryDto) {
   };
 }
 
-function buildActivityWhereSql(
-  tenantId: string,
-  query: BusinessTargetQueryDto,
-): Prisma.Sql {
-  const filters: Prisma.Sql[] = [Prisma.sql`"tenantId" = ${tenantId}`];
-  if (query.targetType !== undefined) {
-    filters.push(
-      Prisma.sql`"targetType" = ${parseTargetType(query.targetType)}`,
+function allowedActivityTargets(query: BusinessActivityQueryDto): string[] {
+  const canReadCommerce = getRequestContext()?.actorPermissionCodes?.includes(
+    'business:commerce:read',
+  );
+  const allowed: readonly string[] = canReadCommerce
+    ? BUSINESS_ACTIVITY_TARGET_TYPES
+    : BUSINESS_TARGET_TYPES;
+  if (query.targetType === undefined) return [...allowed];
+  const type = parseChoice(
+    query.targetType,
+    BUSINESS_ACTIVITY_TARGET_TYPES,
+    'targetType',
+  );
+  if (!allowed.includes(type)) {
+    throw new ForbiddenException(
+      createApiErrorBody({
+        code: 'RBAC_PERMISSION_MISSING',
+        message: 'Missing permission: business:commerce:read',
+        details: { permissionCode: 'business:commerce:read' },
+      }),
     );
   }
+  return [type];
+}
+
+function buildActivityWhereSql(
+  tenantId: string,
+  query: BusinessActivityQueryDto,
+): Prisma.Sql {
+  const filters: Prisma.Sql[] = [
+    Prisma.sql`"tenantId" = ${tenantId}`,
+    Prisma.sql`"targetType" IN (${Prisma.join(allowedActivityTargets(query))})`,
+  ];
   if (query.targetId !== undefined) {
     filters.push(
       Prisma.sql`"targetId" = ${requireText(query.targetId, 'targetId')}`,
@@ -2676,7 +2678,11 @@ function toActivityRecord(row: BusinessActivityRow): BusinessActivityDto {
     id: row.id,
     tenantId: row.tenantId,
     activityType: row.activityType,
-    targetType: parseTargetType(row.targetType),
+    targetType: parseChoice(
+      row.targetType,
+      BUSINESS_ACTIVITY_TARGET_TYPES,
+      'targetType',
+    ),
     targetId: row.targetId,
     actor: row.actor ?? undefined,
     title: row.title ?? undefined,
@@ -2811,7 +2817,11 @@ function toAuditEventRecord(row: {
   return {
     id: row.id,
     tenantId: row.tenantId,
-    targetType: parseTargetType(row.targetType as BusinessTargetType),
+    targetType: parseChoice(
+      row.targetType,
+      BUSINESS_ACTIVITY_TARGET_TYPES,
+      'targetType',
+    ),
     targetId: row.targetId,
     action: row.action,
     actor: row.actor,

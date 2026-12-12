@@ -229,7 +229,7 @@ export class SeedIntegrationRepository extends IntegrationRepository {
   async checkProviderHealth(code: string): Promise<IntegrationProviderRecord> {
     const provider = this.findProvider(code);
     const before = { ...provider };
-    const health = await evaluateProviderDeliveryHealth(provider, {
+    const health = await evaluateSeedProviderHealth(provider, {
       secretResolver: this.secretResolver,
       smtpTransportFactory: this.smtpTransportFactory,
     });
@@ -258,7 +258,7 @@ export class SeedIntegrationRepository extends IntegrationRepository {
     const before = { ...provider };
     const [secret, adapter] = await Promise.all([
       validateProviderSecretRef(provider.secretRef, this.secretResolver),
-      evaluateProviderDeliveryHealth(
+      evaluateSeedProviderHealth(
         { ...provider, enabled: true },
         {
           secretResolver: this.secretResolver,
@@ -442,7 +442,7 @@ export class SeedIntegrationRepository extends IntegrationRepository {
     const queued = await this.enqueueOutbox(channel, body);
     const provider = this.findProvider(body.providerCode);
     const message = this.findOutboxMessage(channel, queued.id);
-    const delivery = await deliverOutboxMessage({
+    const delivery = await deliverSeedOutboxMessage({
       channel,
       provider,
       message,
@@ -619,7 +619,7 @@ export class SeedIntegrationRepository extends IntegrationRepository {
         'Integration provider',
         message.providerCode,
       );
-      const delivery = await deliverOutboxMessage({
+      const delivery = await deliverSeedOutboxMessage({
         channel,
         provider,
         message,
@@ -1444,3 +1444,16 @@ function normalizeOptionalText(value: unknown): string | undefined {
   const text = String(value).trim();
   return text ? text : undefined;
 }
+
+// Only the in-memory test repository simulates an explicit sandbox. The live
+// Prisma repository always requires a configured delivery adapter.
+const deliverSeedOutboxMessage: typeof deliverOutboxMessage = async (input) =>
+  input.provider.config.adapter === 'sandbox'
+    ? { status: 'sent' }
+    : deliverOutboxMessage(input);
+
+const evaluateSeedProviderHealth: typeof evaluateProviderDeliveryHealth =
+  async (provider, options) =>
+    provider.config.adapter === 'sandbox' && provider.enabled
+      ? { status: 'healthy' }
+      : evaluateProviderDeliveryHealth(provider, options);

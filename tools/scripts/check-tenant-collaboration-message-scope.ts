@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { includesMarker } from './schema-markers';
 
 const root = process.cwd();
 
@@ -33,11 +34,14 @@ const checks: Array<{
   {
     file: 'apps/api/src/modules/collaboration/collaboration/prisma-collaboration.repository.ts',
     markers: [
-      'getRequestContext',
-      'resolveCurrentTenantId',
-      'where: { tenantId, deletedAt: null }',
-      'findFirst({ where: { id, tenantId } })',
+      'getRequestContext()',
+      'const tenantId = context.tenantId',
+      "tenantMemberships: { some: { tenantId, status: 'active' } }",
       'tenantId: row.tenantId',
+      'where: { tenantId, recipient: username, deletedAt: null }',
+      'where: { id, tenantId: viewer.tenantId, recipient: viewer.username }',
+      'sender: username',
+      'recipient: existing.recipient',
     ],
   },
   {
@@ -80,7 +84,9 @@ const checks: Array<{
 
 for (const check of checks) {
   const content = readFileSync(join(root, check.file), 'utf8');
-  const missing = check.markers.filter((marker) => !content.includes(marker));
+  const missing = check.markers.filter(
+    (marker) => !includesMarker(content, check.file, marker),
+  );
 
   if (missing.length > 0) {
     throw new Error(

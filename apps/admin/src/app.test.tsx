@@ -92,7 +92,7 @@ vi.mock('./requestErrorConfig', () => ({
 }));
 
 vi.mock('../config/defaultSettings', () => ({
-  default: { navTheme: 'light' },
+  default: { navTheme: 'light', logo: '/logo.svg' },
 }));
 
 describe('app getInitialState', () => {
@@ -163,6 +163,45 @@ describe('app getInitialState', () => {
     expect(state.permissions).toEqual([]);
   });
 
+  it.each(['/403', '/404', '/500'])(
+    'retains a signed-in user on %s so returning home works',
+    async (pathname) => {
+      const { getInitialState, layout } = await import('./app');
+      const { setAdminToken, removeAdminToken } =
+        await import('./services/opencore/token');
+      mocks.history.location.pathname = pathname;
+      mocks.queryCurrentOpenCoreUser.mockResolvedValue({
+        user: {
+          id: 'account-id',
+          username: 'staff',
+          permissionCodes: ['core:dashboard:read'],
+        },
+      });
+      setAdminToken('active-test-session', false);
+      try {
+        const state = await getInitialState();
+        expect(state.currentUser?.username).toBe('staff');
+        const shell = layout({
+          initialState: state,
+          setInitialState: vi.fn(),
+        } as any);
+        mocks.history.location.pathname = '/dashboard';
+        shell.onPageChange?.();
+        expect(mocks.history.replace).not.toHaveBeenCalled();
+      } finally {
+        removeAdminToken();
+      }
+    },
+  );
+
+  it('leaves public error pages accessible without a login', async () => {
+    const { getInitialState } = await import('./app');
+    mocks.history.location.pathname = '/404';
+    await getInitialState();
+    expect(mocks.queryCurrentOpenCoreUser).not.toHaveBeenCalled();
+    expect(mocks.history.replace).not.toHaveBeenCalled();
+  });
+
   it('does not fetch current user on the login page', async () => {
     const { getInitialState } = await import('./app');
     mocks.history.location = {
@@ -228,16 +267,18 @@ describe('app getInitialState', () => {
 
     expect(state.settings).toEqual({
       navTheme: 'light',
+      logo: '/logo.svg',
       title: 'OpenCore Admin',
     });
     expect(state.registrySummary.shellModuleCount).toBe(1);
     expect(state.menus).toHaveLength(1);
   });
 
-  it('uses runtime config to override the Admin title', async () => {
-    const { getInitialState } = await import('./app');
+  it('uses the same public title and logo on the login screen and the admin layout', async () => {
+    const { getInitialState, layout } = await import('./app');
     mocks.getOpenCoreAdminRuntimeConfig.mockResolvedValue({
       adminTitle: 'OpenCore Runtime Admin',
+      adminLogo: 'data:image/png;base64,iVBORw0KGgo=',
       featureFlags: {
         'notice.inbox': false,
       },
@@ -264,6 +305,17 @@ describe('app getInitialState', () => {
 
     const state = await getInitialState();
 
+    const shell = layout({
+      initialState: state,
+      setInitialState: vi.fn(),
+    } as any);
+    expect(shell.bgLayoutImgList ?? []).toHaveLength(0);
+    expect(shell.logo).toBe('data:image/png;base64,iVBORw0KGgo=');
+    mocks.history.location.pathname = '/user/login';
+    const loginState = await getInitialState();
+    expect(loginState.settings).toEqual(state.settings);
+    mocks.history.location.pathname = '/user/social-login';
+    expect((await getInitialState()).settings).toEqual(state.settings);
     expect(state.settings?.title).toBe('OpenCore Runtime Admin');
     expect(state.runtimeConfig?.loginLockoutMinutes).toBe(20);
     expect(state.runtimeConfig?.loginMaxFailedAttempts).toBe(4);

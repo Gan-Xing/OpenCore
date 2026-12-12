@@ -13,7 +13,7 @@ import {
   ProTable,
   type ProColumns,
 } from '@ant-design/pro-components';
-import { useAccess, useIntl } from '@umijs/max';
+import { useAccess, useIntl, useModel } from '@umijs/max';
 import type {
   JobDefinitionSummary,
   JobRegistryEntrySummary,
@@ -287,6 +287,8 @@ async function listActiveJobRuns(
 
 export default function JobsPage() {
   const access = useAccess();
+  const { initialState } = useModel('@@initialState');
+  const actor = initialState?.currentUser?.username ?? '';
   const intl = useIntl();
   const canUpdateJobs = Boolean(access.canUpdateJobs);
   const canManageJobs = Boolean(access.canManageJobs);
@@ -487,7 +489,7 @@ export default function JobsPage() {
         setTriggeringJobCode(record.code);
         try {
           const run = await triggerOpenCoreJob(record.code, {
-            actor: 'admin',
+            actor,
             metadata: { source: 'admin.monitor.jobs' },
           });
           message.success(
@@ -560,7 +562,7 @@ export default function JobsPage() {
     setDispatchingDueJobs(true);
     try {
       const result = await dispatchOpenCoreDueJobs({
-        actor: 'admin',
+        actor,
         metadata: { source: 'admin.monitor.jobs.dispatch' },
       });
       message.success(
@@ -580,7 +582,7 @@ export default function JobsPage() {
     setClaimingQueuedJobs(true);
     try {
       const result = await claimOpenCoreQueuedJobs({
-        actor: 'admin',
+        actor,
         limit: 5,
         metadata: { source: 'admin.monitor.jobs.worker' },
       });

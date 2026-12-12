@@ -123,6 +123,9 @@ export class CollaborationMessageSummaryDto {
 }
 
 export class NoticeDto {
+  @ApiProperty({ required: false })
+  readAt?: string;
+
   @ApiProperty()
   id!: string;
 

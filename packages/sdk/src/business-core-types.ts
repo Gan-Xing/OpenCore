@@ -7,6 +7,16 @@ export type BusinessTargetType =
   | 'customer'
   | 'lead'
   | 'opportunity';
+export type BusinessActivityTargetType =
+  | BusinessTargetType
+  | 'product'
+  | 'quote'
+  | 'contract'
+  | 'receivable';
+export type BusinessActivityQueryRequest = PageRequest & {
+  targetType?: BusinessActivityTargetType;
+  targetId?: string;
+};
 export type BusinessCustomerStatus =
   | 'active'
   | 'archived'
@@ -147,7 +157,7 @@ export type BusinessActivitySummary = {
   id: string;
   tenantId: string;
   activityType: 'attachment' | 'audit' | 'follow-up' | 'transfer';
-  targetType: BusinessTargetType;
+  targetType: BusinessActivityTargetType;
   targetId: string;
   actor?: string;
   title?: string;
@@ -169,7 +179,7 @@ export type BusinessOwnerTransferSummary = {
 export type BusinessAuditEventSummary = {
   id: string;
   tenantId: string;
-  targetType: BusinessTargetType;
+  targetType: BusinessActivityTargetType;
   targetId: string;
   action: string;
   actor: string;
@@ -301,20 +311,24 @@ export type UpdateBusinessContactRequest = Partial<
 >;
 export type TransferBusinessOwnerRequest = {
   toOwner: string;
-  actor: string;
+  actor?: string;
   reason?: string;
 };
 export type CreateBusinessFollowUpRequest = Pick<
   BusinessFollowUpSummary,
-  'content' | 'createdBy' | 'method' | 'targetId' | 'targetType'
+  'content' | 'method' | 'targetId' | 'targetType'
 > &
-  Partial<Pick<BusinessFollowUpSummary, 'nextContactAt' | 'outcome'>>;
+  Partial<
+    Pick<BusinessFollowUpSummary, 'createdBy' | 'nextContactAt' | 'outcome'>
+  >;
 export type CreateBusinessTaskRequest = Pick<
   BusinessTaskSummary,
-  'assignee' | 'createdBy' | 'targetId' | 'targetType' | 'title'
+  'assignee' | 'targetId' | 'targetType' | 'title'
 > &
-  Partial<Pick<BusinessTaskSummary, 'dueAt' | 'priority' | 'remark'>>;
-export type CompleteBusinessTaskRequest = { actor: string };
+  Partial<
+    Pick<BusinessTaskSummary, 'createdBy' | 'dueAt' | 'priority' | 'remark'>
+  >;
+export type CompleteBusinessTaskRequest = { actor?: string };
 export type CreateBusinessAttachmentRequest = Pick<
   BusinessAttachmentSummary,
   | 'mimeType'
@@ -323,5 +337,4 @@ export type CreateBusinessAttachmentRequest = Pick<
   | 'storageKey'
   | 'targetId'
   | 'targetType'
-  | 'uploadedBy'
->;
+> & { uploadedBy?: string };

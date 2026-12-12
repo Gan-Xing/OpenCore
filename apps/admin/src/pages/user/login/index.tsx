@@ -21,7 +21,16 @@ import {
   useIntl,
   useModel,
 } from '@umijs/max';
-import { Alert, App, Button, Divider, Space, Tooltip, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Button,
+  Divider,
+  Modal,
+  Space,
+  Tooltip,
+  Typography,
+} from 'antd';
 import { createStyles } from 'antd-style';
 import React, { startTransition, useEffect, useState } from 'react';
 import { Footer } from '@/components';
@@ -30,10 +39,16 @@ import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
   listOpenCoreSocialAuthProviders,
   loginToOpenCore,
+  selectOpenCoreLoginTenant,
   startOpenCoreSocialAuthFlow,
   toAdminCurrentUser,
 } from '@/services/opencore/auth';
-import type { SocialAuthProviderSummary } from '@opencore/sdk';
+import type {
+  LoginResponse,
+  SocialAuthProviderSummary,
+  TenantSelectionLoginResponse,
+} from '@opencore/sdk';
+import { PasswordRecoveryModal } from './PasswordRecoveryModal';
 import Settings from '../../../../config/defaultSettings';
 
 type LoginValues = {
@@ -61,9 +76,7 @@ const useStyles = createStyles(({ token }) => {
       flexDirection: 'column',
       minHeight: '100dvh',
       overflow: 'auto',
-      backgroundImage:
-        "url('https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/V-_oS6r-i7wAAAAAAAAAAAAAFl94AQBr')",
-      backgroundSize: '100% 100%',
+      background: `linear-gradient(135deg, ${token.colorPrimaryBg}, ${token.colorBgContainer} 55%, ${token.colorBgLayout})`,
     },
     loginPolicyText: {
       fontSize: 12,
@@ -136,6 +149,11 @@ function getSafeRedirectUrl(redirect: string | null): string {
 
 const Login: React.FC = () => {
   const [loginError, setLoginError] = useState<string>();
+  const [tenantChoice, setTenantChoice] = useState<
+    TenantSelectionLoginResponse & { remember: boolean }
+  >();
+  const [selectingMembership, setSelectingMembership] = useState<string>();
+  const [recovering, setRecovering] = useState(false);
   const [socialProviders, setSocialProviders] = useState<
     readonly SocialAuthProviderSummary[]
   >([]);
@@ -171,72 +189,83 @@ const Login: React.FC = () => {
     };
   }, []);
 
-  const fetchUserInfo = async () => {
-    const userInfo = await initialState?.fetchUserInfo?.();
+  const finishLogin = async (session: LoginResponse) => {
+    const currentUser =
+      (await initialState?.fetchUserInfo?.()) ??
+      toAdminCurrentUser(session.user);
 
-    if (userInfo) {
-      startTransition(() => {
-        setInitialState((s) => ({
-          ...(s ?? {}),
-          currentUser: userInfo,
-          menus: s?.menus ?? shellMenuItems,
-          permissions: userInfo.permissionCodes,
-          registrySummary: s?.registrySummary ?? registrySummary,
-        }));
-      });
-    }
+    startTransition(() => {
+      setInitialState((s) => ({
+        ...(s ?? {}),
+        currentUser,
+        menus: s?.menus ?? shellMenuItems,
+        permissions: currentUser.permissionCodes,
+        registrySummary: s?.registrySummary ?? registrySummary,
+      }));
+    });
 
-    return userInfo;
+    message.success(
+      intl.formatMessage({
+        id: 'pages.login.success',
+        defaultMessage: 'Login successful.',
+      }),
+    );
+
+    const urlParams = new URL(window.location.href).searchParams;
+    window.location.href = getSafeRedirectUrl(urlParams.get('redirect'));
+  };
+
+  const showLoginError = (error: unknown) => {
+    const defaultLoginFailureMessage = intl.formatMessage({
+      id: 'pages.login.failure',
+      defaultMessage: 'Login failed. Please try again.',
+    });
+    const errorMessage =
+      formatRequestErrorMessage(error) || defaultLoginFailureMessage;
+
+    setLoginError(errorMessage);
+    message.error(errorMessage);
   };
 
   const handleSubmit = async (values: LoginValues) => {
+    setLoginError(undefined);
     try {
-      const session = await loginToOpenCore({
-        username: values.username,
-        password: values.password,
-        tenantCode: values.tenantCode,
-      });
-      if (session.status !== 'authenticated') {
-        throw new Error(
-          intl.formatMessage({
-            id: 'pages.login.tenantSelectionRequired',
-            defaultMessage: 'Please select a tenant before continuing.',
-          }),
-        );
-      }
-      const currentUser =
-        (await fetchUserInfo()) ?? toAdminCurrentUser(session.user);
-
-      startTransition(() => {
-        setInitialState((s) => ({
-          ...(s ?? {}),
-          currentUser,
-          menus: s?.menus ?? shellMenuItems,
-          permissions: currentUser.permissionCodes,
-          registrySummary: s?.registrySummary ?? registrySummary,
-        }));
-      });
-
-      message.success(
-        intl.formatMessage({
-          id: 'pages.login.success',
-          defaultMessage: 'Login successful.',
-        }),
+      const remember = values.autoLogin ?? true;
+      const session = await loginToOpenCore(
+        {
+          username: values.username,
+          password: values.password,
+          tenantCode: values.tenantCode?.trim() || undefined,
+        },
+        remember,
       );
-
-      const urlParams = new URL(window.location.href).searchParams;
-      window.location.href = getSafeRedirectUrl(urlParams.get('redirect'));
+      if (session.status === 'tenant_selection_required') {
+        setTenantChoice({ ...session, remember });
+        return;
+      }
+      await finishLogin(session);
     } catch (error) {
-      const defaultLoginFailureMessage = intl.formatMessage({
-        id: 'pages.login.failure',
-        defaultMessage: 'Login failed. Please try again.',
-      });
-      const errorMessage =
-        formatRequestErrorMessage(error) || defaultLoginFailureMessage;
+      showLoginError(error);
+    }
+  };
 
-      setLoginError(errorMessage);
-      message.error(errorMessage);
-      console.error(error);
+  const selectMembership = async (membershipId: string) => {
+    if (!tenantChoice || selectingMembership) return;
+    setSelectingMembership(membershipId);
+    try {
+      const session = await selectOpenCoreLoginTenant(
+        {
+          loginTicket: tenantChoice.loginTicket,
+          membershipId,
+        },
+        tenantChoice.remember,
+      );
+      await finishLogin(session);
+    } catch (error) {
+      showLoginError(error);
+    } finally {
+      setSelectingMembership(undefined);
+      setTenantChoice(undefined);
     }
   };
 
@@ -278,6 +307,7 @@ const Login: React.FC = () => {
   return (
     <div className={styles.container}>
       <Helmet>
+        <link rel="icon" href={initialState?.settings?.logo ?? Settings.logo} />
         <title>
           {intl.formatMessage({
             id: 'menu.login',
@@ -298,14 +328,19 @@ const Login: React.FC = () => {
             minWidth: 280,
             maxWidth: '75vw',
           }}
-          logo={<img alt="logo" src="/logo.svg" />}
+          logo={
+            <img
+              alt="logo"
+              src={initialState?.settings?.logo ?? Settings.logo}
+            />
+          }
           title={runtimeTitle}
           subTitle={
             <Space direction="vertical" size={2}>
               <span>
                 {intl.formatMessage({
                   id: 'pages.layouts.userLayout.title',
-                  defaultMessage: 'OpenCore enterprise administration console',
+                  defaultMessage: 'Enterprise administration console',
                 })}
               </span>
               {typeof loginLockoutMinutes === 'number' &&
@@ -394,6 +429,9 @@ const Login: React.FC = () => {
           />
           <div
             style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
               marginBottom: 24,
             }}
           >
@@ -403,6 +441,12 @@ const Login: React.FC = () => {
                 defaultMessage="Remember me"
               />
             </ProFormCheckbox>
+            <Button type="link" onClick={() => setRecovering(true)}>
+              <FormattedMessage
+                id="pages.login.recovery.forgot"
+                defaultMessage="Forgot password?"
+              />
+            </Button>
           </div>
           <Divider plain>
             {intl.formatMessage({
@@ -445,8 +489,44 @@ const Login: React.FC = () => {
             })}
           </Typography.Text>
         </LoginForm>
+        <Modal
+          title={intl.formatMessage({
+            id: 'pages.login.tenantSelectionRequired',
+            defaultMessage: 'Choose a company',
+          })}
+          open={Boolean(tenantChoice)}
+          onCancel={() => !selectingMembership && setTenantChoice(undefined)}
+          footer={null}
+        >
+          <Space orientation="vertical" style={{ width: '100%' }}>
+            {tenantChoice?.tenantOptions.map((option) => (
+              <Button
+                key={option.membershipId}
+                block
+                size="large"
+                style={{
+                  minHeight: 40,
+                  height: 'auto',
+                  paddingBlock: 8,
+                  whiteSpace: 'normal',
+                  overflowWrap: 'anywhere',
+                }}
+                disabled={Boolean(selectingMembership)}
+                loading={selectingMembership === option.membershipId}
+                onClick={() => void selectMembership(option.membershipId)}
+              >
+                <span style={{ minWidth: 0 }}>
+                  {option.name} ({option.code})
+                </span>
+              </Button>
+            ))}
+          </Space>
+        </Modal>
+        {recovering && (
+          <PasswordRecoveryModal onClose={() => setRecovering(false)} />
+        )}
       </div>
-      <Footer />
+      <Footer productName={runtimeTitle} />
     </div>
   );
 };

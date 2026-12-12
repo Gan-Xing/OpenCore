@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { Prisma } from '@prisma/client';
+import { loadRuntimeConfig } from '../../../platform/config/runtime-config';
 import {
   createApiErrorBody,
   lookupIpLocation,
@@ -1290,7 +1291,9 @@ export class ToolingRepository {
       this.getOpenForgeRepoRoot(),
       snapshotPath,
     );
+    const config = loadRuntimeConfig();
     const base = {
+      swaggerPath: config.swaggerEnabled ? '/' + config.swaggerPath : null,
       snapshotPath,
       exportCommand: 'pnpm openapi:export',
       driftCheckCommand: 'pnpm openapi:check',

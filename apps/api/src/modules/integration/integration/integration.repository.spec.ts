@@ -7,6 +7,16 @@ import {
 } from './seed-integration.repository';
 
 describe('IntegrationRepository', () => {
+  function useIsolatedCallbacks() {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      NODE_ENV: 'test',
+      API_HOST: '127.0.0.1',
+      OPENCORE_PHASE1_DISPOSABLE: 'true',
+      OPENCORE_OAUTH_TEST_CALLBACKS: 'true',
+    });
+  }
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -1439,6 +1449,7 @@ describe('IntegrationRepository', () => {
   });
 
   it('redirects browser OAuth callbacks back to Admin profile', async () => {
+    useIsolatedCallbacks();
     const previousRedirectUrl =
       process.env.OPENCORE_OAUTH_CALLBACK_REDIRECT_URL;
     process.env.OPENCORE_OAUTH_CALLBACK_REDIRECT_URL =
@@ -1512,6 +1523,7 @@ describe('IntegrationRepository', () => {
   });
 
   it('keeps JSON OAuth callback responses for SDK and smoke callers', async () => {
+    useIsolatedCallbacks();
     const callbackResult = {
       providerCode: 'oauth.github',
       flowId: 'oauth_flow_json',
@@ -1550,6 +1562,7 @@ describe('IntegrationRepository', () => {
   });
 
   it('redirects social OAuth callbacks back to the social login page', async () => {
+    useIsolatedCallbacks();
     const previousRedirectUrl = process.env.OPENCORE_SOCIAL_LOGIN_REDIRECT_URL;
     process.env.OPENCORE_SOCIAL_LOGIN_REDIRECT_URL =
       'https://admin.example.test/user/social-login';
@@ -1612,6 +1625,10 @@ describe('IntegrationRepository', () => {
   });
 
   it('exchanges real GitHub callback codes before archiving OAuth tokens', async () => {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      NODE_ENV: 'production',
+    });
     const previousSecret = process.env.OPENCORE_GITHUB_OAUTH_CLIENT_SECRET;
     process.env.OPENCORE_GITHUB_OAUTH_CLIENT_SECRET = 'github-secret';
     const fetchMock = jest
@@ -1655,6 +1672,7 @@ describe('IntegrationRepository', () => {
       callbackOAuthProvider: jest.fn().mockResolvedValue(callbackResult),
       getProviderForOAuthExchange: jest.fn().mockResolvedValue({
         code: 'oauth.github',
+        enabled: true,
         config: {
           callbackPath: '/api/integrations/oauth/callback/github',
           clientId: 'github-client-id',
@@ -1665,6 +1683,7 @@ describe('IntegrationRepository', () => {
         items: [
           {
             providerCode: 'oauth.github',
+            status: 'pending',
             redirectUri:
               'http://144.217.243.161:39172/api/integrations/oauth/callback/github',
             state: 'github-state',
@@ -1714,6 +1733,10 @@ describe('IntegrationRepository', () => {
   });
 
   it('preserves safe GitHub token exchange errors for OAuth callback audits', async () => {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      NODE_ENV: 'production',
+    });
     const previousSecret = process.env.OPENCORE_GITHUB_OAUTH_CLIENT_SECRET;
     process.env.OPENCORE_GITHUB_OAUTH_CLIENT_SECRET = 'github-secret';
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -1751,6 +1774,7 @@ describe('IntegrationRepository', () => {
       }),
       getProviderForOAuthExchange: jest.fn().mockResolvedValue({
         code: 'oauth.github',
+        enabled: true,
         config: {
           callbackPath: '/api/integrations/oauth/callback/github',
           clientId: 'github-client-id',
@@ -1761,6 +1785,7 @@ describe('IntegrationRepository', () => {
         items: [
           {
             providerCode: 'oauth.github',
+            status: 'pending',
             redirectUri:
               'http://144.217.243.161:39172/api/integrations/oauth/callback/github',
             state: 'github-state',

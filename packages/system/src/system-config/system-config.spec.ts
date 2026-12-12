@@ -40,8 +40,8 @@ describe('@opencore/system system-config', () => {
       expect.objectContaining({
         page: 1,
         pageSize: 1,
-        total: 9,
-        totalPages: 9,
+        total: 10,
+        totalPages: 10,
       }),
     );
     await expect(
@@ -71,6 +71,7 @@ describe('@opencore/system system-config', () => {
     await expect(service.getRuntimeConfig()).resolves.toEqual({
       environment: 'default',
       adminTitle: 'OpenCore Admin',
+      adminLogo: '/logo.svg',
       featureFlags: {
         'notice.inbox': true,
       },
@@ -334,12 +335,133 @@ describe('@opencore/system system-config', () => {
     expect(exportWorkbook.length).toBeGreaterThan(100);
   });
 
+  it('persists the public installation logo and supports changing it back', async () => {
+    const repository = new SeedSystemConfigRepository();
+    const service = new SystemConfigService(repository);
+    const logo =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    await expect(service.getRuntimeConfig()).resolves.toMatchObject({
+      adminLogo: '/logo.svg',
+    });
+    await service.updateConfig('opencore.admin.logo', { value: logo });
+    await expect(service.getRuntimeConfig()).resolves.toMatchObject({
+      adminLogo: logo,
+    });
+    await expect(
+      new SystemConfigService(repository).getRuntimeConfig(),
+    ).resolves.toMatchObject({ adminLogo: logo });
+    await service.updateConfig('opencore.admin.logo', { value: '/logo.svg' });
+    await expect(service.getRuntimeConfig()).resolves.toMatchObject({
+      adminLogo: '/logo.svg',
+    });
+  });
+
+  it('preserves login settings on installations predating the logo key', async () => {
+    const repository = new SeedSystemConfigRepository();
+    const read = repository.getConfig.bind(repository);
+    jest.spyOn(repository, 'getConfig').mockImplementation(async (key) => {
+      if (key === 'opencore.admin.logo') throw new NotFoundException();
+      return read(key);
+    });
+    await expect(
+      new SystemConfigService(repository).getRuntimeConfig(),
+    ).resolves.toMatchObject({
+      adminLogo: '/logo.svg',
+      adminTitle: 'OpenCore Admin',
+      loginMaxFailedAttempts: 5,
+    });
+  });
+
+  it('only permits the root tenant to change public branding', async () => {
+    const service = new SystemConfigService(new SeedSystemConfigRepository());
+    for (const key of ['opencore.admin.title', 'opencore.admin.logo']) {
+      await expect(
+        runInTenant('other', () =>
+          service.createConfig({
+            key,
+            valueType: 'string',
+            value: 'Other',
+            public: true,
+          }),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        runInTenant('other', () =>
+          service.deleteConfigEnvironmentOverride(key, 'staging'),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        runInTenant('other', () =>
+          service.updateConfig(key, { value: 'Other' }),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        runInTenant('other', () =>
+          service.upsertConfigEnvironmentOverride(key, 'staging', {
+            value: 'Other',
+          }),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.updateConfig(key, { visibility: 'private' }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.updateConfig(key, { valueType: 'number' }),
+      ).rejects.toThrow(BadRequestException);
+    }
+    await expect(
+      service.updateConfig('opencore.admin.title', { value: '  ' }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.updateConfig('opencore.admin.title', { value: 'A'.repeat(81) }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('does not expose legacy private settings in the public logo field', async () => {
+    const repository = new SeedSystemConfigRepository();
+    await repository.updateConfig('opencore.admin.logo', {
+      value: 'private image',
+      visibility: 'private',
+      public: false,
+    });
+    await expect(
+      new SystemConfigService(repository).getRuntimeConfig(),
+    ).resolves.toMatchObject({
+      adminLogo: '/logo.svg',
+      adminTitle: 'OpenCore Admin',
+    });
+  });
+
+  it.each([
+    '//external.example/logo',
+    'https://example.com/logo.png',
+    'data:image/svg+xml;base64,PHN2Zy8+',
+    'data:image/png;base64,bm90YW5pbWFnZQ==',
+    'data:image/png;base64,' + 'A'.repeat(32000),
+  ])(
+    'rejects invalid branding images and overrides (case %#)',
+    async (value) => {
+      const service = new SystemConfigService(new SeedSystemConfigRepository());
+      await expect(
+        service.updateConfig('opencore.admin.logo', { value }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.upsertConfigEnvironmentOverride(
+          'opencore.admin.logo',
+          'staging',
+          { value },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    },
+  );
+
   it('returns runtime config from public values and invalidates title cache after update', async () => {
     const service = new SystemConfigService(new SeedSystemConfigRepository());
 
     await expect(service.getRuntimeConfig()).resolves.toEqual({
       environment: 'default',
       adminTitle: 'OpenCore Admin',
+      adminLogo: '/logo.svg',
       featureFlags: {
         'notice.inbox': true,
       },
@@ -370,6 +492,7 @@ describe('@opencore/system system-config', () => {
     await expect(service.getRuntimeConfig()).resolves.toEqual({
       environment: 'default',
       adminTitle: 'OpenCore Runtime Admin',
+      adminLogo: '/logo.svg',
       featureFlags: {
         'notice.inbox': false,
       },

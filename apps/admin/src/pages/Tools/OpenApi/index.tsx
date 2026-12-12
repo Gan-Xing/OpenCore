@@ -29,6 +29,7 @@ type FormatMessage = (
   values?: Record<string, number | string>,
 ) => string;
 
+const apiOrigin = (process.env.ADMIN_API_BASE_URL ?? '').replace(/\/+$/u, '');
 function statusColor(status: OpenApiDriftStatus['status'] | undefined): string {
   if (status === 'configured') {
     return 'green';
@@ -65,6 +66,10 @@ const OpenApiStatusPage: React.FC = () => {
   );
   const contractStatusLabels = useMemo(
     () => ({
+      unavailable: formatMessage(
+        'pages.tools.openapi.status.unavailable',
+        'unavailable',
+      ),
       available: formatMessage(
         'pages.tools.openapi.status.available',
         'available',
@@ -115,8 +120,12 @@ const OpenApiStatusPage: React.FC = () => {
           'pages.tools.openapi.contract.swagger',
           'Swagger UI',
         ),
-        value: '/api/docs',
-        status: 'available',
+        value: driftStatus?.swaggerPath ?? '—',
+        status: driftStatus?.swaggerPath
+          ? 'available'
+          : loading
+            ? 'loading'
+            : 'unavailable',
       },
       {
         key: 'snapshot',
@@ -159,7 +168,7 @@ const OpenApiStatusPage: React.FC = () => {
         status: 'live',
       },
     ],
-    [driftStatus, formatMessage],
+    [driftStatus, formatMessage, loading],
   );
 
   return (
@@ -167,10 +176,23 @@ const OpenApiStatusPage: React.FC = () => {
       title={formatMessage('pages.tools.openapi.title', 'Live OpenAPI drift')}
       subTitle={formatMessage('pages.tools.openapi.section', 'Tools')}
       extra={[
-        <Button key="docs" icon={<ApiOutlined />} href="/api/docs">
+        <Button
+          key="docs"
+          icon={<ApiOutlined />}
+          disabled={!driftStatus?.swaggerPath}
+          href={
+            driftStatus?.swaggerPath
+              ? apiOrigin + driftStatus.swaggerPath
+              : undefined
+          }
+        >
           {formatMessage('pages.tools.openapi.actions.swagger', 'Swagger')}
         </Button>,
-        <Button key="ready" icon={<HeartOutlined />} href="/health/ready">
+        <Button
+          key="ready"
+          icon={<HeartOutlined />}
+          href={apiOrigin + '/health/ready'}
+        >
           {formatMessage('pages.tools.openapi.actions.readiness', 'Readiness')}
         </Button>,
         <Tooltip

@@ -47,6 +47,7 @@ export abstract class CollaborationRepository {
   ): Promise<PageResult<NoticeRecord>>;
   abstract getNotice(id: string): Promise<NoticeRecord>;
   abstract createNotice(body: CreateNoticeDto): Promise<NoticeRecord>;
+  abstract markNoticeRead(id: string): Promise<NoticeRecord>;
   abstract publishNotice(id: string): Promise<NoticeRecord>;
   abstract archiveNotice(id: string): Promise<NoticeRecord>;
 

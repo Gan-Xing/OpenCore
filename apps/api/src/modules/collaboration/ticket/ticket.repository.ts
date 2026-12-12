@@ -56,7 +56,11 @@ export abstract class TicketRepository {
   ): Promise<TicketExportPreviewDto>;
   abstract getTicket(id: string): Promise<TicketDto>;
   abstract createTicket(body: CreateTicketDto): Promise<TicketDto>;
-  abstract updateTicket(id: string, body: UpdateTicketDto): Promise<TicketDto>;
+  abstract updateTicket(
+    id: string,
+    body: UpdateTicketDto,
+    actor: string,
+  ): Promise<TicketDto>;
   abstract assignTicket(id: string, body: AssignTicketDto): Promise<TicketDto>;
   abstract changeTicketStatus(
     id: string,
@@ -82,7 +86,7 @@ export abstract class TicketRepository {
   abstract batchArchiveTickets(
     body: BatchTicketActionDto,
   ): Promise<TicketBatchMutationDto>;
-  abstract archiveTicket(id: string): Promise<{ deleted: true }>;
+  abstract archiveTicket(id: string, actor: string): Promise<{ deleted: true }>;
 }
 
 export function createPage<T>(

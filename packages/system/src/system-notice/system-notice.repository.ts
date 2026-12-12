@@ -459,6 +459,27 @@ export function normalizeSystemNoticeDeliveryChannelInput(
   return toSystemNoticeDeliveryChannel(channel ?? 'in_app');
 }
 
+export function resolveSystemNoticeRecipient(
+  channel: Exclude<SystemNoticeDeliveryChannel, 'in_app'>,
+  user: { username: string; email?: string | null; mobile?: string | null },
+): string {
+  const field = channel === 'mail' ? 'email' : 'mobile';
+  const value = user[field]?.trim();
+  const pattern =
+    channel === 'mail'
+      ? /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/
+      : /^\+?[0-9]{6,20}$/;
+  if (!value || !pattern.test(value)) {
+    throw systemNoticeBadRequest(
+      'SYSTEM_NOTICE_DELIVERY_RECIPIENT_INVALID',
+      `A valid ${field} is required for notice recipient ${user.username}.`,
+      { channel, field, username: user.username },
+    );
+  }
+
+  return value;
+}
+
 export function getSystemNoticeDeliveryProvider(
   channel: SystemNoticeDeliveryChannel,
 ): SystemNoticeDeliveryProvider {

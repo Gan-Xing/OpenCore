@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { includesMarker } from './schema-markers';
 
 const root = process.cwd();
 
@@ -10,7 +11,7 @@ const checks: Array<{
   {
     file: 'prisma/schema.prisma',
     markers: [
-      'legacyDeptTenantId  String',
+      'legacyDeptTenantId String',
       '@relation(fields: [legacyDeptTenantId, deptId], references: [tenantId, id])',
       'model UserRole',
       'tenantId String @default("tenant_root")',
@@ -74,7 +75,9 @@ const checks: Array<{
 
 for (const check of checks) {
   const content = readFileSync(join(root, check.file), 'utf8');
-  const missing = check.markers.filter((marker) => !content.includes(marker));
+  const missing = check.markers.filter(
+    (marker) => !includesMarker(content, check.file, marker),
+  );
 
   if (missing.length > 0) {
     throw new Error(

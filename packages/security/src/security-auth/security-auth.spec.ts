@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import {
   normalizeLoginLockoutLookupInput,
   SecurityLoginLockoutRepository,
@@ -23,13 +24,63 @@ import {
   verifySecurityPassword,
 } from './security-password';
 
-describe('@opencore/security security-auth', () => {
-  it('hashes and verifies passwords deterministically', () => {
-    const passwordHash = hashSecurityPassword('admin123');
+// Several scenarios perform repeated production-cost password derivations.
+jest.setTimeout(30_000);
 
-    expect(passwordHash).toHaveLength(64);
+describe('@opencore/security security-auth', () => {
+  it('uses a fresh salt, fixed cost and constant-length key on every write', () => {
+    const passwordHash = hashSecurityPassword('admin123');
+    expect(passwordHash).toMatch(
+      /^pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}$/,
+    );
+    expect(hashSecurityPassword('admin123')).not.toBe(passwordHash);
     expect(verifySecurityPassword('admin123', passwordHash)).toBe(true);
     expect(verifySecurityPassword('wrong', passwordHash)).toBe(false);
+    expect(
+      verifySecurityPassword('admin123', passwordHash.replace('600000', '1')),
+    ).toBe(false);
+    expect(verifySecurityPassword('admin123', passwordHash.slice(1))).toBe(
+      false,
+    );
+    expect(verifySecurityPassword('admin123', '')).toBe(false);
+  });
+
+  it('upgrades a legacy hash after successful authentication and signs the new login ticket', async () => {
+    const repository = new MultiTenantSecurityAuthUserRepository();
+    const service = new SecurityAuthService(repository);
+    const user = await repository.findUserById('user_admin');
+    if (!user) throw new Error('Missing seeded admin');
+    const legacy = createHash('sha256').update('admin123').digest('hex');
+    user.passwordHash = legacy;
+    expect(verifySecurityPassword('admin123', legacy)).toBe(true);
+    expect(verifySecurityPassword('incorrect', legacy)).toBe(false);
+    await expect(service.login('admin', 'wrong')).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(user.passwordHash).toBe(legacy);
+    const result = await service.login('admin', 'admin123');
+    expect(user.passwordHash).toMatch(/^pbkdf2-sha256\$/);
+    expect(verifySecurityPassword('admin123', user.passwordHash)).toBe(true);
+    if (result.status !== 'tenant_selection_required')
+      throw new Error('Expected login ticket');
+    await expect(
+      service.selectTenant(result.loginTicket, { tenantCode: 'beta' }),
+    ).resolves.toMatchObject({ status: 'authenticated' });
+    const upgraded = user.passwordHash;
+    await service.login('admin', 'admin123');
+    expect(user.passwordHash).toBe(upgraded);
+  });
+
+  it('does not overwrite credentials changed concurrently with an upgrade', async () => {
+    const repository = new InMemorySecurityAuthUserRepository();
+    const service = new SecurityAuthService(repository);
+    const user = await repository.findUserById('user_admin');
+    if (!user) throw new Error('Missing seeded admin');
+    user.passwordHash = createHash('sha256').update('admin123').digest('hex');
+    jest.spyOn(repository, 'upgradePasswordHash').mockResolvedValue(false);
+    await expect(service.login('admin', 'admin123')).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('signs, verifies and rejects bearer tokens', () => {
@@ -227,6 +278,20 @@ describe('@opencore/security security-auth', () => {
       roleCodes: ['viewer'],
       username: 'admin',
     });
+  });
+
+  it('invalidates outstanding tenant selection tickets on password change', async () => {
+    const repository = new MultiTenantSecurityAuthUserRepository();
+    const service = new SecurityAuthService(repository);
+    const result = await service.login('admin', 'admin123');
+    const user = await repository.findUserById('user_admin');
+    if (result.status !== 'tenant_selection_required' || !user) {
+      throw new Error('Expected an active user with tenant choices');
+    }
+    user.passwordHash = hashSecurityPassword('reset-password');
+    await expect(
+      service.selectTenant(result.loginTicket, { tenantCode: 'beta' }),
+    ).rejects.toThrow(UnauthorizedException);
   });
 
   it('issues platform visit sessions without tenant membership', async () => {
@@ -442,6 +507,17 @@ class InMemorySecurityAuthUserRepository extends SecurityAuthUserRepository {
 
   async findUserById(id: string): Promise<SecurityAuthUserRecord | undefined> {
     return this.users.find((user) => user.id === id);
+  }
+
+  async upgradePasswordHash(
+    id: string,
+    expectedHash: string,
+    replacement: string,
+  ) {
+    const user = await this.findUserById(id);
+    if (!user?.enabled || user.passwordHash !== expectedHash) return false;
+    user.passwordHash = replacement;
+    return true;
   }
 
   async getPermissionCodesForUser(userId: string): Promise<string[]> {

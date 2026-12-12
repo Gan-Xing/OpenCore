@@ -16,6 +16,28 @@ describe('ToolingRepository', () => {
     });
   });
 
+  it.each([
+    ['false', null],
+    ['true', '/internal-api/docs'],
+  ])(
+    'returns the actual Swagger path when API_SWAGGER_ENABLED=%s',
+    (enabled, path) => {
+      const env = jest.replaceProperty(process, 'env', {
+        ...process.env,
+        NODE_ENV: 'test',
+        API_SWAGGER_ENABLED: enabled,
+        API_GLOBAL_PREFIX: 'internal-api',
+      });
+      try {
+        expect(
+          new ToolingRepository().getOpenApiDriftStatus().swaggerPath,
+        ).toBe(path);
+      } finally {
+        env.restore();
+      }
+    },
+  );
+
   it('creates bounded current-page export plans', () => {
     expect(
       new ToolingRepository().createExportPlan({

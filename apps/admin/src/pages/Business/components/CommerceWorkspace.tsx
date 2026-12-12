@@ -21,7 +21,7 @@ import type {
   BusinessQuoteSummary,
   BusinessReceivableSummary,
 } from '@opencore/sdk';
-import { useAccess, useIntl } from '@umijs/max';
+import { useAccess, useIntl, useModel } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -43,6 +43,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import zhMessages from '@/locales/zh-CN';
+import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
   acceptOpenCoreBusinessQuote,
   activateOpenCoreBusinessContract,
@@ -86,7 +87,6 @@ type FormatMessage = (
   values?: Record<string, number | string>,
 ) => string;
 
-const DEFAULT_ACTOR = 'admin';
 const COMMERCE_MESSAGE_PREFIX = 'pages.business.commerce.';
 const PRODUCT_STATUSES = ['active', 'inactive', 'archived'] as const;
 const QUOTE_STATUSES = [
@@ -365,6 +365,7 @@ export default function CommerceWorkspace({
   activeResource: CommerceResourceKey;
 }) {
   const intl = useIntl();
+  const { initialState } = useModel('@@initialState');
   const formatMessage: FormatMessage = useCallback(
     (id, defaultMessage, values) => {
       const zhMessage =
@@ -409,6 +410,7 @@ export default function CommerceWorkspace({
   const [editing, setEditing] = useState<CommerceRow>();
   const [entityResource, setEntityResource] = useState<CommerceResourceKey>();
   const [paymentTarget, setPaymentTarget] = useState<CommerceRow>();
+  const paymentPending = useRef(false);
   const [submitting, setSubmitting] = useState(false);
 
   const loadCommerce = async () => {
@@ -487,7 +489,7 @@ export default function CommerceWorkspace({
         },
       ],
       listPrice: '0',
-      owner: DEFAULT_ACTOR,
+      owner: initialState?.currentUser?.username,
       status: 'active',
       taxRate: '0',
       unit: 'unit',
@@ -504,8 +506,8 @@ export default function CommerceWorkspace({
   };
 
   const openPayment = (row: CommerceRow) => {
+    if (paymentPending.current) return;
     paymentForm.resetFields();
-    paymentForm.setFieldsValue({ actor: DEFAULT_ACTOR, amount: '0' });
     setPaymentTarget(row);
   };
 
@@ -596,13 +598,16 @@ export default function CommerceWorkspace({
   };
 
   const submitPayment = async () => {
-    if (!paymentTarget) return;
-    const values = await paymentForm.validateFields();
+    if (!paymentTarget || paymentPending.current) return;
+    // Claim the submission before async validation, including same-tick clicks.
+    paymentPending.current = true;
     setSubmitting(true);
     try {
+      const values = await paymentForm.validateFields().catch(() => undefined);
+      if (!values) return;
       await recordOpenCoreBusinessReceivablePayment(paymentTarget.id, {
-        actor: optionalText(values, 'actor'),
         amount: textValue(values, 'amount'),
+        expectedPaidAmount: textValue(paymentTarget, 'paidAmount'),
       });
       message.success(
         formatMessage(
@@ -613,15 +618,12 @@ export default function CommerceWorkspace({
       closePayment();
       await reloadCommerce();
     } catch (error: unknown) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : formatMessage(
-              commerceMessageId('messages.actionFailed'),
-              'Commerce action failed.',
-            ),
-      );
+      message.error(formatRequestErrorMessage(error));
+      // Refresh the list after an ambiguous response. Retries of the open form
+      // still carry the original total, so an accepted request cannot be replayed.
+      await reloadCommerce();
     } finally {
+      paymentPending.current = false;
       setSubmitting(false);
     }
   };
@@ -1173,7 +1175,7 @@ export default function CommerceWorkspace({
       />
 
       <Modal
-        destroyOnClose
+        destroyOnHidden
         okButtonProps={{ loading: submitting }}
         onCancel={closeEntityModal}
         onOk={() => void submitEntity()}
@@ -1205,9 +1207,12 @@ export default function CommerceWorkspace({
       </Modal>
 
       <Modal
-        destroyOnClose
+        destroyOnHidden
         okButtonProps={{ loading: submitting }}
-        onCancel={closePayment}
+        cancelButtonProps={{ disabled: submitting }}
+        onCancel={() => {
+          if (!paymentPending.current) closePayment();
+        }}
         onOk={() => void submitPayment()}
         open={Boolean(paymentTarget)}
         title={formatMessage(
@@ -1216,19 +1221,30 @@ export default function CommerceWorkspace({
         )}
         width={520}
       >
-        <Form form={paymentForm} layout="vertical">
+        <Typography.Paragraph>
+          <strong>{getString(paymentTarget, 'name')}</strong>
+          <br />
+          {formatMessage(commerceMessageId('fields.paidAmount'), 'Paid')}{' '}
+          {getString(paymentTarget, 'paidAmount')} /{' '}
+          {getString(paymentTarget, 'amount')}{' '}
+          {getString(paymentTarget, 'currency')}
+        </Typography.Paragraph>
+        <Form form={paymentForm} layout="vertical" disabled={submitting}>
           <Form.Item
             label={formatMessage(commerceMessageId('fields.amount'), 'Amount')}
             name="amount"
-            rules={[{ required: true }]}
+            rules={[
+              {
+                required: true,
+                pattern: /^(?!0+(?:\.0+)?$)\d{1,16}(?:\.\d{1,2})?$/,
+                message: formatMessage(
+                  'error.BUSINESS_COMMERCE_AMOUNT_INVALID',
+                  'Enter a positive amount with up to two decimal places.',
+                ),
+              },
+            ]}
           >
-            <Input />
-          </Form.Item>
-          <Form.Item
-            label={formatMessage(commerceMessageId('fields.actor'), 'Actor')}
-            name="actor"
-          >
-            <Input />
+            <Input inputMode="decimal" autoComplete="off" />
           </Form.Item>
         </Form>
       </Modal>

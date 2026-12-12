@@ -2,7 +2,7 @@
 
 import { createHmac } from 'node:crypto';
 import http from 'node:http';
-import net from 'node:net';
+import { startSmokeSmtpServer } from './smtp';
 
 import {
   HttpStatusError,
@@ -20,6 +20,10 @@ const apiRequest = smoke.apiRequest as any;
 const request = smoke.request as any;
 
 const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const fixtureUserId = `notice_target_${runId}`;
+const fixtureUsername = `nt_${runId}`;
+const fixtureEmail = `notice-${runId}@example.test`;
+const fixtureMobile = '+12025550174';
 const noticeTitles = [
   `OpenCore Smoke Notice ${runId}`,
   `OpenCore Smoke Notice Mark All ${runId}`,
@@ -296,6 +300,63 @@ async function main() {
       'global template test delivery records',
     );
 
+    // Keep every external delivery on an isolated profile. An admin broadcast
+    // could include other users whose real contact details must never be used.
+    const prisma = getSmokePrisma();
+    await prisma.user.create({
+      data: {
+        id: fixtureUserId,
+        username: fixtureUsername,
+        displayName: 'Notice delivery test recipient',
+        enabled: true,
+        passwordHash: 'no-login-for-notice-smoke',
+        tenantMemberships: {
+          create: { tenantId: 'tenant_root', status: 'active' },
+        },
+      },
+    });
+    const { notice: targetedNotice } = await apiRequest(
+      `/core/notices/templates/${encodeURIComponent(templateCode)}/test-send`,
+      {
+        method: 'POST',
+        body: {
+          createdBy: username,
+          recipientUserId: fixtureUserId,
+          templateParams: {
+            owner: 'Ops',
+            service: fixtureUsername,
+            time: '09:00 UTC',
+          },
+        },
+      },
+    );
+    createdNoticeIds.push(
+      assertString(targetedNotice.id, 'targeted notice id'),
+    );
+    await apiRequest(
+      `/core/notices/inbox/${encodeURIComponent(targetedNotice.id)}`,
+      { expected: [404] },
+    );
+    await apiRequest('/core/notices/inbox/read', {
+      method: 'POST',
+      expected: [404],
+      body: { ids: [targetedNotice.id] },
+    });
+    for (const channel of ['mail', 'sms']) {
+      await apiRequest(
+        `/core/notices/${encodeURIComponent(targetedNotice.id)}/dispatch`,
+        {
+          method: 'POST',
+          expected: [400],
+          body: { channel },
+        },
+      );
+    }
+    await prisma.user.update({
+      where: { id: fixtureUserId },
+      data: { email: fixtureEmail, mobile: fixtureMobile },
+    });
+
     const disabledTemplate = await apiRequest(
       `/core/notices/templates/${encodeURIComponent(templateCode)}`,
       {
@@ -508,11 +569,16 @@ async function main() {
       method: 'PATCH',
     });
     const mailDispatchResult = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/dispatch`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/dispatch`,
       {
         method: 'POST',
         body: { channel: 'mail' },
       },
+    );
+    assertEqual(
+      mailDispatchResult.totalRecipientCount,
+      1,
+      'private mail recipient count',
     );
     assertEqual(mailDispatchResult.channel, 'mail', 'mail dispatch channel');
     assertEqual(
@@ -531,7 +597,7 @@ async function main() {
       'mail dispatch pending count',
     );
     await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries/execute`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries/execute`,
       {
         method: 'POST',
         expected: [400],
@@ -541,8 +607,21 @@ async function main() {
     await apiRequest('/integrations/providers/mail.sandbox/enable', {
       method: 'PATCH',
     });
+    // Removing an address after dispatch must block a stale queued target.
+    await prisma.user.update({
+      where: { id: fixtureUserId },
+      data: { email: null },
+    });
+    await apiRequest(
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries/execute`,
+      { method: 'POST', expected: [400], body: { channel: 'mail' } },
+    );
+    await prisma.user.update({
+      where: { id: fixtureUserId },
+      data: { email: fixtureEmail },
+    });
     const mailExecuteResult = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries/execute`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries/execute`,
       {
         method: 'POST',
         body: { channel: 'mail' },
@@ -565,18 +644,22 @@ async function main() {
       'mail execute pending count',
     );
     const mailDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=mail&providerStatus=pending&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=mail&providerStatus=pending&username=${encodeURIComponent(fixtureUsername)}`,
     );
     const mailDelivery = assertPageItemsContainDelivery(
       mailDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'pending',
       'mail queued notice delivery provider records',
       { channel: 'mail', provider: 'mail.sandbox' },
     );
-    assertString(mailDelivery.recipient, 'mail delivery recipient');
+    assertEqual(
+      mailDelivery.recipient,
+      fixtureEmail,
+      'mail delivery recipient',
+    );
     assertString(
       mailDelivery.providerMessageId,
       'mail delivery provider message id',
@@ -586,17 +669,17 @@ async function main() {
     );
     const noticeMailOutbox = assertOutboxContainsNotice(
       mailOutboxPage,
-      draftNotice.id,
+      targetedNotice.id,
       mailDelivery.providerMessageId,
       'mail notice integration outbox',
     );
     assertEqual(
       noticeMailOutbox.subject,
-      draftNotice.title,
+      targetedNotice.title,
       'mail notice integration outbox subject',
     );
     const repeatMailExecuteResult = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries/execute`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries/execute`,
       {
         method: 'POST',
         body: { channel: 'mail' },
@@ -668,11 +751,11 @@ async function main() {
       'mail provider diagnostics actions',
     );
     const failedMailDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=mail&providerStatus=failed&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=mail&providerStatus=failed&username=${encodeURIComponent(fixtureUsername)}`,
     );
     assertPageItemsContainDelivery(
       failedMailDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'failed',
@@ -686,11 +769,11 @@ async function main() {
     assertEqual(retriedMailOutbox.status, 'queued', 'mail outbox retry status');
     assertEqual(retriedMailOutbox.error, undefined, 'mail outbox retry error');
     const retriedMailDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=mail&providerStatus=pending&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=mail&providerStatus=pending&username=${encodeURIComponent(fixtureUsername)}`,
     );
     assertPageItemsContainDelivery(
       retriedMailDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'pending',
@@ -763,11 +846,11 @@ async function main() {
     assertEqual(sentMailOutbox.status, 'sent', 'mail outbox sent status');
     assertString(sentMailOutbox.sentAt, 'mail outbox sentAt');
     const sentMailDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=mail&providerStatus=sent&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=mail&providerStatus=sent&username=${encodeURIComponent(fixtureUsername)}`,
     );
     assertPageItemsContainDelivery(
       sentMailDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'sent',
@@ -859,7 +942,7 @@ async function main() {
       method: 'POST',
       body: {
         providerCode: smtpProviderCode,
-        recipient: 'admin@example.test',
+        recipient: fixtureEmail,
         subject: `SMTP smoke subject ${runId}`,
         attachments: [
           {
@@ -946,6 +1029,22 @@ async function main() {
       plainStartTlsCommandsBefore,
       'Mail SMTP plain delivery skips STARTTLS',
     );
+    const mailTestSend = await apiRequest('/integrations/mail/test-send', {
+      method: 'POST',
+      body: {
+        providerCode: smtpProviderCode,
+        recipient: fixtureEmail,
+        templateCode: 'mail.welcome',
+        payload: { name: runId },
+      },
+    });
+    assertEqual(mailTestSend.status, 'sent', 'SMTP test-send status');
+    assertString(mailTestSend.message.sentAt, 'SMTP test-send timestamp');
+    assertStringIncludes(
+      smtpServer.messages.join('\n'),
+      `Welcome ${runId}`,
+      'SMTP test-send received',
+    );
     await smtpServer.close();
     smtpServer = undefined;
 
@@ -953,11 +1052,16 @@ async function main() {
       method: 'PATCH',
     });
     const smsDispatchResult = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/dispatch`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/dispatch`,
       {
         method: 'POST',
         body: { channel: 'sms' },
       },
+    );
+    assertEqual(
+      smsDispatchResult.totalRecipientCount,
+      1,
+      'private SMS recipient count',
     );
     assertEqual(smsDispatchResult.channel, 'sms', 'SMS dispatch channel');
     assertEqual(
@@ -966,7 +1070,7 @@ async function main() {
       'SMS dispatch provider',
     );
     const smsExecuteResult = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries/execute`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries/execute`,
       {
         method: 'POST',
         body: { channel: 'sms' },
@@ -979,11 +1083,11 @@ async function main() {
     );
     assertEqual(smsExecuteResult.sentCount, 0, 'SMS execute sent count');
     const smsDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=sms&providerStatus=pending&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=sms&providerStatus=pending&username=${encodeURIComponent(fixtureUsername)}`,
     );
     const smsDelivery = assertPageItemsContainDelivery(
       smsDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'pending',
@@ -994,12 +1098,13 @@ async function main() {
       smsDelivery.providerMessageId,
       'SMS delivery provider message id',
     );
+    assertEqual(smsDelivery.recipient, fixtureMobile, 'SMS delivery recipient');
     const smsOutboxPage = await apiRequest(
       '/integrations/sms/outbox?status=queued&providerCode=sms.sandbox',
     );
     assertOutboxContainsNotice(
       smsOutboxPage,
-      draftNotice.id,
+      targetedNotice.id,
       smsDelivery.providerMessageId,
       'SMS notice integration outbox',
     );
@@ -1066,22 +1171,50 @@ async function main() {
       1,
       'SMS schedule attempted count',
     );
-    assertNumberAtLeast(
-      processedSmsOutbox.sentCount,
-      1,
-      'SMS schedule sent count',
+    assertEqual(processedSmsOutbox.sentCount, 0, 'SMS sandbox cannot deliver');
+    assertEqual(
+      processedSmsOutbox.failedCount,
+      processedSmsOutbox.attemptedCount,
+      'SMS sandbox failures',
     );
-    assertEqual(processedSmsOutbox.failedCount, 0, 'SMS schedule failed count');
+    const failedSandbox = await apiRequest(
+      `/integrations/sms/outbox/${encodeURIComponent(smsDelivery.providerMessageId)}`,
+    );
+    assertEqual(
+      failedSandbox.status,
+      'failed',
+      'SMS retry reports sandbox failure',
+    );
+    assertStringIncludes(
+      failedSandbox.error,
+      'Sandbox',
+      'SMS retry explains missing provider',
+    );
+    // Exercise the explicit delivery receipt separately from the adapter result.
+    await apiRequest('/integrations/sms/outbox/callback', {
+      method: 'POST',
+      body: {
+        providerCode: 'sms.sandbox',
+        messageId: smsDelivery.providerMessageId,
+        status: 'sent',
+        signature: signOutboxCallback({
+          channel: 'sms',
+          providerCode: 'sms.sandbox',
+          messageId: smsDelivery.providerMessageId,
+          status: 'sent',
+        }),
+      },
+    });
     const sentSmsOutbox = await apiRequest(
       `/integrations/sms/outbox/${encodeURIComponent(smsDelivery.providerMessageId)}`,
     );
     assertEqual(sentSmsOutbox.status, 'sent', 'SMS outbox sent status');
     const sentSmsDeliveryPage = await apiRequest(
-      `/core/notices/${encodeURIComponent(draftNotice.id)}/deliveries?channel=sms&providerStatus=sent&username=${encodeURIComponent(username)}`,
+      `/core/notices/${encodeURIComponent(targetedNotice.id)}/deliveries?channel=sms&providerStatus=sent&username=${encodeURIComponent(fixtureUsername)}`,
     );
     assertPageItemsContainDelivery(
       sentSmsDeliveryPage,
-      username,
+      fixtureUsername,
       'delivered',
       false,
       'sent',
@@ -1152,7 +1285,7 @@ async function main() {
       body: {
         providerCode: smsHttpProviderCode,
         templateCode: 'sms.otp',
-        recipient: '+15559876543',
+        recipient: fixtureMobile,
         payload: { code: '872341' },
       },
     });
@@ -1215,6 +1348,22 @@ async function main() {
       sentSmsHttpOutbox.status,
       'sent',
       'SMS HTTP outbox sent status',
+    );
+    const smsTestSend = await apiRequest('/integrations/sms/test-send', {
+      method: 'POST',
+      body: {
+        providerCode: smsHttpProviderCode,
+        recipient: fixtureMobile,
+        templateCode: 'sms.otp',
+        payload: { code: '357238' },
+      },
+    });
+    assertEqual(smsTestSend.status, 'sent', 'HTTP SMS test-send status');
+    assertString(smsTestSend.message.sentAt, 'HTTP SMS test-send timestamp');
+    assertStringIncludes(
+      JSON.stringify(smsHttpServer.requests.at(-1)?.body),
+      '357238',
+      'HTTP SMS test-send received',
     );
     await smsHttpServer.close();
     smsHttpServer = undefined;
@@ -1360,6 +1509,7 @@ async function main() {
     await cleanupCreatedNotices();
     await assertForeignTenantNoticePreserved();
     await cleanupForeignTenantNotice();
+    await cleanupFixtureUser();
     await disconnectSmokePrisma();
 
     console.log(
@@ -1375,6 +1525,8 @@ async function main() {
           'core.notice.realtime.auth-required',
           'auth.login',
           'core.notice.foreign-hidden',
+          'core.notice.private-recipient-only',
+          'core.notice.real-profile-contact-required',
           'core.notice.foreign-preserved',
           'core.notice.realtime.snapshot',
           'core.notice.realtime.read-event',
@@ -1446,6 +1598,7 @@ async function main() {
     await cleanupCreatedTemplates().catch(() => undefined);
     await cleanupCreatedNotices().catch(() => undefined);
     await cleanupForeignTenantNotice().catch(() => undefined);
+    await cleanupFixtureUser().catch(() => undefined);
     await disconnectSmokePrisma().catch(() => undefined);
     console.error(
       JSON.stringify({
@@ -1460,6 +1613,10 @@ async function main() {
 }
 
 void main();
+
+async function cleanupFixtureUser() {
+  await getSmokePrisma().user.deleteMany({ where: { id: fixtureUserId } });
+}
 
 async function seedForeignTenantNotice(userId, displayName) {
   await cleanupForeignTenantNotice();
@@ -1818,96 +1975,6 @@ function readHttpRequestBody(request: http.IncomingMessage) {
     request.on('error', reject);
     request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
   });
-}
-
-async function startSmokeSmtpServer({ password, username }: any) {
-  const messages: string[] = [];
-  const commands: string[] = [];
-  const server = net.createServer((socket) => {
-    socket.setEncoding('utf8');
-    let buffer = '';
-    let dataMode = false;
-    let dataLines: string[] = [];
-    let authenticated = false;
-
-    const write = (line) => socket.write(`${line}\r\n`);
-    write('220 opencore-smoke ESMTP');
-
-    socket.on('data', (chunk) => {
-      buffer += chunk;
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? '';
-
-      for (const rawLine of lines) {
-        const line = rawLine.replace(/\r$/, '');
-        if (dataMode) {
-          if (line === '.') {
-            messages.push(dataLines.join('\n'));
-            dataLines = [];
-            dataMode = false;
-            write('250 queued');
-          } else {
-            dataLines.push(line.startsWith('..') ? line.slice(1) : line);
-          }
-          continue;
-        }
-
-        const upper = line.toUpperCase();
-        commands.push(upper);
-        if (upper.startsWith('EHLO') || upper.startsWith('HELO')) {
-          write('250-opencore-smoke');
-          write('250 AUTH PLAIN LOGIN');
-        } else if (upper === 'STARTTLS') {
-          write('454 TLS not available');
-        } else if (upper.startsWith('AUTH PLAIN')) {
-          const encoded = line.split(/\s+/)[2] ?? '';
-          const decoded = Buffer.from(encoded, 'base64').toString('utf8');
-          authenticated = decoded === `\u0000${username}\u0000${password}`;
-          write(
-            authenticated
-              ? '235 authentication successful'
-              : '535 authentication failed',
-          );
-        } else if (upper.startsWith('MAIL FROM')) {
-          write(
-            authenticated ? '250 sender ok' : '530 authentication required',
-          );
-        } else if (upper.startsWith('RCPT TO')) {
-          write('250 recipient ok');
-        } else if (upper === 'DATA') {
-          dataMode = true;
-          dataLines = [];
-          write('354 end with <CR><LF>.<CR><LF>');
-        } else if (upper === 'RSET' || upper === 'NOOP') {
-          write('250 ok');
-        } else if (upper === 'QUIT') {
-          write('221 bye');
-          socket.end();
-        } else {
-          write('250 ok');
-        }
-      }
-    });
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen({ host: '127.0.0.1', port: 0 }, () => resolve());
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    throw new Error('Smoke SMTP server address is unavailable');
-  }
-
-  return {
-    commands,
-    messages,
-    port: address.port,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      }),
-  };
 }
 
 function countSmtpCommands(server, command) {

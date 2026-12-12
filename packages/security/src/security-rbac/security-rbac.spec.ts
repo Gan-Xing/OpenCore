@@ -1,6 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
+import { getRequestContext, runWithRequestContext } from '@opencore/core';
 import 'reflect-metadata';
 import { SecurityAuthUserRepository } from '../security-auth/security-auth.repository';
 import {
@@ -57,7 +58,18 @@ describe('@opencore/security security-rbac', () => {
     );
     const request = createRequest(adminToken);
 
-    await expect(guard.canActivate(createContext(request))).resolves.toBe(true);
+    await runWithRequestContext(
+      { requestId: 'request', traceId: 'trace' },
+      async () => {
+        await expect(guard.canActivate(createContext(request))).resolves.toBe(
+          true,
+        );
+        expect(getRequestContext()?.actorUsername).toBe('admin');
+        expect(getRequestContext()?.actorPermissionCodes).toContain(
+          'core:user:read',
+        );
+      },
+    );
     expect(request.user).toEqual(
       expect.objectContaining({ username: 'admin' }),
     );

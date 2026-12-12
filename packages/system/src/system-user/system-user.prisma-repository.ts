@@ -1,3 +1,10 @@
+import { getRequestContext } from '@opencore/core';
+import {
+  assignTenantRoleUsers,
+  changeTenantEmployeeStatus,
+  createTenantEmployee,
+  updateTenantEmployee,
+} from './tenant-directory';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@opencore/database';
 import type {
@@ -56,6 +63,14 @@ type PrismaUserWithRoles = {
   enabled: boolean;
   forcePasswordChange?: boolean;
   avatarUrl?: string | null;
+  tenantMemberships?: Array<{
+    isOwner: boolean;
+    status: string;
+    deptId: string | null;
+    dept: { name: string } | null;
+    roles: Array<{ role: { code: string; name: string } }>;
+    posts: Array<{ post: { code: string; name: string } }>;
+  }>;
   avatarStorageKey?: string | null;
   avatarMimeType?: string | null;
   avatarSizeBytes?: number | null;
@@ -82,6 +97,29 @@ const SYSTEM_USER_IDS = new Set(['user_admin']);
 const SYSTEM_USERNAMES = new Set(['admin']);
 const ROOT_TENANT_ID = 'tenant_root';
 
+function currentTenantId(): string {
+  return getRequestContext()?.tenantId ?? ROOT_TENANT_ID;
+}
+
+function directoryScope() {
+  return {
+    tenantId: currentTenantId(),
+    status: { in: ['active', 'suspended'] },
+  };
+}
+
+function userRelations() {
+  const organization = {
+    dept: true,
+    roles: { include: { role: true } },
+    posts: { include: { post: true } },
+  } as const;
+  return {
+    ...organization,
+    tenantMemberships: { where: directoryScope(), include: organization },
+  };
+}
+
 @Injectable()
 export class PrismaSystemUserRepository extends SystemUserRepository {
   constructor(private readonly prisma: PrismaService) {
@@ -96,19 +134,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const users = await this.prisma.user.findMany({
       where,
       orderBy: createListUsersOrderBy(filters),
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      include: userRelations(),
     });
 
     return this.attachLastLoginSummaries(users.map(toSystemUserSummaryRecord));
@@ -126,19 +152,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
         orderBy: createListUsersOrderBy(filters),
         skip: (filters.page - 1) * filters.pageSize,
         take: filters.pageSize,
-        include: {
-          dept: true,
-          roles: {
-            include: {
-              role: true,
-            },
-          },
-          posts: {
-            include: {
-              post: true,
-            },
-          },
-        },
+        include: userRelations(),
       }),
     ]);
 
@@ -187,6 +201,12 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
       );
     }
 
+    const tenantId = currentTenantId();
+    if (tenantId !== ROOT_TENANT_ID) {
+      await this.assertUniqueContact(undefined, input.mobile, input.email);
+      const id = await createTenantEmployee(this.prisma, tenantId, input);
+      return this.getUser(id);
+    }
     await this.assertRolesExist(input.roleCodes);
     await this.assertDeptExists(input.deptId);
     await this.assertPostsExist(input.postCodes);
@@ -227,24 +247,12 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
           })),
         },
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      select: { id: true },
     });
 
     await this.syncRootTenantMembershipForUser(user.id);
 
-    return toSystemUserSummaryRecord(user);
+    return this.getUser(user.id);
   }
 
   async updateUser(
@@ -258,6 +266,11 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
 
     assertSystemUserMutable(existing);
 
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await this.assertUniqueContact(id, input.mobile, input.email);
+      await updateTenantEmployee(this.prisma, currentTenantId(), id, input);
+      return this.getUser(id);
+    }
     if (input.roleCodes !== undefined) {
       await this.assertRolesExist(input.roleCodes);
     }
@@ -318,24 +331,12 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
               },
             }),
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      select: { id: true },
     });
 
     await this.syncRootTenantMembershipForUser(user.id);
 
-    return toSystemUserSummaryRecord(user);
+    return this.getUser(user.id);
   }
 
   async updateUserProfile(
@@ -353,19 +354,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
         email: input.email,
         gender: input.gender,
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      include: userRelations(),
     });
 
     return toSystemUserSummaryRecord(user);
@@ -385,19 +374,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
         passwordHash: hashSystemUserPassword(input.newPassword),
         forcePasswordChange: false,
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      include: userRelations(),
     });
 
     return toSystemUserSummaryRecord(user);
@@ -417,19 +394,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
         avatarSizeBytes: input.avatarSizeBytes,
         avatarUpdatedAt: new Date(input.avatarUpdatedAt),
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      include: userRelations(),
     });
 
     return toSystemUserSummaryRecord(user);
@@ -446,19 +411,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
         avatarSizeBytes: null,
         avatarUpdatedAt: null,
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      include: userRelations(),
     });
 
     return toSystemUserSummaryRecord(user);
@@ -469,6 +422,15 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
 
     assertSystemUserMutable(user);
 
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await changeTenantEmployeeStatus(
+        this.prisma,
+        currentTenantId(),
+        [id],
+        'left',
+      );
+      return { deleted: true };
+    }
     await this.prisma.userRole.deleteMany({ where: { userId: id } });
     await this.prisma.userPost.deleteMany({ where: { userId: id } });
     await this.prisma.user.delete({ where: { id } });
@@ -481,11 +443,20 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const input = normalizeBatchSetUserStatusInput(body);
     const users = await this.findMutableBatchUsersByIds(input.userIds);
 
-    await this.prisma.user.updateMany({
-      where: { id: { in: [...input.userIds] } },
-      data: { enabled: input.enabled },
-    });
-    await this.syncRootTenantMembershipsForUsers(input.userIds);
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await changeTenantEmployeeStatus(
+        this.prisma,
+        currentTenantId(),
+        input.userIds,
+        input.enabled ? 'active' : 'suspended',
+      );
+    } else {
+      await this.prisma.user.updateMany({
+        where: { id: { in: [...input.userIds] } },
+        data: { enabled: input.enabled },
+      });
+      await this.syncRootTenantMembershipsForUsers(input.userIds);
+    }
 
     return {
       affected: users.length,
@@ -501,18 +472,26 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const input = normalizeBatchDeleteUsersInput(body);
     const users = await this.findMutableBatchUsersByIds(input.userIds);
 
-    await this.prisma.$transaction([
-      this.prisma.userRole.deleteMany({
-        where: { userId: { in: [...input.userIds] } },
-      }),
-      this.prisma.userPost.deleteMany({
-        where: { userId: { in: [...input.userIds] } },
-      }),
-      this.prisma.user.deleteMany({
-        where: { id: { in: [...input.userIds] } },
-      }),
-    ]);
-
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await changeTenantEmployeeStatus(
+        this.prisma,
+        currentTenantId(),
+        input.userIds,
+        'left',
+      );
+    } else {
+      await this.prisma.$transaction([
+        this.prisma.userRole.deleteMany({
+          where: { userId: { in: [...input.userIds] } },
+        }),
+        this.prisma.userPost.deleteMany({
+          where: { userId: { in: [...input.userIds] } },
+        }),
+        this.prisma.user.deleteMany({
+          where: { id: { in: [...input.userIds] } },
+        }),
+      ]);
+    }
     return {
       affected: users.length,
       userIds: users.map((user) => user.id),
@@ -539,6 +518,12 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const roleCodes = normalizeAssignUserRolesInput(body);
 
     assertSystemUserMutable(existing);
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await updateTenantEmployee(this.prisma, currentTenantId(), id, {
+        roleCodes,
+      });
+      return this.getUserRoleAssignment(id);
+    }
     await this.assertRolesExist(roleCodes);
 
     const user = await this.prisma.user.update({
@@ -558,28 +543,25 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
           })),
         },
       },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
-      },
+      select: { id: true },
     });
     await this.syncRootTenantMembershipForUser(user.id);
 
-    return createUserRoleAssignment(toSystemUserSummaryRecord(user));
+    return this.getUserRoleAssignment(user.id);
   }
 
   async assignRoleUsers(roleCode: string, body: AssignRoleUsersDto) {
     const roleId = await this.findRoleIdByCode(roleCode);
     const userIds = normalizeAssignRoleUsersInput(body);
+    if (currentTenantId() !== ROOT_TENANT_ID) {
+      await assignTenantRoleUsers(
+        this.prisma,
+        currentTenantId(),
+        roleCode,
+        userIds,
+      );
+      return this.getRoleUserAssignment(roleCode);
+    }
     await this.assertUsersAssignable(userIds);
     const existingAssignments = await this.prisma.userRole.findMany({
       where: { roleId },
@@ -713,21 +695,17 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
   }
 
   private async findUserEntityById(id: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
+    const context = getRequestContext();
+    const visitingSelf =
+      context?.accessMode === 'platform-visit' && context.actorUserId === id;
+    const user = await this.prisma.user.findFirst({
+      where: {
+        id,
+        tenantMemberships: visitingSelf
+          ? undefined
+          : { some: directoryScope() },
       },
+      include: userRelations(),
     });
 
     if (!user) {
@@ -747,7 +725,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const role = await this.prisma.role.findUnique({
       where: {
         tenantId_code: {
-          tenantId: ROOT_TENANT_ID,
+          tenantId: currentTenantId(),
           code,
         },
       },
@@ -773,20 +751,11 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     }
 
     const users = await this.prisma.user.findMany({
-      where: { id: { in: [...userIds] } },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
+      where: {
+        id: { in: [...userIds] },
+        tenantMemberships: { some: directoryScope() },
       },
+      include: userRelations(),
     });
     const usersById = new Map(
       users.map((user) => [user.id, toSystemUserSummaryRecord(user)]),
@@ -818,20 +787,11 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     userIds: readonly string[],
   ): Promise<SystemUserSummaryRecord[]> {
     const users = await this.prisma.user.findMany({
-      where: { id: { in: [...userIds] } },
-      include: {
-        dept: true,
-        roles: {
-          include: {
-            role: true,
-          },
-        },
-        posts: {
-          include: {
-            post: true,
-          },
-        },
+      where: {
+        id: { in: [...userIds] },
+        tenantMemberships: { some: directoryScope() },
       },
+      include: userRelations(),
     });
     const usersById = new Map(
       users.map((user) => [user.id, toSystemUserSummaryRecord(user)]),
@@ -915,7 +875,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
 
   private async resolveDeptSubtreeIds(deptId: string): Promise<Set<string>> {
     const depts = await this.prisma.systemDept.findMany({
-      where: { tenantId: ROOT_TENANT_ID },
+      where: { tenantId: currentTenantId() },
       select: { id: true, parentId: true },
     });
     const target = depts.find((dept) => dept.id === deptId);
@@ -960,15 +920,40 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
   private async createListUsersWhere(
     filters: ReturnType<typeof normalizeListSystemUsersQuery>,
   ): Promise<PrismaUserWhereInput | undefined> {
-    const deptWhere = filters.deptId
-      ? {
-          deptId: {
-            in: [...(await this.resolveDeptSubtreeIds(filters.deptId))],
-          },
-        }
-      : undefined;
     const dataScopeWhere = createUserDataScopeWhere(filters.dataScope);
+    const departmentIds = filters.deptId
+      ? [...(await this.resolveDeptSubtreeIds(filters.deptId))]
+      : undefined;
     const directFilters: PrismaUserWhereInput[] = [
+      {
+        tenantMemberships: {
+          some: {
+            ...directoryScope(),
+            ...(filters.enabled === true ? { status: 'active' } : {}),
+            deptId: departmentIds ? { in: departmentIds } : undefined,
+            roles: filters.roleCode
+              ? {
+                  some: {
+                    role: {
+                      tenantId: currentTenantId(),
+                      code: filters.roleCode,
+                    },
+                  },
+                }
+              : undefined,
+            posts: filters.postCode
+              ? {
+                  some: {
+                    post: {
+                      tenantId: currentTenantId(),
+                      code: filters.postCode,
+                    },
+                  },
+                }
+              : undefined,
+          },
+        },
+      },
       filters.username
         ? {
             username: {
@@ -993,31 +978,18 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
       filters.email
         ? { email: { contains: filters.email, mode: 'insensitive' as const } }
         : {},
-      filters.enabled === undefined ? {} : { enabled: filters.enabled },
-      filters.roleCode
+      filters.enabled === false
         ? {
-            roles: {
-              some: {
-                role: {
-                  tenantId: ROOT_TENANT_ID,
-                  code: filters.roleCode,
+            OR: [
+              { enabled: false },
+              {
+                tenantMemberships: {
+                  some: { tenantId: currentTenantId(), status: 'suspended' },
                 },
               },
-            },
+            ],
           }
-        : {},
-      filters.postCode
-        ? {
-            posts: {
-              some: {
-                post: {
-                  tenantId: ROOT_TENANT_ID,
-                  code: filters.postCode,
-                },
-              },
-            },
-          }
-        : {},
+        : { enabled: filters.enabled },
       filters.createdFrom || filters.createdTo
         ? {
             createdAt: {
@@ -1027,19 +999,8 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
           }
         : {},
     ].filter((filter) => Object.keys(filter).length > 0);
-    const filterWhere =
-      directFilters.length > 0 ? { AND: directFilters } : undefined;
-    const filtersToApply = [deptWhere, dataScopeWhere, filterWhere].filter(
-      Boolean,
-    ) as PrismaUserWhereInput[];
-
-    if (filtersToApply.length === 0) {
-      return undefined;
-    }
-
-    return filtersToApply.length === 1
-      ? filtersToApply[0]
-      : { AND: filtersToApply };
+    if (dataScopeWhere) directFilters.push(dataScopeWhere);
+    return { AND: directFilters };
   }
 
   private async assertUniqueContact(
@@ -1088,6 +1049,7 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
     const usernames = users.map((user) => user.username);
     const loginLogs = (await this.prisma.loginLog.findMany({
       where: {
+        tenantId: currentTenantId(),
         username: { in: usernames },
         success: true,
       },
@@ -1149,6 +1111,8 @@ export class PrismaSystemUserRepository extends SystemUserRepository {
 function toSystemUserSummaryRecord(
   user: PrismaUserWithRoles,
 ): SystemUserSummaryRecord {
+  const membership = user.tenantMemberships?.[0];
+  const organization = membership ?? user;
   return {
     id: user.id,
     username: user.username,
@@ -1157,19 +1121,19 @@ function toSystemUserSummaryRecord(
     email: user.email ?? undefined,
     gender: user.gender ?? undefined,
     remark: user.remark ?? undefined,
-    roleCodes: user.roles.map((userRole) => userRole.role.code).sort(),
-    roleNames: user.roles.map((userRole) => userRole.role.name).sort(),
-    deptId: user.deptId ?? undefined,
-    deptName: user.dept?.name,
-    postCodes: user.posts.map((userPost) => userPost.post.code).sort(),
-    postNames: user.posts.map((userPost) => userPost.post.name).sort(),
+    roleCodes: organization.roles.map((userRole) => userRole.role.code).sort(),
+    roleNames: organization.roles.map((userRole) => userRole.role.name).sort(),
+    deptId: organization.deptId ?? undefined,
+    deptName: organization.dept?.name,
+    postCodes: organization.posts.map((userPost) => userPost.post.code).sort(),
+    postNames: organization.posts.map((userPost) => userPost.post.name).sort(),
     avatarUrl: user.avatarUrl ?? undefined,
     avatarMimeType: user.avatarMimeType ?? undefined,
     avatarSizeBytes: user.avatarSizeBytes ?? undefined,
     avatarUpdatedAt: user.avatarUpdatedAt?.toISOString(),
     forcePasswordChange: user.forcePasswordChange ?? false,
-    enabled: user.enabled,
-    system: isSystemUser(user),
+    enabled: user.enabled && (!membership || membership.status === 'active'),
+    system: isSystemUser(user) || Boolean(membership?.isOwner),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };
@@ -1227,8 +1191,11 @@ function createUserDataScopeWhere(
 
   if (dataScope.deptIds && dataScope.deptIds.length > 0) {
     filters.push({
-      deptId: {
-        in: [...dataScope.deptIds],
+      tenantMemberships: {
+        some: {
+          tenantId: currentTenantId(),
+          deptId: { in: [...dataScope.deptIds] },
+        },
       },
     });
   }

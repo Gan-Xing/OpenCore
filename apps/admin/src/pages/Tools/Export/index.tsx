@@ -1,4 +1,8 @@
-import { ReloadOutlined } from '@ant-design/icons';
+import {
+  buildCurrentPageCsv,
+  downloadCsv,
+} from '../../shared/CurrentPageExportButton';
+import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useIntl } from '@umijs/max';
 import type {
@@ -113,6 +117,7 @@ export default function ExportToolsPage() {
   };
 
   const createPreview = async (values: ExportPreviewFormValues) => {
+    setPlan(undefined);
     setPreviewLoading(true);
     try {
       const nextPlan = await createOpenCoreExportPreview({
@@ -346,6 +351,32 @@ export default function ExportToolsPage() {
             'Bounded row preview',
           )}
         >
+          <Button
+            disabled={!plan || previewLoading}
+            icon={<DownloadOutlined />}
+            onClick={() => {
+              if (!plan) return;
+              const keys = [
+                'resource',
+                'filename',
+                'format',
+                'scope',
+                'columns',
+                'rowCount',
+                'generatedAt',
+              ] as const;
+              const csv = buildCurrentPageCsv(
+                [{ ...plan, columns: plan.columns.join(',') }],
+                keys.map((key) => ({ dataIndex: key, title: key })),
+              );
+              downloadCsv('opencore-export-plan.csv', '\uFEFF' + csv);
+            }}
+          >
+            {formatMessage(
+              'pages.tools.export.planDownload',
+              'Download plan (1 CSV row, no business data)',
+            )}
+          </Button>
           <Descriptions bordered column={1}>
             <Descriptions.Item
               label={formatMessage(

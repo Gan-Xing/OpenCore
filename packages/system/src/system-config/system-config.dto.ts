@@ -79,6 +79,12 @@ export class SystemConfigRuntimeDto {
   adminTitle!: string;
 
   @ApiProperty({
+    example: '/logo.svg',
+    description: 'Bundled logo path or an inline PNG image.',
+  })
+  adminLogo!: string;
+
+  @ApiProperty({
     additionalProperties: { type: 'boolean' },
     example: { 'notice.inbox': true },
   })
