@@ -1,6 +1,8 @@
+import { parseArgs } from 'node:util';
 import type { OpenForgePlanFormat } from '@opencore/contracts';
 import {
   applyOpenForge,
+  applyOpenForgeStudio,
   buildDiffPlan,
   buildGeneratePlan,
   buildPreflightReport,
@@ -11,6 +13,7 @@ import {
   getOpenForgeGeneratorCoreStatus,
   listOpenForgeManifests,
   rollbackOpenForge,
+  rollbackOpenForgeStudio,
   runOpenForgeDoctor,
   showOpenForgeManifest,
 } from '@opencore/generator-core';
@@ -42,6 +45,7 @@ function printHelp(stdout: WritableStream): void {
       '  manifest  List or show OpenForge manifests',
       '  doctor    Check OpenForge workspace readiness without writing files',
       '  status    Print CLI wrapper and generator-core package status',
+      '  studio    Generate a typed business module from a Studio definition',
       '',
       'Apply and rollback writes require explicit --yes.',
       '',
@@ -113,6 +117,18 @@ export function runCli(
   stderr: WritableStream = process.stderr,
 ): OpenForgeCliResult {
   const [command] = argv;
+
+  if (command === 'studio') {
+    try {
+      return studio(argv.slice(1), stdout);
+    } catch (error) {
+      stderr.write(
+        (error instanceof Error ? error.message : 'Studio generation failed.') +
+          '\n',
+      );
+      return { exitCode: 1 };
+    }
+  }
 
   if (!command || command === '--help' || command === '-h') {
     printHelp(stdout);
@@ -240,6 +256,56 @@ export function runCli(
   stderr.write(`Unknown OpenForge command: ${command}\n`);
   stderr.write('Run --help to list available OpenForge commands.\n');
   return { exitCode: 1 };
+}
+
+function studio(input: string[], stdout: WritableStream): OpenForgeCliResult {
+  const [op, ...args] = input[0] === '--' ? input.slice(1) : input;
+  const usage =
+    'pnpm openforge:studio plan|diff|apply --schema PATH [--yes] or rollback --manifest PATH [--yes]';
+  if (op === '--help' || op === '-h') {
+    stdout.write(usage + '\n');
+    return { exitCode: 0 };
+  }
+  const { values, tokens } = parseArgs({
+    args,
+    tokens: true,
+    options: {
+      schema: { type: 'string' },
+      manifest: { type: 'string' },
+      yes: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+    },
+  });
+  if (
+    !['plan', 'diff', 'apply', 'rollback'].includes(op) ||
+    tokens.length !== Object.keys(values).length ||
+    (values.yes && (values['dry-run'] || op === 'plan' || op === 'diff')) ||
+    (op === 'rollback'
+      ? !values.manifest || values.schema !== undefined
+      : !values.schema || values.manifest !== undefined)
+  ) {
+    throw new Error(usage);
+  }
+  const yes = values.yes === true;
+  const mode = yes ? 'write' : 'dry-run';
+  const command = 'pnpm openforge:studio ' + op + (yes ? ' --yes' : '');
+  const result =
+    op === 'rollback'
+      ? rollbackOpenForgeStudio({
+          manifestPath: values.manifest ?? '',
+          mode,
+          yes,
+          command,
+        })
+      : applyOpenForgeStudio({
+          schemaPath: values.schema ?? '',
+          diff: op === 'diff',
+          mode,
+          yes,
+          command,
+        });
+  printJson(stdout, result);
+  return { exitCode: result.errors.length ? 1 : 0 };
 }
 
 if (require.main === module) {

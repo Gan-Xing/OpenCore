@@ -50,6 +50,7 @@ export class SecurityPermissionGuard implements CanActivate {
       accessMode: user.accessMode,
       actorUserId: user.id,
       actorUsername: user.username,
+      actorRoleCodes: user.roleCodes,
       actorPermissionCodes: user.permissionCodes,
       membershipId: user.activeMembership?.id,
       tenantId: user.activeTenant?.id,

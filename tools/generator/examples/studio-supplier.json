@@ -1,0 +1,28 @@
+{
+  "code": "supplier",
+  "name": "供应商台账",
+  "fields": [
+    {
+      "key": "supplier_no",
+      "label": "供应商编号",
+      "kind": "text",
+      "required": true,
+      "unique": true
+    },
+    { "key": "name", "label": "供应商名称", "kind": "text", "required": true },
+    {
+      "key": "category",
+      "label": "类别",
+      "kind": "select",
+      "required": true,
+      "options": ["parts", "equipment", "service"]
+    },
+    { "key": "notes", "label": "合作备注", "kind": "textarea" }
+  ],
+  "reports": [{ "name": "供应商类别统计", "groupBy": "category" }],
+  "scope": "all",
+  "steps": [],
+  "dependencies": [],
+  "readRoles": [],
+  "writeRoles": []
+}

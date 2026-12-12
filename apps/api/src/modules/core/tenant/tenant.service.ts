@@ -2169,6 +2169,18 @@ async function provisionTenantOwner(
     );
   }
   await assertTenantMemberCapacity(tx, tenantId);
+  // A full subscription has over a hundred grants. Resolve once and batch the
+  // joins so opening a company does not require one database round trip per grant.
+  const grants = await tx.permission.findMany({
+    where: { code: { in: permissions } },
+    select: { id: true, code: true },
+  });
+  if (grants.length !== new Set(permissions).size) {
+    throw tenantBadRequest(
+      'TENANT_OWNER_PLAN_INVALID',
+      'Some permissions of the selected plan are unavailable.',
+    );
+  }
   const ownerRole = await tx.role.create({
     data: {
       code: TENANT_OWNER_ROLE,
@@ -2176,34 +2188,31 @@ async function provisionTenantOwner(
       tenantId,
       system: true,
       dataScope: 'all',
-      permissions: {
-        create: permissions.map((code) => ({
-          permission: { connect: { code } },
-        })),
-      },
     },
     select: { id: true },
   });
-  const employeePermissions = permissions.filter((code) =>
-    [
-      'core:dashboard:read',
-      'collaboration:message:read',
-      'collaboration:notice:read',
-      'collaboration:todo:read',
-    ].includes(code),
-  );
-  await tx.role.create({
+  const employeeRole = await tx.role.create({
     data: {
       code: 'employee',
       name: '员工',
       tenantId,
       dataScope: 'self',
-      permissions: {
-        create: employeePermissions.map((code) => ({
-          permission: { connect: { code } },
-        })),
-      },
     },
+    select: { id: true },
+  });
+  const employeePermissions = new Set([
+    'core:dashboard:read',
+    'collaboration:message:read',
+    'collaboration:notice:read',
+    'collaboration:todo:read',
+  ]);
+  await tx.rolePermission.createMany({
+    data: [
+      ...grants.map(({ id }) => ({ roleId: ownerRole.id, permissionId: id })),
+      ...grants
+        .filter(({ code }) => employeePermissions.has(code))
+        .map(({ id }) => ({ roleId: employeeRole.id, permissionId: id })),
+    ],
   });
   const user = await tx.user.create({ data: owner, select: { id: true } });
   await tx.tenantMembership.create({

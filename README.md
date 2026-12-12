@@ -8,6 +8,8 @@ OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**
 
 ## 当前阶段
 
+[业务工作台](docs/development/business-studio.md) 已接入企业套餐、角色和审计。可在 `/tools/studio` 设计表单、管理台账、配置条件审批、分组汇总和导入导出。需要二次开发时，使用 [OpenForge Studio](docs/development/openforge-studio.md) 从同一份定义生成类型、客户端、服务端适配、React 页面和测试。
+
 当前已经完成：
 
 | 阶段   | 状态     | 说明                                                                                                                                                    |

@@ -879,6 +879,44 @@ export const moduleRegistry = [
     },
   },
   {
+    code: 'tool.studio',
+    title: 'Business Studio',
+    layer: 'tool',
+    priority: 'P1',
+    status: 'active',
+    stage: 'S9',
+    enabledByDefault: true,
+    description:
+      'Tenant business definitions, records, approvals and analytics.',
+    apiTags: ['Business Studio'],
+    permissions: definePermissions('tool', 'studio', 'Business Studio', 'S9', [
+      ...CRUD_PERMISSION_SEEDS,
+      { action: 'manage', title: 'Configure', dangerous: true },
+      { action: 'assign', title: 'Approve' },
+      { action: 'import', title: 'Import' },
+    ]),
+    menus: [
+      defineMenu(
+        'tools.studio',
+        'Business Studio',
+        '/tools/studio',
+        'tool:studio:read',
+        525,
+        'S9',
+      ),
+    ],
+    admin: {
+      basePath: '/tools/studio',
+      routes: [
+        {
+          path: '/tools/studio',
+          title: 'Business Studio',
+          permissionCode: 'tool:studio:read',
+        },
+      ],
+    },
+  },
+  {
     code: 'collaboration.message',
     title: 'Messages',
     layer: 'collaboration',

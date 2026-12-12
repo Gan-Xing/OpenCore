@@ -27,6 +27,7 @@ const SHELL_MODULE_CODES = [
   'tool.openapi',
   'tool.export',
   'tool.openforge',
+  'tool.studio',
   'collaboration.message',
   'collaboration.notice',
   'collaboration.todo',

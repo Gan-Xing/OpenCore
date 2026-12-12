@@ -1,0 +1,126 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(190px, 235px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.moduleList {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  max-height: min(64vh, 680px);
+  overflow: auto;
+}
+
+.module {
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  padding: 10px;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  display: grid;
+  gap: 4px;
+  &:hover,
+  &:focus-visible {
+    background: var(--studio-hover);
+  }
+  &[aria-pressed='true'] {
+    background: var(--studio-selected);
+    border-color: var(--studio-border);
+  }
+  strong {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  small {
+    font-size: 12px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    color: var(--studio-muted);
+  }
+  :global(.ant-tag) {
+    margin: 0;
+  }
+}
+
+.filters {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  > * {
+    min-width: 0;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  button {
+    height: auto;
+    padding: 0 5px;
+  }
+}
+
+.statGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 42px;
+}
+
+.wrap {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .moduleList {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+  }
+  .module {
+    width: 164px;
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+  .panel {
+    :global(.ant-card-body) {
+      padding: 14px;
+    }
+    :global(.ant-table-pagination) {
+      flex-wrap: wrap;
+    }
+    :global(.ant-btn) {
+      max-width: 100%;
+    }
+  }
+}
+@media (max-width: 480px) {
+  .filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .statGrid {
+    gap: 14px;
+  }
+}

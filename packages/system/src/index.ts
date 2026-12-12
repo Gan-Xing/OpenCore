@@ -1,3 +1,4 @@
+export * from './export-xlsx';
 export * from './system-config';
 export * from './system-dept';
 export * from './system-dict';

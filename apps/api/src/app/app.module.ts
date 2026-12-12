@@ -17,6 +17,7 @@ import { OperationsModule } from '../modules/monitor/operations/operations.modul
 import { RbacModule } from '../modules/core/rbac/rbac.module';
 import { SystemManagementModule } from '../modules/core/system-management/system-management.module';
 import { TenantFoundationModule } from '../modules/core/tenant/tenant.module';
+import { StudioModule } from '../modules/tool/studio/studio.module';
 import { ToolingModule } from '../modules/tool/tooling/tooling.module';
 import { HealthController } from './health.controller';
 
@@ -37,6 +38,7 @@ import { HealthController } from './health.controller';
     MonitoringModule,
     OperationsModule,
     ToolingModule,
+    StudioModule,
   ],
   controllers: [HealthController],
   providers: [

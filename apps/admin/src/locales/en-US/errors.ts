@@ -107,6 +107,10 @@ export default {
   'error.FILE_SIZE_INVALID': 'The file size must be positive.',
   'error.FILE_STORAGE_KEY_INVALID':
     'The storage object key must be a relative path.',
+  'error.STUDIO_CONFLICT': 'This item changed. Refresh before saving.',
+  'error.STUDIO_FORBIDDEN': 'You cannot perform this action.',
+  'error.STUDIO_INVALID': 'Check the module settings or the data you entered.',
+  'error.STUDIO_NOT_FOUND': 'The module or record is unavailable.',
   'error.SYSTEM_AUTH_USER_REQUIRED':
     'The current signed-in user is missing. Please sign in again.',
   'error.SYSTEM_AUTH_TENANT_REQUIRED':

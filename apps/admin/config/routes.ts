@@ -205,6 +205,12 @@ export default [
         hideInMenu: true,
       },
       {
+        name: 'studio',
+        path: '/tools/studio',
+        component: './Studio',
+        access: 'canReadStudio',
+      },
+      {
         name: 'openforge',
         path: '/tools/openforge',
         component: './Tools/OpenForge',

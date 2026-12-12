@@ -6,10 +6,6 @@
     "moduleResolution": "node10",
     "noImplicitAny": false,
     "noEmit": true,
-    "paths": {
-      "@opencore/module-registry": ["packages/module-registry/src/index.ts"],
-      "@opencore/sdk": ["packages/sdk/src/index.ts"]
-    },
     "types": ["node"]
   },
   "include": ["./**/*.ts"]

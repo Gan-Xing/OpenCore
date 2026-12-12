@@ -1,0 +1,492 @@
+import {
+  BarChartOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
+import type {
+  StudioAction,
+  StudioCatalog,
+  StudioField,
+  StudioModule,
+  StudioQuery,
+  StudioRecord,
+  StudioRecordStatus,
+} from '@opencore/sdk';
+import { useAccess, useIntl } from '@umijs/max';
+import {
+  Button,
+  Checkbox,
+  Empty,
+  Flex,
+  Grid,
+  Input,
+  message,
+  Popconfirm,
+  Select,
+  Table,
+  Typography,
+} from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { studio, token } from './client';
+import { type StudioText, useStudioText } from './messages';
+import {
+  Detail,
+  display,
+  Editor,
+  person,
+  Review,
+  ReviewStatus,
+} from './RecordDialogs';
+import { Report } from './Report';
+import { LoadFailure, useResource } from './resource';
+import { Sheets } from './Sheets';
+import styles from './studio.less';
+import { canChange, filterQuery } from './workspace';
+
+const statuses: StudioRecordStatus[] = [
+  'draft',
+  'pending',
+  'approved',
+  'returned',
+  'rejected',
+];
+type Props = { module: StudioModule; catalog: StudioCatalog };
+type Dialog =
+  | { kind: 'edit'; row?: StudioRecord }
+  | { kind: 'detail'; id: string }
+  | { kind: 'review'; row: StudioRecord; action: StudioAction };
+
+function fieldOptions(f: StudioField, t: StudioText) {
+  if (f.kind === 'boolean')
+    return [
+      { label: t('yes'), value: 'true' },
+      { label: t('no'), value: 'false' },
+    ];
+  if (f.kind === 'select')
+    return f.options?.map((value) => ({ label: value, value }));
+  return undefined;
+}
+
+function Filters({
+  fields,
+  hasApproval,
+  apply,
+}: {
+  fields: StudioField[];
+  hasApproval: boolean;
+  apply: (q: StudioQuery) => void;
+}) {
+  const t = useStudioText();
+  const { canApproveStudio } = useAccess();
+  const [filters, change] = useState<StudioQuery>({});
+  const field = fields.find((f) => f.key === filters.field);
+  const options = field && fieldOptions(field, t);
+  const missing = !!field && !filters.value?.trim();
+  const [attempted, attempt] = useState(false);
+  const run = (q: StudioQuery) => {
+    if (q.field && !q.value?.trim()) {
+      attempt(true);
+      return;
+    }
+    attempt(false);
+    apply(filterQuery(q));
+  };
+  const reset = () => {
+    change({});
+    run({});
+  };
+  return (
+    <Flex vertical gap="small">
+      <div className={styles.filters}>
+        <Input
+          allowClear
+          prefix={<SearchOutlined />}
+          aria-label={t('search')}
+          placeholder={t('search')}
+          maxLength={200}
+          data-testid="studio-filter-search"
+          value={filters.search ?? ''}
+          onChange={(e) => change({ ...filters, search: e.target.value })}
+          onPressEnter={() => run(filters)}
+        />
+        <Select
+          data-testid="studio-filter-field"
+          allowClear
+          aria-label={t('matchField')}
+          placeholder={t('matchField')}
+          value={filters.field}
+          options={fields.map((f) => ({ value: f.key, label: f.label }))}
+          onChange={(key) => {
+            attempt(false);
+            change({ ...filters, field: key, value: undefined });
+          }}
+        />
+        {options ? (
+          <Select
+            aria-label={t('exactValue')}
+            placeholder={t('exactValue')}
+            data-testid="studio-filter-value"
+            value={filters.value}
+            onChange={(value) => change({ ...filters, value })}
+            options={options}
+          />
+        ) : (
+          <Input
+            type={
+              field?.kind === 'date'
+                ? 'date'
+                : field?.kind === 'number'
+                  ? 'number'
+                  : 'text'
+            }
+            data-testid="studio-filter-value"
+            aria-label={t('exactValue')}
+            placeholder={t('exactValue')}
+            maxLength={5000}
+            allowClear
+            disabled={!field}
+            value={filters.value ?? ''}
+            onChange={(e) => change({ ...filters, value: e.target.value })}
+            onPressEnter={() => run(filters)}
+          />
+        )}
+        {hasApproval && (
+          <Select
+            allowClear
+            aria-label={t('status')}
+            placeholder={t('anyStatus')}
+            value={filters.status}
+            data-testid="studio-filter-status"
+            options={statuses.map((s) => ({ value: s, label: t(s) }))}
+            disabled={filters.assigned}
+            onChange={(status) => change({ ...filters, status })}
+          />
+        )}
+        <Flex wrap align="center" gap="small">
+          <Button
+            type="primary"
+            data-testid="studio-filter-apply"
+            onClick={() => run(filters)}
+          >
+            {t('apply')}
+          </Button>
+          <Button data-testid="studio-filter-reset" onClick={reset}>
+            {t('reset')}
+          </Button>
+        </Flex>
+      </div>
+      {attempted && missing && (
+        <Typography.Text type="danger">{t('requiredValue')}</Typography.Text>
+      )}
+      {canApproveStudio && hasApproval && (
+        <Checkbox
+          data-testid="studio-filter-assigned"
+          checked={!!filters.assigned}
+          onChange={(e) => {
+            const q = {
+              ...filters,
+              assigned: e.target.checked,
+              status: undefined,
+            };
+            change(q);
+            run(q);
+          }}
+        >
+          {t('assigned')}
+        </Checkbox>
+      )}
+    </Flex>
+  );
+}
+
+export function Records({ module, catalog }: Props) {
+  const { locale } = useIntl();
+  const access = useAccess();
+  const t = useStudioText();
+  const { lg } = Grid.useBreakpoint();
+  const [dialog, open] = useState<Dialog>();
+  const [showReport, setReport] = useState(false);
+  const [removing, setRemoving] = useState<string>();
+  const [query, search] = useState<StudioQuery>({ page: 1, pageSize: 20 });
+  const { fields, steps, scope } = module.definition;
+  const { data, loading, failed, retry } = useResource(
+    useCallback(
+      () => studio.list(token(), module.id, query),
+      [module.id, query],
+    ),
+  );
+  const endPage = Math.max(
+    1,
+    Math.ceil((data?.total ?? 0) / (query.pageSize ?? 20)),
+  );
+  useEffect(() => {
+    if (data && query.page && query.page > endPage)
+      search({ ...query, page: endPage });
+  }, [query, data, endPage]);
+  const reload = (first = false) => {
+    open(undefined);
+    search((q) => ({ ...q, page: first ? 1 : q.page }));
+  };
+  const remove = async (row: StudioRecord) => {
+    if (removing) return;
+    setRemoving(row.id);
+    try {
+      await studio.remove(token(), module.id, row.id, row.revision);
+      message.success(t('updated'));
+    } catch {
+      // The shared request handler shows the error. Refresh stale revisions as well.
+    } finally {
+      setRemoving(undefined);
+      reload();
+    }
+  };
+  const hasApproval =
+    steps.length > 0 ||
+    !!query.status ||
+    query.assigned === true ||
+    !!data?.items.some((r) => r.status !== 'draft');
+  const operations = (row: StudioRecord) => {
+    const owner = row.createdBy === catalog.userId;
+    const writable =
+      module.canWrite && (owner || scope === 'all' || access.canManageStudio);
+    const editable = writable && canChange(row.status);
+    const pending = row.status === 'pending';
+    const decision =
+      pending &&
+      access.canApproveStudio &&
+      row.steps[row.stepIndex]?.approverId === catalog.userId;
+    const review = (action: StudioAction) => (
+      <Button
+        key={action}
+        type="link"
+        danger={action === 'reject'}
+        data-testid={`studio-${action}`}
+        onClick={() => open({ kind: 'review', action, row })}
+      >
+        {t(action)}
+      </Button>
+    );
+    return (
+      <div className={styles.actions}>
+        <Button
+          type="link"
+          data-testid="studio-row-detail"
+          onClick={() => open({ kind: 'detail', id: row.id })}
+        >
+          {t('detail')}
+        </Button>
+        {editable && access.canUpdateStudioRecord && (
+          <Button
+            type="link"
+            data-testid="studio-row-edit"
+            onClick={() => open({ kind: 'edit', row })}
+          >
+            {t('edit')}
+          </Button>
+        )}
+        {editable &&
+          access.canUpdateStudioRecord &&
+          owner &&
+          steps.length > 0 &&
+          review('submit')}
+        {pending &&
+          writable &&
+          access.canUpdateStudioRecord &&
+          owner &&
+          review('withdraw')}
+        {decision && (['approve', 'return', 'reject'] as const).map(review)}
+        {editable && access.canDeleteStudioRecord && (
+          <Popconfirm
+            title={t('deleteConfirm')}
+            onConfirm={() => remove(row)}
+            okText={t('confirm')}
+            cancelText={t('cancel')}
+          >
+            <Button
+              data-testid="studio-row-delete"
+              type="link"
+              disabled={!!removing}
+              loading={removing === row.id}
+              danger
+            >
+              {t('delete')}
+            </Button>
+          </Popconfirm>
+        )}
+      </div>
+    );
+  };
+  // Keep the approval state beside the record identifier even on wide forms.
+  const fieldColumns = fields.map((f, i) => ({
+    key: `field-${f.key}`,
+    title: f.label,
+    ellipsis: true,
+    width: i === 0 ? 158 : f.kind === 'number' ? 120 : 140,
+    render: (_: unknown, row: StudioRecord) =>
+      i === 0 ? (
+        <Button
+          type="link"
+          style={{ padding: 0, maxWidth: '100%' }}
+          onClick={() => open({ kind: 'detail', id: row.id })}
+        >
+          <Typography.Text ellipsis style={{ color: 'inherit' }}>
+            {display(row.values[f.key], t)}
+          </Typography.Text>
+        </Button>
+      ) : (
+        display(row.values[f.key], t)
+      ),
+  }));
+  return (
+    <>
+      <Flex vertical gap="middle">
+        <Flex wrap justify="space-between" align="center" gap="small">
+          <Flex wrap align="center" gap="small">
+            <Typography.Text strong>
+              {t('records')} {data && ` · ${data.total}`}
+            </Typography.Text>
+            <Button
+              size="small"
+              type="text"
+              aria-label={t('refresh')}
+              title={t('refresh')}
+              icon={<ReloadOutlined />}
+              onClick={() => reload()}
+            />
+          </Flex>
+          <Flex wrap align="center" gap="small">
+            <Button
+              data-testid="studio-report"
+              icon={<BarChartOutlined />}
+              aria-pressed={showReport}
+              type={showReport ? 'primary' : 'default'}
+              onClick={() => setReport((s) => !s)}
+            >
+              {t('report')}
+            </Button>
+            <Sheets
+              module={module}
+              query={query}
+              onImported={() => reload(true)}
+            />
+            {module.canWrite && access.canCreateStudioRecord && (
+              <Button
+                data-testid="studio-row-new"
+                icon={<PlusOutlined />}
+                type="primary"
+                onClick={() => open({ kind: 'edit' })}
+              >
+                {t('newRow')}
+              </Button>
+            )}
+          </Flex>
+        </Flex>
+        <Filters
+          fields={fields}
+          hasApproval={hasApproval}
+          apply={(next) =>
+            search({ ...next, page: 1, pageSize: query.pageSize })
+          }
+        />
+        {showReport && <Report module={module} query={query} />}
+        {failed ? (
+          <LoadFailure retry={retry} />
+        ) : (
+          <Table<StudioRecord>
+            size="small"
+            data-testid="studio-records"
+            loading={loading}
+            rowKey="id"
+            dataSource={data?.items ?? []}
+            scroll={{ x: 'max-content' }}
+            locale={{
+              emptyText: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={t('noRecords')}
+                />
+              ),
+            }}
+            pagination={{
+              current: query.page,
+              pageSize: query.pageSize,
+              total: data?.total ?? 0,
+              showSizeChanger: true,
+              pageSizeOptions: [10, 20, 50, 100],
+              hideOnSinglePage: false,
+              onChange: (page, pageSize) =>
+                search({
+                  ...query,
+                  page: query.pageSize === pageSize ? page : 1,
+                  pageSize,
+                }),
+            }}
+            columns={[
+              ...fieldColumns.slice(0, 1),
+              ...(hasApproval
+                ? [
+                    {
+                      key: 'status',
+                      title: t('status'),
+                      width: 155,
+                      render: (_: unknown, row: StudioRecord) => (
+                        <ReviewStatus row={row} catalog={catalog} />
+                      ),
+                    },
+                  ]
+                : []),
+              ...fieldColumns.slice(1),
+              {
+                key: 'creator',
+                title: t('createdBy'),
+                width: 145,
+                ellipsis: true,
+                render: (_, row) => person(catalog, row, row.createdBy, t),
+              },
+              {
+                key: 'updated',
+                title: t('updatedAt'),
+                width: 190,
+                render: (_, row) =>
+                  new Date(row.updatedAt).toLocaleString(locale),
+              },
+              {
+                key: 'actions',
+                title: t('actions'),
+                width: hasApproval ? 186 : 162,
+                fixed: lg ? 'right' : undefined,
+                render: (_, row) => operations(row),
+              },
+            ]}
+          />
+        )}
+      </Flex>
+      {dialog?.kind === 'detail' && (
+        <Detail
+          module={module}
+          catalog={catalog}
+          id={dialog.id}
+          onClose={() => open(undefined)}
+        />
+      )}
+      {dialog?.kind === 'edit' && (
+        <Editor
+          module={module}
+          row={dialog.row}
+          onCancel={() => open(undefined)}
+          onChanged={() => reload(!dialog.row)}
+        />
+      )}
+      {dialog?.kind === 'review' && (
+        <Review
+          module={module}
+          action={dialog.action}
+          row={dialog.row}
+          onCancel={() => open(undefined)}
+          onChanged={() => reload()}
+        />
+      )}
+    </>
+  );
+}

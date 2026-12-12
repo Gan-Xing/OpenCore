@@ -21,6 +21,21 @@ function flattenRoutes(items: readonly AdminRoute[]): AdminRoute[] {
 describe('Admin routes', () => {
   const flatRoutes = flattenRoutes(routes as AdminRoute[]);
 
+  it('registers one visible Studio entry under tools behind its own read permission', () => {
+    const studio = flatRoutes.filter((route) => route.path === '/tools/studio');
+    expect(studio).toHaveLength(1);
+    expect(studio[0]).toMatchObject({
+      name: 'studio',
+      component: './Studio',
+      access: 'canReadStudio',
+    });
+    expect(studio[0].hideInMenu).not.toBe(true);
+    expect(studio[0].redirect).toBeUndefined();
+    expect(routes.find((route) => route.path === '/tools')?.routes).toContain(
+      studio[0],
+    );
+  });
+
   it('registers hidden redirect and exception routes', () => {
     expect(flatRoutes).toEqual(
       expect.arrayContaining([

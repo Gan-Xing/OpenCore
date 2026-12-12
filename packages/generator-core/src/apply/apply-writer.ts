@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -28,6 +29,12 @@ import { readModuleRegistrySnapshot } from '../readers/registry-reader';
 import { loadManualSchema } from '../readers/schema-loader';
 import { renderTemplatePack } from '../render/render-template-pack';
 import { evaluatePathSafety } from '../safety/path-safety';
+import { readStudioDefinition, studioPath } from '../studio/paths';
+import {
+  matchesStudioDigest,
+  renderStudio,
+  STUDIO_VERSION,
+} from '../studio/templates';
 import { validateOpenForgeManualSchema } from '../validators/manual-schema-validator';
 
 export type ApplyOpenForgeOptions = {
@@ -366,6 +373,9 @@ function writePreparedApply(prepared: PreparedApply): OpenForgeApplyResult {
       }
 
       const existedBefore = existsSync(absolutePath);
+      if (entry.action === 'created' && existedBefore) {
+        throw new Error(`New target already exists: ${file.targetPath}`);
+      }
       const beforeContent = existedBefore
         ? readFileSync(absolutePath, 'utf8')
         : undefined;
@@ -413,13 +423,14 @@ function writePreparedApply(prepared: PreparedApply): OpenForgeApplyResult {
         }
       }
 
-      rollbacks.push({
-        absolutePath,
-        existedBefore,
-        beforeContent,
-      });
+      const rollback = { absolutePath, existedBefore, beforeContent };
+      if (existedBefore) rollbacks.push(rollback);
       mkdirSync(dirname(absolutePath), { recursive: true });
-      writeFileSync(absolutePath, fileContentAsString(file));
+      writeFileSync(absolutePath, fileContentAsString(file), {
+        flag: existedBefore ? 'w' : 'wx',
+      });
+      // A failed exclusive create must never remove a competing writer's file.
+      if (!existedBefore) rollbacks.push(rollback);
 
       const afterContent = readFileSync(absolutePath, 'utf8');
       const afterHash = createStableHash(afterContent);
@@ -493,4 +504,141 @@ export function applyOpenForge(
   }
 
   return writePreparedApply(prepared);
+}
+
+export type ApplyStudioOptions = Omit<ApplyOpenForgeOptions, 'configPath'> & {
+  diff?: boolean;
+};
+
+export type StudioChange = {
+  targetPath: string;
+  before: string[];
+  after: string[];
+};
+
+// Exclude deterministic metadata from content previews. A digest and action for
+// every file, including metadata-only updates, remain in the manifest entries.
+function previewStudioChange(
+  file: OpenForgeVirtualFile,
+  root: string,
+): StudioChange {
+  const path = studioPath(root, file.targetPath);
+  const body = (text: string) => text.split('\n').slice(10);
+  const before = existsSync(path) ? body(readFileSync(path, 'utf8')) : [];
+  const after = body(fileContentAsString(file));
+  let left = 0,
+    right = 0;
+  while (left < before.length && before[left] === after[left]) left++;
+  while (
+    right < Math.min(before.length, after.length) - left &&
+    before[before.length - 1 - right] === after[after.length - 1 - right]
+  )
+    right++;
+  return {
+    targetPath: file.targetPath,
+    before: before.slice(left, before.length - right),
+    after: after.slice(left, after.length - right),
+  };
+}
+
+export function applyOpenForgeStudio(
+  options: ApplyStudioOptions,
+): OpenForgeApplyResult & { changes?: StudioChange[] } {
+  const mode = options.mode ?? 'dry-run';
+  const command = options.command ?? 'pnpm openforge:studio';
+  const schemaPath = options.schemaPath;
+  const root = resolve(options.repoRoot ?? '.');
+  const source = resolve(options.sourceRoot ?? '.');
+  const errors = [
+    ...validateOpenForgeApplyRequest({
+      command,
+      schemaPath,
+      mode,
+      yes: options.yes === true,
+      config: DEFAULT_OPENFORGE_GENERATOR_CONFIG,
+    }),
+  ];
+  if (
+    (mode !== 'write' && mode !== 'dry-run') ||
+    (mode === 'write' && options.diff)
+  ) {
+    errors.push(
+      createIssue('mode', 'Studio diffs and previews are read-only.'),
+    );
+  }
+  const definition = readStudioDefinition(source, schemaPath);
+  const files = renderStudio(definition);
+  const schemaHash = createStableHash(definition);
+  // Separate backups even when the same schema is reapplied after an intervening change.
+  const nonce = mode === 'write' ? randomUUID() : schemaHash.slice(0, 12);
+  const id = 'studio-' + definition.code + '-' + nonce;
+  const entries = files.map((file) => {
+    const absolute = studioPath(root, file.targetPath);
+    const entry = evaluateApplyEntry(file, root, id);
+    if (entry.backupPath) studioPath(root, entry.backupPath);
+    if (entry.action === 'updated') {
+      const text = readFileSync(absolute, 'utf8');
+      const marker = parseOpenForgeGeneratedMarker(text);
+      if (
+        marker?.templateVersion !== STUDIO_VERSION ||
+        marker.moduleCode !== 'tool.studio' ||
+        marker.artifactKind !== file.artifactKind ||
+        !matchesStudioDigest(text)
+      ) {
+        entry.action = 'blocked';
+        entry.rollbackAction = 'none';
+      }
+    }
+    if (entry.action === 'blocked')
+      errors.push(
+        createIssue(
+          file.targetPath,
+          'Existing file is not intact generated Studio output.',
+        ),
+      );
+    return entry;
+  });
+  const manifest = createManifest(
+    id,
+    command,
+    schemaPath,
+    'tool.studio',
+    STUDIO_VERSION,
+    {
+      schemaHash,
+      registryHash: createStableHash(readModuleRegistrySnapshot().modules),
+      openApiHash: createStableHash(readOpenApiSnapshot().raw),
+    },
+    entries,
+  );
+  studioPath(root, manifestPathFor(manifest));
+  if (mode === 'write') manifest.createdAt = new Date().toISOString();
+  if (mode === 'dry-run' || errors.length) {
+    const changes = options.diff
+      ? files
+          .filter((file, index) =>
+            ['created', 'updated'].includes(entries[index].action),
+          )
+          .map((file) => previewStudioChange(file, root))
+      : undefined;
+    return {
+      mode,
+      applied: false,
+      manifest,
+      entries,
+      errors,
+      warnings: [],
+      ...(changes ? { changes } : {}),
+    };
+  }
+  return writePreparedApply({
+    repoRoot: root,
+    schemaPath,
+    command,
+    files,
+    manifest,
+    entries,
+    errors,
+    warnings: [],
+  });
 }

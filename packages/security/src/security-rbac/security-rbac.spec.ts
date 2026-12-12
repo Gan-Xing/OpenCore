@@ -65,6 +65,7 @@ describe('@opencore/security security-rbac', () => {
           true,
         );
         expect(getRequestContext()?.actorUsername).toBe('admin');
+        expect(getRequestContext()?.actorRoleCodes).toContain('admin');
         expect(getRequestContext()?.actorPermissionCodes).toContain(
           'core:user:read',
         );

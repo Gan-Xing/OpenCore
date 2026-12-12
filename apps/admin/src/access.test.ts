@@ -2,6 +2,31 @@ import { describe, expect, it } from 'vitest';
 import access from './access';
 
 describe('access', () => {
+  const studioPermissions = [
+    ['read', 'canReadStudio'],
+    ['manage', 'canManageStudio'],
+    ['create', 'canCreateStudioRecord'],
+    ['update', 'canUpdateStudioRecord'],
+    ['delete', 'canDeleteStudioRecord'],
+    ['assign', 'canApproveStudio'],
+    ['import', 'canImportStudio'],
+    ['export', 'canExportStudio'],
+  ] as const;
+
+  it.each(studioPermissions)(
+    'grants only the Studio %s action for its own permission',
+    (action, key) => {
+      const single = access({ permissions: [`tool:studio:${action}`] });
+      for (const [, other] of studioPermissions) {
+        expect(single[other]).toBe(other === key);
+      }
+      expect(access({ permissions: [`tool:openforge:${action}`] })[key]).toBe(
+        false,
+      );
+      expect(access(undefined)[key]).toBe(false);
+    },
+  );
+
   it('maps Permission.code values to route access helpers', () => {
     const result = access({
       permissions: [
