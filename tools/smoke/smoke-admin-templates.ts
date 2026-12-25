@@ -26,16 +26,25 @@ import {
   type BrowserSession,
 } from './studio-browser';
 
-async function multi(page: Page, key: string, value: string) {
-  await click(page, key);
-  const menus = page.locator('.ant-select-dropdown:visible');
-  await menus
-    .locator('.ant-select-item-option:visible')
+async function selectRole(page: Page, key: string, value: string) {
+  const field = by(page, key);
+  const search = field.getByRole('combobox');
+  const popup = page.locator('.ant-select-dropdown:visible');
+  await popup.first().waitFor({ state: 'hidden' });
+  await field.click();
+  await search.fill(value);
+  // Confirm the active result, then the selected tag. A closed popup alone
+  // does not imply a role was bound or that its approvers are eligible.
+  await popup
+    .locator('.ant-select-item-option-active:visible')
     .filter({ hasText: value })
-    .first()
-    .click();
-  await page.keyboard.press('Escape');
-  await menus.first().waitFor({ state: 'hidden' });
+    .waitFor();
+  await search.press('Enter');
+  const selected = field.getByText(value, { exact: false });
+  await selected.waitFor();
+  await search.press('Escape');
+  await popup.first().waitFor({ state: 'hidden' });
+  await selected.waitFor();
 }
 
 function time(name: string, start: number) {
@@ -56,12 +65,12 @@ async function configure(page: Page, code: string, company: 'a' | 'b') {
       .getByText('本人创建', { exact: false })
       .click();
   }
-  await multi(
+  await selectRole(
     page,
     'template-writers',
     company === 'a' ? 'Studio maker' : 'Studio buyer',
   );
-  await multi(
+  await selectRole(
     page,
     'template-readers',
     company === 'a' ? 'Studio reviewer' : 'Studio lead',
@@ -387,6 +396,11 @@ async function verifyOtherTemplates({
       (m) => m.code === code,
     );
     assert.ok(module);
+    assert.deepEqual(module.definition.writeRoles, ['maker']);
+    assert.deepEqual([...module.definition.readRoles].sort(), [
+      'maker',
+      'reviewer',
+    ]);
     const rows = await studio.list(first.token, module.id);
     assert.equal(rows.items[0].status, 'approved');
     assert.equal(rows.items[0].history.length, code === 'supplier' ? 2 : 3);
