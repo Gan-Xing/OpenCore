@@ -8,9 +8,13 @@ OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**
 
 ## 当前阶段
 
+[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第三阶段操作手册](docs/development/business-templates.md) · [验收清单和未完成项](docs/quality-cycle/phase-3/acceptance.md)
+
+OpenCore 以 TypeScript 通用企业管理平台为交付目标。进入「工具 → 业务工作台 → 业务模板」，可安装设备管理、供应商管理和采购申请。管理员可把已发布的模块导出成配置模板，交给另一家企业独立安装、绑定权限和升级。
+
 [业务工作台](docs/development/business-studio.md) 已接入企业套餐、角色和审计。可在 `/tools/studio` 设计表单、管理台账、配置条件审批、分组汇总和导入导出。需要二次开发时，使用 [OpenForge Studio](docs/development/openforge-studio.md) 从同一份定义生成类型、客户端、服务端适配、React 页面和测试。
 
-当前已经完成：
+### 历史工程里程碑
 
 | 阶段   | 状态     | 说明                                                                                                                                                    |
 | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

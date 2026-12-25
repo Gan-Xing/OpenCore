@@ -1,5 +1,7 @@
 # OpenCore Strategy Blueprint
 
+产品交付请先读[六阶段路线图](./product-roadmap.md)。下文记录早期工程规划。
+
 更新时间：2026-06-29
 
 本目录回答“OpenCore 最终要做成什么、如何对标若依/芋道、哪些能力已经进入基础平台、哪些能力仍需显式准入”。这里不保存每轮执行流水账；轮次细节归 `docs/quality-cycle/**`，当前状态归 `progress.md`。
