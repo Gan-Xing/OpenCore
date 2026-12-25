@@ -59,12 +59,23 @@ NODE
 }
 
 cleanup() {
-  if [ -n "$API_PID" ] && kill -0 "$API_PID" 2>/dev/null; then
-    kill "$API_PID" 2>/dev/null || true
-    wait "$API_PID" 2>/dev/null || true
-  fi
+  if [ -z "$API_PID" ]; then return 0; fi
+  # The launcher, Nx watcher and API share their own process group. The
+  # launcher can exit first, so check the listener even when it has gone.
+  kill -TERM -- "-$API_PID" 2>/dev/null || kill -TERM "$API_PID" 2>/dev/null || true
+  wait "$API_PID" 2>/dev/null || true
+  local deadline=$((SECONDS + 10))
+  while ! ensure_port_clear "$SMOKE_PORT" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "Temporary API port $SMOKE_PORT was not released." >&2
+      return 1
+    fi
+    sleep 0.1
+  done
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 run_with_env() {
   (
@@ -139,7 +150,7 @@ echo "Starting OpenCore API smoke server on fixed port $SMOKE_PORT"
   set +a
   export PORT="$SMOKE_PORT"
   export NODE_ENV="${NODE_ENV:-development}"
-  exec pnpm dev:api
+  exec setsid pnpm dev:api
 ) >>"$LOG_FILE" 2>&1 &
 API_PID="$!"
 
