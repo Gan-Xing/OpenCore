@@ -1437,6 +1437,143 @@ export const moduleRegistry = [
     },
   },
   {
+    code: 'business.supply',
+    title: 'Business Supply',
+    layer: 'business',
+    priority: 'P3',
+    status: 'active',
+    stage: 'S12',
+    enabledByDefault: true,
+    description:
+      'Tenant-owned procurement, purchase approvals, stock movements, contract delivery and settlement records.',
+    apiTags: ['Business Supply'],
+    permissions: [
+      ...definePermissions('business', 'procurement', 'procurement', 'S12', [
+        { action: 'read', title: 'Read' },
+        { action: 'create', title: 'Submit' },
+        {
+          action: 'manage',
+          title: 'Place orders and maintain suppliers in',
+          dangerous: true,
+        },
+        { action: 'assign', title: 'Review requests in', dangerous: true },
+        { action: 'export', title: 'Export' },
+      ]),
+      ...definePermissions(
+        'business',
+        'fulfillment',
+        'sales fulfillment',
+        'S12',
+        [
+          { action: 'read', title: 'Read' },
+          { action: 'create', title: 'Schedule' },
+          { action: 'manage', title: 'Close', dangerous: true },
+          { action: 'export', title: 'Export' },
+        ],
+      ),
+      ...definePermissions('business', 'inventory', 'inventory', 'S12', [
+        { action: 'read', title: 'Read' },
+        { action: 'create', title: 'Receive and return purchases in' },
+        {
+          action: 'update',
+          title: 'Ship and return sales in',
+          dangerous: true,
+        },
+        {
+          action: 'manage',
+          title: 'Count, transfer and configure',
+          dangerous: true,
+        },
+        { action: 'export', title: 'Export' },
+      ]),
+      ...definePermissions('business', 'payables', 'payables', 'S12', [
+        { action: 'read', title: 'Read' },
+        {
+          action: 'assign',
+          title: 'Review large purchases for',
+          dangerous: true,
+        },
+        {
+          action: 'update',
+          title: 'Record payments and refunds for',
+          dangerous: true,
+        },
+        { action: 'export', title: 'Export' },
+      ]),
+    ],
+    menus: [
+      {
+        ...defineMenu(
+          'business.procurement',
+          'Procurement',
+          '/business/procurement',
+          'business:procurement:read',
+          1020,
+          'S12',
+        ),
+        component: 'Business/Supply/Procurement',
+      },
+      {
+        ...defineMenu(
+          'business.fulfillment',
+          'Sales fulfillment',
+          '/business/fulfillment',
+          'business:fulfillment:read',
+          1030,
+          'S12',
+        ),
+        component: 'Business/Supply/Fulfillment',
+      },
+      {
+        ...defineMenu(
+          'business.inventory',
+          'Inventory',
+          '/business/inventory',
+          'business:inventory:read',
+          1040,
+          'S12',
+        ),
+        component: 'Business/Supply/Inventory',
+      },
+      {
+        ...defineMenu(
+          'business.payables',
+          'Payables',
+          '/business/payables',
+          'business:payables:read',
+          1050,
+          'S12',
+        ),
+        component: 'Business/Supply/Payables',
+      },
+    ],
+    admin: {
+      basePath: '/business',
+      routes: [
+        {
+          path: '/business/procurement',
+          title: 'Procurement',
+          permissionCode: 'business:procurement:read',
+        },
+        {
+          path: '/business/fulfillment',
+          title: 'Sales fulfillment',
+          permissionCode: 'business:fulfillment:read',
+        },
+        {
+          path: '/business/inventory',
+          title: 'Inventory',
+          permissionCode: 'business:inventory:read',
+        },
+        {
+          path: '/business/payables',
+          title: 'Payables',
+          permissionCode: 'business:payables:read',
+        },
+      ],
+    },
+  },
+  {
     code: 'monitor.job',
     title: 'Jobs',
     layer: 'monitor',

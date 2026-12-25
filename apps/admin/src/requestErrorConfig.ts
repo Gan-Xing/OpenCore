@@ -70,7 +70,12 @@ export function formatRequestErrorMessage(error: unknown): string {
   }
 
   const intl = getIntl();
-  if (errorCode === 'STUDIO_INVALID') {
+  if (
+    errorCode === 'STUDIO_INVALID' ||
+    (typeof errorCode === 'string' &&
+      (errorCode.startsWith('SUPPLY_') ||
+        errorCode === 'BUSINESS_SUPPLY_LINKED'))
+  ) {
     const errorInfo = getApiErrorInfo(error);
     const details = errorInfo?.details;
     const zh =

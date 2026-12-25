@@ -116,6 +116,7 @@
     "guard:admin-fallback-closure": "pnpm scripts:ts tools/scripts/admin-fallback-closure-guard.ts --manifest tools/guards/system-admin-live-only.guard.json",
     "guard:tenant-auth": "pnpm scripts:ts tools/scripts/check-tenant-auth.ts",
     "guard:tenant-business-domain-admission": "pnpm scripts:ts tools/scripts/check-tenant-business-domain-admission.ts",
+    "guard:tenant-supply-scope": "pnpm scripts:ts tools/scripts/check-tenant-supply-scope.ts",
     "guard:tenant-business-platform-scope": "pnpm scripts:ts tools/scripts/check-tenant-business-platform-scope.ts",
     "guard:tenant-collaboration-message-scope": "pnpm scripts:ts tools/scripts/check-tenant-collaboration-message-scope.ts",
     "guard:tenant-collaboration-notice-scope": "pnpm scripts:ts tools/scripts/check-tenant-collaboration-notice-scope.ts",
@@ -155,6 +156,10 @@
     "smoke:studio": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/smoke-studio.ts",
     "smoke:openforge-studio": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/openforge-studio.ts",
     "smoke:admin-studio": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/smoke-admin-studio.ts",
+    "smoke:business-supply": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/smoke-business-supply.ts",
+    "smoke:supply-boundaries": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/smoke-supply-boundaries.ts",
+    "smoke:admin-supply": "pnpm scripts:ts tools/scripts/run-typed-smoke.ts tools/smoke/smoke-admin-supply.ts",
+    "verify:phase4": "bash tools/scripts/run-supply-smoke.sh",
     "verify:studio": "bash tools/scripts/run-studio-smoke.sh"
   },
   "devDependencies": {

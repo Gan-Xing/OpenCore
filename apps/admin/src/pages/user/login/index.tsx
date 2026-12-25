@@ -1,3 +1,4 @@
+import { postLoginPath } from '@/core/postLoginPath';
 import {
   AlipayCircleOutlined,
   GithubOutlined,
@@ -213,7 +214,10 @@ const Login: React.FC = () => {
     );
 
     const urlParams = new URL(window.location.href).searchParams;
-    window.location.href = getSafeRedirectUrl(urlParams.get('redirect'));
+    window.location.href = postLoginPath(
+      getSafeRedirectUrl(urlParams.get('redirect')),
+      currentUser.permissionCodes,
+    );
   };
 
   const showLoginError = (error: unknown) => {

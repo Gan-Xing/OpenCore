@@ -91,10 +91,12 @@ export async function action(page: Page, name: string, comment: string) {
 
 export type BrowserSession = (
   actor: StudioActor,
+  landingPath?: string,
 ) => Promise<{ page: Page; token: string }>;
 export async function withStudioBrowser(
   password: string,
   verify: (session: BrowserSession) => Promise<void>,
+  startPath: '/tools/studio' | '/business' = '/tools/studio',
 ) {
   const baseURL =
     process.env.OPENCORE_SMOKE_ADMIN_BASE_URL || 'http://127.0.0.1:39174';
@@ -119,7 +121,7 @@ export async function withStudioBrowser(
   });
   const pages: Page[] = [];
   const errors: string[] = [];
-  async function session(actor: StudioActor) {
+  async function session(actor: StudioActor, landingPath?: string) {
     const page = await browser.newPage({
       baseURL,
       locale: 'zh-CN',
@@ -131,10 +133,12 @@ export async function withStudioBrowser(
     page.on('pageerror', (e) => errors.push(e.name));
     page.on('response', (r) => {
       if (
-        new URL(r.url()).pathname.includes('/tools/studio/') &&
+        new URL(r.url()).pathname.includes(
+          startPath === '/business' ? '/business/' : '/tools/studio/',
+        ) &&
         r.status() >= 400
       )
-        errors.push('Studio HTTP ' + r.status());
+        errors.push(startPath + ' HTTP ' + r.status());
     });
     // Keep even a misconfigured Admin bundle from sending test credentials off host.
     await page.route('**/*', (route) => {
@@ -145,8 +149,8 @@ export async function withStudioBrowser(
         ? route.continue()
         : route.abort();
     });
-    const token = await login(page, actor.username, password);
-    await page.goto('/tools/studio');
+    const token = await login(page, actor.username, password, landingPath);
+    if (startPath === '/tools/studio') await page.goto(startPath);
     return { page, token };
   }
   try {
@@ -154,7 +158,10 @@ export async function withStudioBrowser(
     assert.deepEqual(errors, []);
   } catch (error) {
     for (const [i, page] of pages.entries())
-      await capture(page, 'failure-studio-' + i).catch(() => undefined);
+      await capture(
+        page,
+        (startPath === '/business' ? 'failure-supply-' : 'failure-studio-') + i,
+      ).catch(() => undefined);
     throw error;
   } finally {
     await browser.close();

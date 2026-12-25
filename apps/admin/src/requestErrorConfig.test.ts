@@ -61,6 +61,28 @@ describe('requestErrorConfig', () => {
     window.localStorage.clear();
   });
 
+  it.each([
+    'SUPPLY_CONFLICT',
+    'SUPPLY_RECEIVABLE_LIMIT',
+    'BUSINESS_SUPPLY_LINKED',
+  ])(
+    'returns the actionable supply validation for %s in either language',
+    (code) => {
+      const error = {
+        code,
+        message: 'Check the balance.',
+        details: { zh: '请检查余额。' },
+      };
+      mocks.locale = 'zh-CN';
+      expect(formatRequestErrorMessage({ response: { data: { error } } })).toBe(
+        error.details.zh,
+      );
+      mocks.locale = 'en-US';
+      expect(formatRequestErrorMessage({ info: { error } })).toBe(
+        error.message,
+      );
+    },
+  );
   describe('Studio errors', () => {
     const error = {
       code: 'STUDIO_INVALID',

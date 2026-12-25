@@ -11,7 +11,7 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type { ApprovalLiteSummary } from '@opencore/sdk';
-import { useIntl, useModel } from '@umijs/max';
+import { history, useIntl, useModel } from '@umijs/max';
 import { MemberSelect } from './MemberSelect';
 import {
   Alert,
@@ -80,6 +80,7 @@ const searchFields: CurrentPageSearchField<ApprovalLiteSummary>[] = [
 ];
 
 function statusColor(status: ApprovalLiteSummary['status']): string {
+  if (status === 'withdrawn') return 'default';
   if (status === 'pending') return 'gold';
   if (status === 'approved') return 'green';
   return 'red';
@@ -227,6 +228,10 @@ export default function ApprovalsPage() {
       pending: formatMessage(
         'pages.collaboration.approvals.status.pending',
         'pending',
+      ),
+      withdrawn: formatMessage(
+        'pages.collaboration.approvals.status.withdrawn',
+        'Withdrawn',
       ),
       rejected: formatMessage(
         'pages.collaboration.approvals.status.rejected',
@@ -535,6 +540,27 @@ export default function ApprovalsPage() {
       ),
       valueType: 'option',
       render: (_, record) => [
+        record.supplyOrderId &&
+        initialState?.permissions.includes('business:procurement:read') ? (
+          <Button
+            key="purchase"
+            size="small"
+            type="link"
+            data-testid="supply-oa-order"
+            onClick={() =>
+              record.supplyOrderId &&
+              history.push(
+                '/business/procurement?order=' +
+                  encodeURIComponent(record.supplyOrderId),
+              )
+            }
+          >
+            {formatMessage(
+              'pages.collaboration.approvals.purchase',
+              'View purchase',
+            )}
+          </Button>
+        ) : null,
         <Tooltip
           key="detail"
           title={formatMessage(
@@ -549,6 +575,7 @@ export default function ApprovalsPage() {
             type="link"
           />
         </Tooltip>,
+        !record.supplyOrderId &&
         canUpdate &&
         record.approver === username &&
         record.status === 'pending' ? (
@@ -567,6 +594,7 @@ export default function ApprovalsPage() {
             )}
           </Button>
         ) : null,
+        !record.supplyOrderId &&
         canUpdate &&
         record.approver === username &&
         record.status === 'pending' ? (

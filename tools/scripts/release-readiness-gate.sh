@@ -41,6 +41,7 @@ TENANT_PLATFORM_GUARDS=(
   guard:tenant-collaboration-ticket-scope
   guard:tenant-collaboration-approval-scope
   guard:tenant-business-platform-scope
+  guard:tenant-supply-scope
   guard:tenant-report-definition-scope
   guard:tenant-legacy-user-org
   guard:tenant-business-domain-admission
@@ -254,7 +255,9 @@ run_step "Admin route access check" pnpm registry:admin-routes:check
 run_step "Admin fallback closure guard" pnpm guard:admin-fallback-closure --json
 run_pnpm_scripts "${TENANT_PLATFORM_GUARDS[@]}"
 run_step "build" pnpm build
-run_step "local API smoke" pnpm smoke:api:local
+# The temporary server uses OPENCORE_SMOKE_PORT. A preloaded deployment URL
+# could otherwise run the write scenarios against an unrelated instance.
+run_step "local API smoke" env -u OPENCORE_SMOKE_BASE_URL pnpm smoke:api:local
 
 if [ "$RUN_DEPLOY" = "true" ]; then
   run_step "fixed-port deploy" env \

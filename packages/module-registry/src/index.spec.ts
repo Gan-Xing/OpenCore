@@ -1,3 +1,4 @@
+import { validateModuleDefinition } from '@opencore/contracts';
 import {
   FORBIDDEN_S3_S8_MODULE_PREFIXES,
   collectMenuTree,
@@ -41,6 +42,57 @@ describe('@opencore/module-registry', () => {
         'tool.openforge',
       ]),
     );
+  });
+
+  it('registers separate procurement, fulfillment, warehouse and finance menus with their own permissions', () => {
+    const supply = findModuleByCode('business.supply');
+    expect(supply?.apiTags).toEqual(['Business Supply']);
+    const permissions = supply?.permissions.map((p) => p.code).sort();
+    const areas = {
+      procurement: ['read', 'create', 'manage', 'assign', 'export'],
+      fulfillment: ['read', 'create', 'manage', 'export'],
+      inventory: ['read', 'create', 'update', 'manage', 'export'],
+      payables: ['read', 'assign', 'update', 'export'],
+    };
+    expect(permissions).toEqual(
+      Object.entries(areas)
+        .flatMap(([area, actions]) =>
+          actions.map((a) => 'business:' + area + ':' + a),
+        )
+        .sort(),
+    );
+    for (const area of Object.keys(areas)) {
+      const entry = {
+        path: '/business/' + area,
+        permissionCode: 'business:' + area + ':read',
+      };
+      expect(supply?.menus).toContainEqual(expect.objectContaining(entry));
+      expect(supply?.admin?.routes).toContainEqual(
+        expect.objectContaining(entry),
+      );
+    }
+  });
+
+  it('rejects permissions outside the four declared areas, generic grants and cross-layer permissions', () => {
+    const supply = findModuleByCode('business.supply');
+    if (!supply) throw new Error('Supply module missing');
+    for (const code of [
+      'business:core:read',
+      'business:supply:read',
+      'platform:inventory:read',
+    ] as const) {
+      const result = validateModuleDefinition({
+        ...supply,
+        permissions: [{ ...supply.permissions[0], code }],
+      });
+      expect(result.valid).toBe(false);
+      expect(result.issues[0].path).toBe(
+        'business.supply.permissions.' + code + '.code',
+      );
+    }
+    expect(
+      validateModuleDefinition({ ...supply, code: 'business.commerce' }).valid,
+    ).toBe(false);
   });
 
   it('seeds the Studio tool under Tools and separates configuration, approval and data permissions', () => {

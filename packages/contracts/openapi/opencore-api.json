@@ -9174,7 +9174,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["pending", "approved", "rejected"]
+              "enum": ["pending", "approved", "rejected", "withdrawn"]
             }
           },
           {
@@ -15634,6 +15634,861 @@
         "security": [{ "bearer": [] }],
         "tags": ["Business Studio"]
       }
+    },
+    "/api/business/supply/purchases/search": {
+      "post": {
+        "operationId": "SupplyController_listPurchases",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOrderPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/purchases/export": {
+      "post": {
+        "operationId": "SupplyController_exportPurchases",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/sales/search": {
+      "post": {
+        "operationId": "SupplyController_listSales",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOrderPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/sales/export": {
+      "post": {
+        "operationId": "SupplyController_exportSales",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/tasks/search": {
+      "post": {
+        "operationId": "SupplyController_listTasks",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOrderPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/tasks/export": {
+      "post": {
+        "operationId": "SupplyController_exportTasks",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/payables/search": {
+      "post": {
+        "operationId": "SupplyController_listPayables",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOrderPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/payables/export": {
+      "post": {
+        "operationId": "SupplyController_exportPayables",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/suppliers/search": {
+      "post": {
+        "operationId": "SupplyController_listSuppliers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplySupplierPageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/suppliers/export": {
+      "post": {
+        "operationId": "SupplyController_exportSuppliers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/warehouses/search": {
+      "post": {
+        "operationId": "SupplyController_listWarehouses",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyWarehousePageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/warehouses/export": {
+      "post": {
+        "operationId": "SupplyController_exportWarehouses",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/stocks/search": {
+      "post": {
+        "operationId": "SupplyController_listStocks",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyStockPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/stocks/export": {
+      "post": {
+        "operationId": "SupplyController_exportStocks",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/movements/search": {
+      "post": {
+        "operationId": "SupplyController_listMovements",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyMovementPageDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/movements/export": {
+      "post": {
+        "operationId": "SupplyController_exportMovements",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/purchases/options": {
+      "post": {
+        "operationId": "SupplyController_purchaseOptions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyLookupDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOptionPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/inventory/options": {
+      "post": {
+        "operationId": "SupplyController_inventoryOptions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyLookupDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOptionPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/sales/options": {
+      "post": {
+        "operationId": "SupplyController_saleOptions",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyLookupDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyOptionPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/contracts/{id}": {
+      "get": {
+        "operationId": "SupplyController_contract",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyContractDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/suppliers/save": {
+      "post": {
+        "operationId": "SupplyController_saveSupplier",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplySaveSupplierDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplySupplierDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/warehouses/save": {
+      "post": {
+        "operationId": "SupplyController_saveWarehouse",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplySaveWarehouseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyWarehouseDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/purchases": {
+      "post": {
+        "operationId": "SupplyController_createPurchase",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyPurchaseDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/sales": {
+      "post": {
+        "operationId": "SupplyController_createSale",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplySaleDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/purchases/{id}/transition": {
+      "post": {
+        "operationId": "SupplyController_transitionPurchase",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyTransitionDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/purchases/{id}/withdraw": {
+      "post": {
+        "operationId": "SupplyController_withdrawPurchase",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyTransitionDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/sales/{id}/transition": {
+      "post": {
+        "operationId": "SupplyController_transitionSale",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyTransitionDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/inventory/{id}/receipts": {
+      "post": {
+        "operationId": "SupplyController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyPostingDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/inventory/{id}/shipments": {
+      "post": {
+        "operationId": "SupplyController_ship",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyPostingDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/inventory/adjustments": {
+      "post": {
+        "operationId": "SupplyController_adjust",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplyAdjustmentDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
+    },
+    "/api/business/supply/payables/{id}/settlements": {
+      "post": {
+        "operationId": "SupplyController_settle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SupplySettlementDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupplyResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Supply"]
+      }
     }
   },
   "info": {
@@ -15659,6 +16514,10 @@
     {
       "name": "Business Studio",
       "description": "tool.studio: Business Studio"
+    },
+    {
+      "name": "Business Supply",
+      "description": "business.supply: Business Supply"
     },
     {
       "name": "Collaboration Approval Lite",
@@ -20388,6 +21247,8 @@
       "ApprovalLiteDto": {
         "type": "object",
         "properties": {
+          "supplyOrderId": { "type": "string" },
+          "supplyStage": { "type": "string" },
           "id": { "type": "string" },
           "tenantId": { "type": "string" },
           "title": { "type": "string" },
@@ -20397,7 +21258,7 @@
           "businessId": { "type": "string" },
           "status": {
             "type": "string",
-            "enum": ["pending", "approved", "rejected"]
+            "enum": ["pending", "approved", "rejected", "withdrawn"]
           },
           "comment": { "type": "string" },
           "timeline": {
@@ -24552,6 +25413,646 @@
           "sum": { "type": "number" }
         },
         "required": ["groups", "count"]
+      },
+      "SupplyQueryDto": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "id": { "type": "string" },
+          "contractId": { "type": "string" },
+          "search": { "type": "string" },
+          "warehouseId": { "type": "string" },
+          "productId": { "type": "string" },
+          "status": { "type": "string" },
+          "kind": { "type": "string", "enum": ["purchase", "sale"] },
+          "from": { "type": "string", "format": "date" },
+          "to": { "type": "string", "format": "date" }
+        }
+      },
+      "SupplyLineDto": {
+        "type": "object",
+        "properties": {
+          "productId": { "type": "string" },
+          "sku": { "type": "string" },
+          "name": { "type": "string" },
+          "unit": { "type": "string" },
+          "quantity": { "type": "string" },
+          "unitPrice": { "type": "string" },
+          "fulfilled": { "type": "string" },
+          "available": { "type": "string" },
+          "shortage": { "type": "string" },
+          "incoming": { "type": "string" }
+        },
+        "required": [
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "quantity",
+          "fulfilled"
+        ]
+      },
+      "SupplyApprovalDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "stage": { "type": "string", "enum": ["pending", "review"] },
+          "approver": { "type": "string" },
+          "canDecide": { "type": "boolean" },
+          "status": { "type": "string" },
+          "comment": { "type": "string" },
+          "decidedAt": { "type": "string" }
+        },
+        "required": ["id", "stage", "approver", "canDecide", "status"]
+      },
+      "SupplyItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": { "type": "string" },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})([.][0-9]{1,2})?$"
+          }
+        },
+        "required": ["productId", "quantity"]
+      },
+      "SupplyHistoryDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string" },
+          "actor": { "type": "string" },
+          "action": {
+            "type": "string",
+            "enum": [
+              "submit",
+              "approve",
+              "reject",
+              "review",
+              "place",
+              "close",
+              "cancel",
+              "receive",
+              "ship",
+              "returnPurchase",
+              "returnSale",
+              "pay",
+              "refund",
+              "count",
+              "transfer",
+              "minimum"
+            ]
+          },
+          "note": { "type": "string" },
+          "amount": { "type": "string" },
+          "reference": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyItemDto" }
+          }
+        },
+        "required": ["id", "number", "actor", "action", "createdAt", "items"]
+      },
+      "SupplyOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string" },
+          "kind": { "type": "string", "enum": ["purchase", "sale"] },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "review",
+              "approved",
+              "rejected",
+              "ordered",
+              "partial",
+              "received",
+              "shipped",
+              "closed",
+              "cancelled"
+            ]
+          },
+          "revision": { "type": "number" },
+          "warehouseId": { "type": "string" },
+          "warehouse": { "type": "string" },
+          "partner": { "type": "string" },
+          "dueDate": { "type": "string", "format": "date" },
+          "createdAt": { "type": "string" },
+          "creator": { "type": "string" },
+          "mine": { "type": "boolean" },
+          "supplierId": { "type": "string" },
+          "contractId": { "type": "string" },
+          "sourceNumber": { "type": "string" },
+          "demandNumber": { "type": "string" },
+          "amount": { "type": "string" },
+          "currency": { "type": "string" },
+          "paid": { "type": "string" },
+          "receivable": { "type": "string" },
+          "collected": { "type": "string" },
+          "receivedValue": { "type": "string" },
+          "balance": { "type": "string" },
+          "note": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyLineDto" }
+          },
+          "approvals": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyApprovalDto" }
+          },
+          "history": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyHistoryDto" }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "status",
+          "revision",
+          "warehouseId",
+          "warehouse",
+          "partner",
+          "dueDate",
+          "createdAt",
+          "creator",
+          "mine",
+          "lines",
+          "approvals",
+          "history"
+        ]
+      },
+      "SupplyTotalsDto": {
+        "type": "object",
+        "properties": {
+          "waiting": { "type": "number" },
+          "open": { "type": "number" },
+          "complete": { "type": "number" },
+          "received": { "type": "string" },
+          "paid": { "type": "string" },
+          "outstanding": { "type": "string" },
+          "refund": { "type": "string" },
+          "low": { "type": "number" }
+        }
+      },
+      "SupplyOrderPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyOrderDto" }
+          },
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "total": { "type": "number" },
+          "totals": { "$ref": "#/components/schemas/SupplyTotalsDto" }
+        },
+        "required": ["items", "page", "pageSize", "total", "totals"]
+      },
+      "SupplyFileDto": {
+        "type": "object",
+        "properties": {
+          "fileName": { "type": "string" },
+          "contentBase64": { "type": "string" }
+        },
+        "required": ["fileName", "contentBase64"]
+      },
+      "SupplySupplierDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "revision": { "type": "number" },
+          "contact": { "type": "string" },
+          "phone": { "type": "string" },
+          "expires": { "type": "string", "format": "date" },
+          "sourceRecordId": { "type": "string" }
+        },
+        "required": ["id", "code", "name", "enabled", "revision"]
+      },
+      "SupplySupplierPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplySupplierDto" }
+          },
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "total": { "type": "number" },
+          "totals": { "$ref": "#/components/schemas/SupplyTotalsDto" }
+        },
+        "required": ["items", "page", "pageSize", "total", "totals"]
+      },
+      "SupplyWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "revision": { "type": "number" },
+          "location": { "type": "string" }
+        },
+        "required": ["id", "code", "name", "enabled", "revision"]
+      },
+      "SupplyWarehousePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyWarehouseDto" }
+          },
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "total": { "type": "number" },
+          "totals": { "$ref": "#/components/schemas/SupplyTotalsDto" }
+        },
+        "required": ["items", "page", "pageSize", "total", "totals"]
+      },
+      "SupplyStockDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "warehouseId": { "type": "string" },
+          "warehouse": { "type": "string" },
+          "productId": { "type": "string" },
+          "sku": { "type": "string" },
+          "name": { "type": "string" },
+          "unit": { "type": "string" },
+          "onHand": { "type": "string" },
+          "minimum": { "type": "string" },
+          "low": { "type": "boolean" },
+          "revision": { "type": "number" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouse",
+          "productId",
+          "sku",
+          "name",
+          "unit",
+          "onHand",
+          "minimum",
+          "low",
+          "revision",
+          "updatedAt"
+        ]
+      },
+      "SupplyStockPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyStockDto" }
+          },
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "total": { "type": "number" },
+          "totals": { "$ref": "#/components/schemas/SupplyTotalsDto" }
+        },
+        "required": ["items", "page", "pageSize", "total", "totals"]
+      },
+      "SupplyMovementDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string" },
+          "action": {
+            "type": "string",
+            "enum": [
+              "submit",
+              "approve",
+              "reject",
+              "review",
+              "place",
+              "close",
+              "cancel",
+              "receive",
+              "ship",
+              "returnPurchase",
+              "returnSale",
+              "pay",
+              "refund",
+              "count",
+              "transfer",
+              "minimum"
+            ]
+          },
+          "warehouse": { "type": "string" },
+          "sku": { "type": "string" },
+          "name": { "type": "string" },
+          "unit": { "type": "string" },
+          "before": { "type": "string" },
+          "change": { "type": "string" },
+          "after": { "type": "string" },
+          "actor": { "type": "string" },
+          "orderNumber": { "type": "string" },
+          "createdAt": { "type": "string" },
+          "note": { "type": "string" }
+        },
+        "required": [
+          "id",
+          "number",
+          "action",
+          "warehouse",
+          "sku",
+          "name",
+          "unit",
+          "before",
+          "change",
+          "after",
+          "actor",
+          "createdAt"
+        ]
+      },
+      "SupplyMovementPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyMovementDto" }
+          },
+          "page": { "type": "number", "minimum": 1 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 100 },
+          "total": { "type": "number" },
+          "totals": { "$ref": "#/components/schemas/SupplyTotalsDto" }
+        },
+        "required": ["items", "page", "pageSize", "total", "totals"]
+      },
+      "SupplyLookupDto": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "enum": [
+              "supplier",
+              "warehouse",
+              "product",
+              "reviewer",
+              "finance",
+              "contract",
+              "request",
+              "sourceSupplier",
+              "demand"
+            ]
+          },
+          "search": { "type": "string" },
+          "id": { "type": "string" },
+          "page": { "type": "number", "minimum": 1 }
+        },
+        "required": ["resource"]
+      },
+      "SupplySuggestionDto": {
+        "type": "object",
+        "properties": {
+          "productId": { "type": "string" },
+          "label": { "type": "string" },
+          "quantity": { "type": "string" }
+        },
+        "required": ["productId", "label", "quantity"]
+      },
+      "SupplyChoiceDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "unit": { "type": "string" },
+          "date": { "type": "string" },
+          "amount": { "type": "string" },
+          "quantity": { "type": "string" },
+          "warehouseId": { "type": "string" },
+          "suggestions": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplySuggestionDto" }
+          }
+        },
+        "required": ["id", "label"]
+      },
+      "SupplyOptionPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyChoiceDto" }
+          },
+          "more": { "type": "boolean" }
+        },
+        "required": ["items", "more"]
+      },
+      "SupplyContractDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string" },
+          "customer": { "type": "string" },
+          "currency": { "type": "string" },
+          "amount": { "type": "string" },
+          "quoteNumber": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyLineDto" }
+          }
+        },
+        "required": ["id", "number", "customer", "currency", "amount", "lines"]
+      },
+      "SupplySaveSupplierDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "revision": { "type": "number" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "contact": { "type": "string" },
+          "phone": { "type": "string" },
+          "expires": { "type": "string", "format": "date" },
+          "sourceRecordId": { "type": "string" }
+        },
+        "required": ["code", "name", "enabled"]
+      },
+      "SupplySaveWarehouseDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "revision": { "type": "number" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "location": { "type": "string" }
+        },
+        "required": ["code", "name", "enabled"]
+      },
+      "SupplyPriceDto": {
+        "type": "object",
+        "properties": {
+          "productId": { "type": "string" },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})([.][0-9]{1,2})?$"
+          },
+          "unitPrice": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})([.][0-9]{1,2})?$"
+          }
+        },
+        "required": ["productId", "quantity", "unitPrice"]
+      },
+      "SupplyPurchaseDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "supplierId": { "type": "string" },
+          "warehouseId": { "type": "string" },
+          "reviewerId": { "type": "string" },
+          "financeId": { "type": "string" },
+          "dueDate": { "type": "string", "format": "date" },
+          "note": { "type": "string" },
+          "sourceRecordId": { "type": "string" },
+          "demandId": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyPriceDto" }
+          }
+        },
+        "required": [
+          "commandKey",
+          "supplierId",
+          "warehouseId",
+          "reviewerId",
+          "dueDate",
+          "note",
+          "lines"
+        ]
+      },
+      "SupplyResultDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "number": { "type": "string" },
+          "replay": { "type": "boolean" }
+        },
+        "required": ["id", "number", "replay"]
+      },
+      "SupplySaleDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "contractId": { "type": "string" },
+          "warehouseId": { "type": "string" },
+          "dueDate": { "type": "string", "format": "date" },
+          "note": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyItemDto" }
+          }
+        },
+        "required": [
+          "commandKey",
+          "contractId",
+          "warehouseId",
+          "dueDate",
+          "lines"
+        ]
+      },
+      "SupplyTransitionDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "revision": { "type": "number" },
+          "action": { "type": "string", "enum": ["place", "cancel", "close"] },
+          "note": { "type": "string" }
+        },
+        "required": ["commandKey", "revision", "action"]
+      },
+      "SupplyPostingDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "revision": { "type": "number" },
+          "action": {
+            "type": "string",
+            "enum": ["receive", "returnPurchase", "ship", "returnSale"]
+          },
+          "lines": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SupplyItemDto" }
+          },
+          "note": { "type": "string" }
+        },
+        "required": ["commandKey", "revision", "action", "lines"]
+      },
+      "SupplyAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "revision": { "type": "number" },
+          "action": {
+            "type": "string",
+            "enum": ["count", "transfer", "minimum"]
+          },
+          "warehouseId": { "type": "string" },
+          "productId": { "type": "string" },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})([.][0-9]{1,2})?$"
+          },
+          "destinationId": { "type": "string" },
+          "note": { "type": "string" }
+        },
+        "required": [
+          "commandKey",
+          "revision",
+          "action",
+          "warehouseId",
+          "productId",
+          "quantity",
+          "note"
+        ]
+      },
+      "SupplySettlementDto": {
+        "type": "object",
+        "properties": {
+          "commandKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{12,96}$"
+          },
+          "revision": { "type": "number" },
+          "action": { "type": "string", "enum": ["pay", "refund"] },
+          "reference": { "type": "string" },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})([.][0-9]{1,2})?$"
+          },
+          "note": { "type": "string" }
+        },
+        "required": ["commandKey", "revision", "action", "reference", "amount"]
       },
       "ApiErrorIssue": {
         "type": "object",

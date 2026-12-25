@@ -18,6 +18,7 @@ import {
   type PermissionDefinition,
 } from './module-contract';
 import { parsePermissionCode } from './permission-code';
+import { supplyAreas } from './supply';
 
 const MODULE_CODE_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 const MENU_KEY_PATTERN = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/;
@@ -28,6 +29,7 @@ export function validatePermissionDefinition(
   options: {
     expectedLayer?: ModuleLayer;
     expectedResource?: string;
+    expectedResources?: readonly string[];
     path?: string;
   } = {},
 ): ValidationResult {
@@ -67,6 +69,19 @@ export function validatePermissionDefinition(
       createValidationIssue(
         `${path}.code`,
         `Permission code resource must be ${options.expectedResource}.`,
+      ),
+    );
+  }
+
+  if (
+    parsedCode &&
+    options.expectedResources &&
+    !options.expectedResources.includes(parsedCode.resource)
+  ) {
+    issues.push(
+      createValidationIssue(
+        `${path}.code`,
+        `Permission code resource must be one of ${options.expectedResources.join(', ')}.`,
       ),
     );
   }
@@ -271,7 +286,11 @@ export function validateModuleDefinition(
   const permissionResults = moduleDefinition.permissions.map((permission) =>
     validatePermissionDefinition(permission, {
       expectedLayer: moduleDefinition.layer,
-      expectedResource: resource,
+      // One plan entitlement, four independently granted business areas.
+      // Only the canonical contract can designate these resources.
+      ...(moduleDefinition.code === 'business.supply'
+        ? { expectedResources: supplyAreas }
+        : { expectedResource: resource }),
       path: `${moduleDefinition.code}.permissions.${permission.code}`,
     }),
   );

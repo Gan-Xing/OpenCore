@@ -1,3 +1,9 @@
+import {
+  lockBusinessWrites,
+  protectProduct,
+  protectContract,
+  protectFulfillmentBilling,
+} from '../trading-constraints';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -82,7 +88,7 @@ type BusinessReceivableRow = Prisma.BusinessReceivableGetPayload<{
 
 type LockedReceivable = Pick<
   BusinessReceivableRow,
-  'id' | 'amount' | 'paidAmount' | 'status' | 'dueAt'
+  'id' | 'contractId' | 'amount' | 'paidAmount' | 'status' | 'dueAt'
 >;
 
 type NormalizedQuoteLine = {
@@ -325,54 +331,70 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     body: UpdateBusinessProductDto,
   ): Promise<BusinessProductDto> {
     const tenantId = resolveCurrentTenantId();
-    await this.findActiveProduct(id);
-    const product = await this.prisma.businessProduct.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        ...(body.sku === undefined
-          ? {}
-          : { sku: requireText(body.sku, 'sku') }),
-        ...(body.name === undefined
-          ? {}
-          : { name: requireText(body.name, 'name') }),
-        ...(body.category === undefined
-          ? {}
-          : { category: normalizeNullableText(body.category) }),
-        ...(body.unit === undefined
-          ? {}
-          : { unit: requireText(body.unit, 'unit') }),
-        ...(body.status === undefined
-          ? {}
-          : { status: parseWritableProductStatus(body.status) }),
-        ...(body.listPrice === undefined
-          ? {}
-          : { listPrice: parseMoney(body.listPrice, 'listPrice') }),
-        ...(body.currency === undefined
-          ? {}
-          : { currency: requireText(body.currency, 'currency') }),
-        ...(body.taxRate === undefined
-          ? {}
-          : { taxRate: parseRate(body.taxRate, 'taxRate') }),
-        ...(body.description === undefined
-          ? {}
-          : { description: normalizeNullableText(body.description) }),
-      },
-    });
-    await writeAudit(this.prisma, tenantId, 'product', id, 'update-product');
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      const old = await this.findActiveProduct(id, tx);
+      await protectProduct(
+        tx,
+        tenantId,
+        id,
+        (body.sku !== undefined && requireText(body.sku, 'sku') !== old.sku) ||
+          (body.unit !== undefined &&
+            requireText(body.unit, 'unit') !== old.unit),
+        body.status === 'inactive',
+      );
+      const product = await tx.businessProduct.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          ...(body.sku === undefined
+            ? {}
+            : { sku: requireText(body.sku, 'sku') }),
+          ...(body.name === undefined
+            ? {}
+            : { name: requireText(body.name, 'name') }),
+          ...(body.category === undefined
+            ? {}
+            : { category: normalizeNullableText(body.category) }),
+          ...(body.unit === undefined
+            ? {}
+            : { unit: requireText(body.unit, 'unit') }),
+          ...(body.status === undefined
+            ? {}
+            : { status: parseWritableProductStatus(body.status) }),
+          ...(body.listPrice === undefined
+            ? {}
+            : { listPrice: parseMoney(body.listPrice, 'listPrice') }),
+          ...(body.currency === undefined
+            ? {}
+            : { currency: requireText(body.currency, 'currency') }),
+          ...(body.taxRate === undefined
+            ? {}
+            : { taxRate: parseRate(body.taxRate, 'taxRate') }),
+          ...(body.description === undefined
+            ? {}
+            : { description: normalizeNullableText(body.description) }),
+        },
+      });
+      await writeAudit(tx, tenantId, 'product', id, 'update-product');
 
-    return toProductRecord(product);
+      return toProductRecord(product);
+    });
   }
 
   async archiveProduct(id: string): Promise<{ deleted: true }> {
     const tenantId = resolveCurrentTenantId();
-    await this.findActiveProduct(id);
-    await this.prisma.businessProduct.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { archivedAt: new Date(), status: 'archived' },
-    });
-    await writeAudit(this.prisma, tenantId, 'product', id, 'archive-product');
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      await this.findActiveProduct(id, tx);
+      await protectProduct(tx, tenantId, id, false, true);
+      await tx.businessProduct.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { archivedAt: new Date(), status: 'archived' },
+      });
+      await writeAudit(tx, tenantId, 'product', id, 'archive-product');
 
-    return { deleted: true };
+      return { deleted: true };
+    });
   }
 
   async listQuotes(
@@ -636,128 +658,156 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     body: UpdateBusinessContractDto,
   ): Promise<BusinessContractDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findActiveContract(id);
-    assertContractWritable(existing);
-    if (body.customerId !== undefined) {
-      await this.assertActiveCustomer(tenantId, body.customerId);
-    }
-    if (body.quoteId) {
-      await this.assertActiveQuote(tenantId, body.quoteId);
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      const existing = await this.findActiveContract(id, tx);
+      assertContractWritable(existing);
+      if (body.customerId !== undefined) {
+        await this.assertActiveCustomer(tenantId, body.customerId, tx);
+      }
+      const nextQuote =
+        body.quoteId === undefined
+          ? existing.quoteId
+          : normalizeNullableText(body.quoteId);
+      const nextCustomer =
+        body.customerId === undefined
+          ? existing.customerId
+          : requireText(body.customerId, 'customerId');
+      if (
+        nextQuote &&
+        (nextQuote !== existing.quoteId || nextCustomer !== existing.customerId)
+      ) {
+        const quote = await this.assertActiveQuote(tenantId, nextQuote, tx);
+        if (quote.customerId !== nextCustomer)
+          throw commerceBadRequest(
+            'BUSINESS_COMMERCE_CONTRACT_QUOTE_CUSTOMER_MISMATCH',
+            'contract quote belongs to another customer.',
+            { customerId: nextCustomer, quoteId: nextQuote },
+          );
+      }
+      if (
+        nextQuote !== existing.quoteId ||
+        nextCustomer !== existing.customerId ||
+        (body.currency !== undefined &&
+          requireText(body.currency, 'currency') !== existing.currency) ||
+        (body.amount !== undefined &&
+          !parseMoney(body.amount, 'amount').eq(existing.amount))
+      ) {
+        await protectContract(tx, tenantId, id, true);
+      }
+      const contract = await tx.businessContract.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          ...(body.customerId === undefined
+            ? {}
+            : { customerId: requireText(body.customerId, 'customerId') }),
+          ...(body.quoteId === undefined
+            ? {}
+            : { quoteId: normalizeNullableText(body.quoteId) }),
+          ...(body.opportunityId === undefined
+            ? {}
+            : { opportunityId: normalizeNullableText(body.opportunityId) }),
+          ...(body.name === undefined
+            ? {}
+            : { name: requireText(body.name, 'name') }),
+          ...(body.owner === undefined
+            ? {}
+            : { owner: requireText(body.owner, 'owner') }),
+          ...(body.currency === undefined
+            ? {}
+            : { currency: requireText(body.currency, 'currency') }),
+          ...(body.amount === undefined
+            ? {}
+            : { amount: parseMoney(body.amount, 'amount') }),
+          ...(body.signedAt === undefined
+            ? {}
+            : { signedAt: parseNullableDate(body.signedAt, 'signedAt') }),
+          ...(body.effectiveFrom === undefined
+            ? {}
+            : {
+                effectiveFrom: parseNullableDate(
+                  body.effectiveFrom,
+                  'effectiveFrom',
+                ),
+              }),
+          ...(body.effectiveTo === undefined
+            ? {}
+            : {
+                effectiveTo: parseNullableDate(body.effectiveTo, 'effectiveTo'),
+              }),
+          ...(body.remark === undefined
+            ? {}
+            : { remark: normalizeNullableText(body.remark) }),
+        },
+        include: CONTRACT_INCLUDE,
+      });
+      await writeAudit(tx, tenantId, 'contract', id, 'update-contract');
 
-    const contract = await this.prisma.businessContract.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: {
-        ...(body.customerId === undefined
-          ? {}
-          : { customerId: requireText(body.customerId, 'customerId') }),
-        ...(body.quoteId === undefined
-          ? {}
-          : { quoteId: normalizeNullableText(body.quoteId) }),
-        ...(body.opportunityId === undefined
-          ? {}
-          : { opportunityId: normalizeNullableText(body.opportunityId) }),
-        ...(body.name === undefined
-          ? {}
-          : { name: requireText(body.name, 'name') }),
-        ...(body.owner === undefined
-          ? {}
-          : { owner: requireText(body.owner, 'owner') }),
-        ...(body.currency === undefined
-          ? {}
-          : { currency: requireText(body.currency, 'currency') }),
-        ...(body.amount === undefined
-          ? {}
-          : { amount: parseMoney(body.amount, 'amount') }),
-        ...(body.signedAt === undefined
-          ? {}
-          : { signedAt: parseNullableDate(body.signedAt, 'signedAt') }),
-        ...(body.effectiveFrom === undefined
-          ? {}
-          : {
-              effectiveFrom: parseNullableDate(
-                body.effectiveFrom,
-                'effectiveFrom',
-              ),
-            }),
-        ...(body.effectiveTo === undefined
-          ? {}
-          : {
-              effectiveTo: parseNullableDate(body.effectiveTo, 'effectiveTo'),
-            }),
-        ...(body.remark === undefined
-          ? {}
-          : { remark: normalizeNullableText(body.remark) }),
-      },
-      include: CONTRACT_INCLUDE,
+      return toContractRecord(contract);
     });
-    await writeAudit(this.prisma, tenantId, 'contract', id, 'update-contract');
-
-    return toContractRecord(contract);
   }
 
   async activateContract(id: string): Promise<BusinessContractDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findActiveContract(id);
-    if (existing.status !== 'draft') {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_CONTRACT_ACTIVATE_STATUS_INVALID',
-        'only draft contracts can be activated.',
-        { id, status: existing.status },
-      );
-    }
-    const contract = await this.prisma.businessContract.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { status: 'active' },
-      include: CONTRACT_INCLUDE,
-    });
-    await writeAudit(
-      this.prisma,
-      tenantId,
-      'contract',
-      id,
-      'activate-contract',
-    );
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      const existing = await this.findActiveContract(id, tx);
+      if (existing.status !== 'draft') {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_CONTRACT_ACTIVATE_STATUS_INVALID',
+          'only draft contracts can be activated.',
+          { id, status: existing.status },
+        );
+      }
+      const contract = await tx.businessContract.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { status: 'active' },
+        include: CONTRACT_INCLUDE,
+      });
+      await writeAudit(tx, tenantId, 'contract', id, 'activate-contract');
 
-    return toContractRecord(contract);
+      return toContractRecord(contract);
+    });
   }
 
   async completeContract(id: string): Promise<BusinessContractDto> {
     const tenantId = resolveCurrentTenantId();
-    const existing = await this.findActiveContract(id);
-    if (existing.status !== 'active') {
-      throw commerceBadRequest(
-        'BUSINESS_COMMERCE_CONTRACT_COMPLETE_STATUS_INVALID',
-        'only active contracts can be completed.',
-        { id, status: existing.status },
-      );
-    }
-    const contract = await this.prisma.businessContract.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { status: 'completed' },
-      include: CONTRACT_INCLUDE,
-    });
-    await writeAudit(
-      this.prisma,
-      tenantId,
-      'contract',
-      id,
-      'complete-contract',
-    );
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      const existing = await this.findActiveContract(id, tx);
+      await protectContract(tx, tenantId, id);
+      if (existing.status !== 'active') {
+        throw commerceBadRequest(
+          'BUSINESS_COMMERCE_CONTRACT_COMPLETE_STATUS_INVALID',
+          'only active contracts can be completed.',
+          { id, status: existing.status },
+        );
+      }
+      const contract = await tx.businessContract.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { status: 'completed' },
+        include: CONTRACT_INCLUDE,
+      });
+      await writeAudit(tx, tenantId, 'contract', id, 'complete-contract');
 
-    return toContractRecord(contract);
+      return toContractRecord(contract);
+    });
   }
 
   async archiveContract(id: string): Promise<{ deleted: true }> {
     const tenantId = resolveCurrentTenantId();
-    await this.findActiveContract(id);
-    await this.prisma.businessContract.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { archivedAt: new Date(), status: 'archived' },
-    });
-    await writeAudit(this.prisma, tenantId, 'contract', id, 'archive-contract');
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      await this.findActiveContract(id, tx);
+      await protectContract(tx, tenantId, id);
+      await tx.businessContract.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { archivedAt: new Date(), status: 'archived' },
+      });
+      await writeAudit(tx, tenantId, 'contract', id, 'archive-contract');
 
-    return { deleted: true };
+      return { deleted: true };
+    });
   }
 
   async listReceivables(
@@ -788,36 +838,40 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     body: CreateBusinessReceivableDto,
   ): Promise<BusinessReceivableDto> {
     const tenantId = resolveCurrentTenantId();
-    const contract = await this.findActiveContract(body.contractId);
-    const dueAt = parseRequiredDate(body.dueAt, 'dueAt');
-    const amount = parseMoney(
-      body.amount ?? contract.amount.toFixed(2),
-      'amount',
-    );
-    const receivable = await this.prisma.businessReceivable.create({
-      data: {
+    return this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      const contract = await this.findActiveContract(body.contractId, tx);
+      const dueAt = parseRequiredDate(body.dueAt, 'dueAt');
+      const amount = parseMoney(
+        body.amount ?? contract.amount.toFixed(2),
+        'amount',
+      );
+      await protectFulfillmentBilling(tx, tenantId, contract.id, { amount });
+      const receivable = await tx.businessReceivable.create({
+        data: {
+          tenantId,
+          contractId: requireText(body.contractId, 'contractId'),
+          customerId: contract.customerId,
+          number: createCommerceNumber('REC'),
+          name: requireText(body.name, 'name'),
+          status: deriveReceivableStatus(amount, new Prisma.Decimal(0), dueAt),
+          currency: contract.currency,
+          amount,
+          dueAt,
+          remark: normalizeOptionalText(body.remark),
+        },
+        include: RECEIVABLE_INCLUDE,
+      });
+      await writeAudit(
+        tx,
         tenantId,
-        contractId: requireText(body.contractId, 'contractId'),
-        customerId: contract.customerId,
-        number: createCommerceNumber('REC'),
-        name: requireText(body.name, 'name'),
-        status: deriveReceivableStatus(amount, new Prisma.Decimal(0), dueAt),
-        currency: contract.currency,
-        amount,
-        dueAt,
-        remark: normalizeOptionalText(body.remark),
-      },
-      include: RECEIVABLE_INCLUDE,
-    });
-    await writeAudit(
-      this.prisma,
-      tenantId,
-      'receivable',
-      receivable.id,
-      'create-receivable',
-    );
+        'receivable',
+        receivable.id,
+        'create-receivable',
+      );
 
-    return toReceivableRecord(receivable);
+      return toReceivableRecord(receivable);
+    });
   }
 
   async updateReceivable(
@@ -840,6 +894,13 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
             paidAmount: existing.paidAmount.toFixed(2),
           },
         );
+      }
+      if (!amount.eq(existing.amount)) {
+        await lockBusinessWrites(tx, tenantId);
+        await protectFulfillmentBilling(tx, tenantId, existing.contractId, {
+          amount,
+          replaceId: id,
+        });
       }
       const dueAt =
         body.dueAt === undefined
@@ -963,7 +1024,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
       const [existing] = await tx.$queryRaw<LockedReceivable[]>`
-        SELECT "id", "amount", "paidAmount", "status", "dueAt"
+        SELECT "id", "contractId", "amount", "paidAmount", "status", "dueAt"
         FROM "BusinessReceivable"
         WHERE "tenantId" = ${tenantId} AND "id" = ${id}
         FOR UPDATE
@@ -979,9 +1040,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     });
   }
 
-  private async findActiveProduct(id: string) {
+  private async findActiveProduct(
+    id: string,
+    client: PrismaService | PrismaTransactionClient = this.prisma,
+  ) {
     const tenantId = resolveCurrentTenantId();
-    const product = await this.prisma.businessProduct.findUnique({
+    const product = await client.businessProduct.findUnique({
       where: { tenantId_id: { tenantId, id } },
     });
     if (!product || product.archivedAt || product.status === 'archived') {
@@ -1012,8 +1076,9 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
   private async assertActiveQuote(
     tenantId: string,
     id: string,
+    client: PrismaService | PrismaTransactionClient = this.prisma,
   ): Promise<BusinessQuoteRow> {
-    const quote = await this.findQuoteById(this.prisma, tenantId, id);
+    const quote = await this.findQuoteById(client, tenantId, id);
     if (!quote || quote.archivedAt || quote.status === 'archived') {
       throw commerceNotFound(
         'BUSINESS_COMMERCE_QUOTE_NOT_FOUND',
@@ -1045,9 +1110,12 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     return quote;
   }
 
-  private async findActiveContract(id: string): Promise<BusinessContractRow> {
+  private async findActiveContract(
+    id: string,
+    client: PrismaService | PrismaTransactionClient = this.prisma,
+  ): Promise<BusinessContractRow> {
     const tenantId = resolveCurrentTenantId();
-    const contract = await this.prisma.businessContract.findUnique({
+    const contract = await client.businessContract.findUnique({
       include: CONTRACT_INCLUDE,
       where: { tenantId_id: { tenantId, id } },
     });
@@ -1082,8 +1150,9 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
   private async assertActiveCustomer(
     tenantId: string,
     customerId: string,
+    client: PrismaService | PrismaTransactionClient = this.prisma,
   ): Promise<void> {
-    const customer = await this.prisma.businessCustomer.findUnique({
+    const customer = await client.businessCustomer.findUnique({
       where: {
         tenantId_id: { tenantId, id: requireText(customerId, 'customerId') },
       },

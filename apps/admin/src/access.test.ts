@@ -2,6 +2,43 @@ import { describe, expect, it } from 'vitest';
 import access from './access';
 
 describe('access', () => {
+  it.each(['Procurement', 'Fulfillment', 'Inventory', 'Payables', 'Commerce'])(
+    'separates %s menus from other business grants',
+    (name) => {
+      const base = 'business:' + name.toLowerCase() + ':';
+      const key = 'canRead' + name;
+      expect(access({ permissions: [base + 'read'] })).toHaveProperty(
+        key,
+        true,
+      );
+      expect(
+        access({
+          permissions: [
+            'business:core:read',
+            'business:sales:read',
+            base + 'create',
+          ],
+        }),
+      ).toHaveProperty(key, false);
+    },
+  );
+  it('does not expose commerce write controls through a core or sales permission', () => {
+    expect(
+      access({
+        permissions: [
+          'business:commerce:read',
+          'business:core:create',
+          'business:sales:update',
+          'business:core:export',
+        ],
+      }),
+    ).toMatchObject({
+      canReadCommerce: true,
+      canCreateCommerce: false,
+      canUpdateCommerce: false,
+      canExportCommerce: false,
+    });
+  });
   const studioPermissions = [
     ['read', 'canReadStudio'],
     ['manage', 'canManageStudio'],

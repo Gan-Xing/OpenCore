@@ -65,16 +65,18 @@ export type StudioActors = {
 
 // All setup goes through the public API. Direct database access is only used
 // to match the local instance before proceeding, then to remove this run's rows.
-export async function withStudioActors(
-  verify: (
-    actors: StudioActors,
-    password: string,
+export async function withTestCompanies(
+  runChecks: (c: {
+    owner: StudioActor;
+    other: StudioActor;
+    password: string;
     employee: (
       owner: StudioActor,
       role: string,
       actions: string[],
-    ) => Promise<StudioActor>,
-  ) => Promise<void>,
+    ) => Promise<StudioActor>;
+    signIn: (username: string) => Promise<StudioActor>;
+  }) => Promise<void>,
 ) {
   requireDisposableHost();
   const run = randomBytes(6).toString('hex');
@@ -129,7 +131,7 @@ export async function withStudioActors(
       name: 'Studio ' + role,
       code: role,
       dataScope: 'all',
-      permissionCodes: actions.map((action) => 'tool:studio:' + action),
+      permissionCodes: actions,
     });
     const user = await rbac.createUser(owner.token, {
       username,
@@ -146,29 +148,7 @@ export async function withStudioActors(
     const { accessToken } = await smoke.login();
     const owner = await company(accessToken, 'a');
     const other = await company(accessToken, 'b');
-    const maker = await employee(owner, 'maker', [
-      'read',
-      'create',
-      'update',
-      'delete',
-      'export',
-      'import',
-    ]);
-    // The observer has endpoint permission to create. Module-level write
-    // restrictions must still be enforced by the server.
-    const observer = await employee(owner, 'observer', ['read', 'create']);
-    const reviewer = await employee(owner, 'reviewer', ['read', 'assign']);
-    await verify(
-      { owner, other, maker, observer, reviewer },
-      password,
-      employee,
-    );
-    await rbac.assignUserRoles(owner.token, maker.id, {
-      roleCodes: ['employee'],
-    });
-    await expectStatus(studio.catalog(maker.token), 401);
-    const fresh = await signIn(maker.username);
-    await expectStatus(studio.catalog(fresh.token), 403);
+    await runChecks({ owner, other, password, employee, signIn });
   } finally {
     try {
       await db.$transaction(async (tx) => {
@@ -180,4 +160,54 @@ export async function withStudioActors(
       await disconnectSmokePrisma();
     }
   }
+}
+
+export async function withStudioActors(
+  verify: (
+    actors: StudioActors,
+    password: string,
+    employee: (
+      owner: StudioActor,
+      role: string,
+      actions: string[],
+    ) => Promise<StudioActor>,
+  ) => Promise<void>,
+) {
+  return withTestCompanies(
+    async ({ owner, other, password, employee: createEmployee, signIn }) => {
+      const employee = (
+        company: StudioActor,
+        role: string,
+        actions: string[],
+      ) =>
+        createEmployee(
+          company,
+          role,
+          actions.map((action) => 'tool:studio:' + action),
+        );
+      const maker = await employee(owner, 'maker', [
+        'read',
+        'create',
+        'update',
+        'delete',
+        'export',
+        'import',
+      ]);
+      // The observer has endpoint permission to create. Module-level write
+      // restrictions must still be enforced by the server.
+      const observer = await employee(owner, 'observer', ['read', 'create']);
+      const reviewer = await employee(owner, 'reviewer', ['read', 'assign']);
+      await verify(
+        { owner, other, maker, observer, reviewer },
+        password,
+        employee,
+      );
+      await rbac.assignUserRoles(owner.token, maker.id, {
+        roleCodes: ['employee'],
+      });
+      await expectStatus(studio.catalog(maker.token), 401);
+      const fresh = await signIn(maker.username);
+      await expectStatus(studio.catalog(fresh.token), 403);
+    },
+  );
 }

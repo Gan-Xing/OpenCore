@@ -11,7 +11,12 @@ after(() => rmSync(sandbox, { recursive: true, force: true }));
 // Exercise the real gate without starting a deployment or sending HTTP requests.
 writeFileSync(
   join(sandbox, 'pnpm'),
-  '#!/bin/sh\nif [ "$1" = deploy:opencore ]; then echo "deploy $OPENCORE_DEPLOY_PUBLIC_API_BASE_URL $OPENCORE_DEPLOY_PUBLIC_ADMIN_BASE_URL"; fi\n',
+  [
+    '#!/bin/sh',
+    'if [ "$1" = deploy:opencore ]; then echo "deploy $OPENCORE_DEPLOY_PUBLIC_API_BASE_URL $OPENCORE_DEPLOY_PUBLIC_ADMIN_BASE_URL"; fi',
+    'if [ "$1" = smoke:api:local ]; then echo "local $OPENCORE_SMOKE_PORT ${OPENCORE_SMOKE_BASE_URL-unset}"; fi',
+    '',
+  ].join('\n'),
   { mode: 0o700 },
 );
 writeFileSync(join(sandbox, 'node'), '#!/bin/sh\necho "smoke $2 $3"\n', {
@@ -40,6 +45,17 @@ function checkTargets(env, api, admin) {
 
 test('a default release deploys and verifies the loopback endpoints', () => {
   checkTargets({}, 'http://127.0.0.1:39172', 'http://127.0.0.1:39174');
+});
+
+test('a deployed API URL cannot redirect tests away from the temporary smoke server', () => {
+  const lines = runGate({
+    OPENCORE_SMOKE_BASE_URL: 'http://127.0.0.1:39172',
+    OPENCORE_SMOKE_PORT: '40173',
+  });
+  assert.ok(lines.includes('local 40173 unset'));
+  assert.ok(
+    lines.includes('smoke http://127.0.0.1:39172 http://127.0.0.1:39174'),
+  );
 });
 
 test('a configured deployment host uses the configured API and Admin ports', () => {
@@ -100,6 +116,8 @@ test('batch smoke commands typecheck all scenarios before starting the first one
     'deploy-local-opencore.sh',
     'run-local-api-smoke.sh',
     'run-phase1-smoke.sh',
+    'run-studio-smoke.sh',
+    'run-supply-smoke.sh',
   ]) {
     const bash = readFileSync(join(__dirname, file), 'utf8');
     execFileSync('bash', ['-n', join(__dirname, file)]);
@@ -141,7 +159,7 @@ test('the federation toolchain can create and cancel calendar and cron jobs', ()
     'node-schedule',
   );
   for (const rule of ['0 0 * * *', { hour: 12, minute: 1, tz: 'UTC' }]) {
-    const job = schedule.scheduleJob(rule, () => {});
+    const job = schedule.scheduleJob(rule, () => undefined);
     try {
       assert.ok(job?.nextInvocation()?.getTime() > Date.now());
     } finally {
@@ -162,3 +180,96 @@ test('the Admin SVG optimizer can select and inline CSS after the DOM upgrade', 
   );
   assert.match(data, /<path[^>]+style="fill:red"/);
 });
+// A launcher like pnpm can exit on TERM while its Nx child is still
+// listening. Exercise the actual shell trap with a disposable loopback API.
+for (const scenarioExit of [0, 9]) {
+  test(
+    'local API smoke releases its child listener on exit ' + scenarioExit,
+    async (t) => {
+      const { spawnSync } = require('node:child_process');
+      const { once } = require('node:events');
+      const { createServer } = require('node:net');
+      const { copyFileSync, existsSync, mkdirSync } = require('node:fs');
+      const dir = mkdtempSync(join(sandbox, 'local-'));
+      const scripts = join(dir, 'tools', 'scripts');
+      mkdirSync(scripts, { recursive: true });
+      const script = join(scripts, 'run-local-api-smoke.sh');
+      copyFileSync(join(__dirname, 'run-local-api-smoke.sh'), script);
+      const probe = createServer().listen(0, '127.0.0.1');
+      await once(probe, 'listening');
+      const port = String(probe.address().port);
+      await new Promise((resolve) => probe.close(resolve));
+      writeFileSync(
+        join(dir, 'server.cjs'),
+        `
+      const fs=require('node:fs');
+      const server=require('node:http').createServer((_req,res)=>res.end('OK'));
+      server.listen(Number(process.env.PORT),'127.0.0.1',()=>{
+        fs.writeFileSync('started',String(process.pid));
+      });
+      process.once('SIGTERM',()=>{
+        fs.writeFileSync('stopping','yes');
+        server.close(()=>process.exit(0));
+      });
+      setTimeout(()=>process.exit(2),20000).unref();
+    `,
+      );
+      writeFileSync(
+        join(dir, 'pnpm'),
+        [
+          '#!/bin/sh',
+          'if [ "$1" = "dev:api" ]; then',
+          '  "$REAL_NODE" server.cjs &',
+          '  wait',
+          'fi',
+        ].join('\n'),
+        { mode: 0o700 },
+      );
+      writeFileSync(
+        join(dir, 'node'),
+        [
+          '#!/bin/sh',
+          'if [ "$1" = "-r" ]; then exit "$SCENARIO_EXIT"; fi',
+          'exec "$REAL_NODE" "$@"',
+        ].join('\n'),
+        { mode: 0o700 },
+      );
+      t.after(() => {
+        if (
+          existsSync(join(dir, 'started')) &&
+          !existsSync(join(dir, 'stopping'))
+        ) {
+          const pid = Number(
+            require('node:fs').readFileSync(join(dir, 'started'), 'utf8'),
+          );
+          try {
+            process.kill(pid, 'SIGTERM');
+          } catch (e) {
+            if (e.code !== 'ESRCH') throw e;
+          }
+        }
+      });
+      const result = spawnSync('bash', [script], {
+        timeout: 15000,
+        encoding: 'utf8',
+        env: {
+          PATH: dir + ':' + process.env.PATH,
+          REAL_NODE: process.execPath,
+          SCENARIO_EXIT: String(scenarioExit),
+          OPENCORE_ENV_FILE: envFile,
+          OPENCORE_SMOKE_PORT: port,
+          OPENCORE_SMOKE_SEED: 'false',
+        },
+      });
+      assert.equal(result.status, scenarioExit, result.stderr);
+      assert.ok(existsSync(join(dir, 'started')));
+      assert.ok(
+        existsSync(join(dir, 'stopping')),
+        'Temporary API child missed TERM',
+      );
+      const released = createServer().listen(Number(port), '127.0.0.1');
+      await once(released, 'listening');
+      released.close();
+    },
+  );
+}

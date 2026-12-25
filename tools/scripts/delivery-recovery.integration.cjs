@@ -144,6 +144,217 @@ async function verifyStudio(request, login, create) {
   assert.equal(row.history[0].action, 'submit');
 }
 
+const emptySupply = {
+  suppliers: 0,
+  warehouses: 0,
+  stocks: 0,
+  stockFingerprint: null,
+  movements: 0,
+  events: 0,
+  lines: 0,
+  reviews: 0,
+  pending: 0,
+  sales: 0,
+  purchases: 0,
+  receivedCny: '0.00',
+  paidCny: '0.00',
+  outstandingCny: '0.00',
+  refundCny: '0.00',
+};
+
+// Recreate the previous catalog in temporary tables. Run only this upgrade
+// twice and compare its visible menus/permissions with a clean seed. Nothing in
+// the exercise can change the installed accounts or the customer's plan data.
+async function verifySupplyCatalogUpgrade(env) {
+  const upgrade = readFileSync(
+    resolve(
+      'prisma/migrations/20261225210000_business_supply_catalog/migration.sql',
+    ),
+    'utf8',
+  );
+  await withDatabase(env, async (db) => {
+    const menuSql = (
+      prefix,
+    ) => `SELECT m.key, m.title, m.component, m.path, m."order", p.code
+      FROM ${prefix}"Menu" m JOIN ${prefix}"Permission" p ON p.id=m."permissionId"
+      WHERE m.component LIKE 'Business/Supply/%' ORDER BY m.key`;
+    const expected = (await db.query(menuSql('public.'))).rows;
+    assert.equal(expected.length, 4);
+    await db.query('BEGIN');
+    try {
+      for (const name of [
+        'Permission',
+        'Menu',
+        'Role',
+        'RolePermission',
+        'TenantPlan',
+        'TenantPlanModule',
+        'Tenant',
+      ]) {
+        await db.query(
+          `CREATE TEMP TABLE "${name}" (LIKE public."${name}" INCLUDING ALL) ON COMMIT DROP`,
+        );
+      }
+      await db.query(`SET LOCAL search_path=pg_temp,pg_catalog;
+        INSERT INTO "Menu" SELECT * FROM public."Menu" WHERE key='business';
+        INSERT INTO "TenantPlan" (id,code,name,"updatedAt") VALUES ('f','system.full','Full',now()),('c','custom','Custom',now());
+        INSERT INTO "Tenant" (id,code,slug,name,"planId","updatedAt") VALUES
+          ('tenant_root','root','root','Platform','f',now()),('a','a','a','Company A','f',now()),('b','b','b','Company B','c',now());
+        INSERT INTO "Role" (id,"tenantId",code,name,system,"updatedAt") VALUES
+          ('root','tenant_root','admin','Platform',true,now()),('manager','a','tenant-owner','Owner',true,now()),
+          ('custom','b','tenant-owner','Custom owner',true,now()),('staff','a','employee','Employee',false,now()),
+          ('ordinary','a','admin','Ordinary role',false,now());`);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await db.query(upgrade);
+        assert.deepEqual((await db.query(menuSql('pg_temp.'))).rows, expected);
+        assert.deepEqual(
+          (await db.query('SELECT "planId" FROM "TenantPlanModule"')).rows,
+          [{ planId: 'f' }],
+        );
+        assert.deepEqual(
+          (
+            await db.query(
+              'SELECT "roleId", count(*)::int AS total FROM "RolePermission" GROUP BY 1 ORDER BY 1',
+            )
+          ).rows,
+          [
+            { roleId: 'manager', total: 18 },
+            { roleId: 'root', total: 18 },
+          ],
+        );
+      }
+      await db.query(
+        `UPDATE "Menu" SET status='disabled',title='Local name' WHERE key='business.inventory'`,
+      );
+      await db.query(upgrade);
+      assert.deepEqual(
+        (
+          await db.query(
+            `SELECT status,title FROM "Menu" WHERE key='business.inventory'`,
+          )
+        ).rows,
+        [{ status: 'disabled', title: 'Local name' }],
+      );
+    } finally {
+      await db.query('ROLLBACK');
+    }
+  });
+}
+
+async function verifySupply(request, login, create) {
+  const call = (path, body = {}) =>
+    request('/api/business/supply/' + path, login.accessToken, body);
+  const key = () => randomBytes(16).toString('hex');
+  const payment = {
+    commandKey: 'rehearsal-offline-voucher-1',
+    revision: 4,
+    action: 'pay',
+    reference: 'REHEARSAL-1',
+    amount: '25.25',
+  };
+  if (create) {
+    const code = 'supply-reviewer';
+    const username = 'deliveryreviewer';
+    const password = randomBytes(24).toString('hex');
+    await request('/api/core/roles', login.accessToken, {
+      name: 'Purchase reviewer',
+      code,
+      dataScope: 'all',
+      permissionCodes: [
+        'business:procurement:read',
+        'business:procurement:assign',
+        'collaboration:approval-lite:read',
+        'collaboration:approval-lite:update',
+      ],
+    });
+    const reviewer = await request('/api/core/users', login.accessToken, {
+      username,
+      password,
+      displayName: 'Reviewer',
+      roleCodes: [code],
+    });
+    const signedIn = await request('/api/auth/login', null, {
+      username,
+      password,
+    });
+    assert.equal(signedIn.status, 'authenticated');
+    const product = await request(
+      '/api/business/commerce/products',
+      login.accessToken,
+      {
+        sku: 'PART-1',
+        name: 'Replacement part',
+        currency: 'CNY',
+        unit: 'kg',
+        listPrice: '100.00',
+      },
+    );
+    const warehouse = await call('warehouses/save', {
+      code: 'WH1',
+      name: 'Parts warehouse',
+      enabled: true,
+    });
+    const supplier = await call('suppliers/save', {
+      code: 'SUP1',
+      name: 'Parts supplier',
+      enabled: true,
+    });
+    const purchase = {
+      warehouseId: warehouse.id,
+      supplierId: supplier.id,
+      reviewerId: reviewer.id,
+      note: 'Restoration rehearsal',
+      dueDate: '2028-01-15',
+      lines: [{ quantity: '2.50', productId: product.id, unitPrice: '85.20' }],
+    };
+    const order = await call('purchases', { ...purchase, commandKey: key() });
+    const [pending] = (await call('purchases/search', { id: order.id })).items;
+    await request(
+      '/api/collaboration/approvals/' + pending.approvals[0].id + '/approve',
+      signedIn.accessToken,
+      { actor: username, comment: 'Checked' },
+      'PATCH',
+    );
+    await call('purchases/' + order.id + '/transition', {
+      commandKey: key(),
+      action: 'place',
+      revision: 2,
+    });
+    await call('inventory/' + order.id + '/receipts', {
+      commandKey: key(),
+      revision: 3,
+      action: 'receive',
+      lines: [{ productId: product.id, quantity: '1.25' }],
+    });
+    await call('payables/' + order.id + '/settlements', payment);
+    await call('inventory/adjustments', {
+      commandKey: key(),
+      action: 'minimum',
+      warehouseId: warehouse.id,
+      productId: product.id,
+      quantity: '2',
+      note: 'Safety stock',
+      revision: 1,
+    });
+    await call('purchases', { ...purchase, commandKey: key() });
+  }
+  const [stock] = (await call('stocks/search')).items;
+  assert.equal(stock.onHand, '1.25');
+  assert.equal(stock.minimum, '2.00');
+  assert.equal(stock.low, true);
+  const pending = await call('purchases/search', { status: 'pending' });
+  assert.equal(pending.total, 1);
+  assert.equal(pending.items[0].approvals[0].status, 'pending');
+  const [payable] = (await call('payables/search')).items;
+  assert.equal(payable.receivedValue, '106.50');
+  assert.equal(payable.paid, '25.25');
+  assert.equal(payable.balance, '81.25');
+  // A retry after process restart or recovery must never post another payment.
+  const retry = await call('payables/' + payable.id + '/settlements', payment);
+  assert.equal(retry.replay, true);
+  assert.equal((await call('movements/search')).total, 1);
+}
+
 async function runWithApi(env, savedId) {
   const child = spawn(process.execPath, [api], {
     env,
@@ -194,6 +405,7 @@ async function runWithApi(env, savedId) {
         login.user.permissionCodes.includes('platform:tenant:read'),
     );
     await verifyStudio(request, login, !savedId);
+    await verifySupply(request, login, !savedId);
     const title = 'OpenCore delivery check';
     const logo =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -330,6 +542,7 @@ async function main() {
     contracts: 0,
     receivables: 0,
     totals: null,
+    supply: emptySupply,
     studio: {
       templateVersions: 0,
       modules: 0,
@@ -340,6 +553,7 @@ async function main() {
       events: 0,
     },
   });
+  await verifySupplyCatalogUpgrade(source);
   const fileId = await runWithApi(source);
   await runWithApi(source, fileId);
   await addBalances(source);
@@ -353,6 +567,24 @@ async function main() {
     records: 1,
     pending: 1,
     events: 1,
+  });
+  const { stockFingerprint, ...supply } = original.metrics.supply;
+  assert.match(stockFingerprint, /^[a-f0-9]{64}$/);
+  assert.deepEqual(supply, {
+    suppliers: 1,
+    warehouses: 1,
+    stocks: 1,
+    movements: 1,
+    events: 7,
+    lines: 2,
+    reviews: 2,
+    pending: 1,
+    sales: 0,
+    purchases: 2,
+    receivedCny: '106.50',
+    paidCny: '25.25',
+    outstandingCny: '81.25',
+    refundCny: '0.00',
   });
   assert.deepEqual(original.metrics.totals, { USD: ['100.85', '25.25'] });
   assert.deepEqual(snapshot('verify', source).metrics, original.metrics);
@@ -389,6 +621,8 @@ async function main() {
       recovered,
       login: true,
       brandingAfterRestartAndRestore: true,
+      supplyAfterRestartAndRestore: true,
+      supplyCatalogUpgrade: true,
       swaggerDisabled: true,
       attachmentSha256: sha256(checkContent),
     }),

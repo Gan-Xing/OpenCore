@@ -1502,6 +1502,12 @@ export async function listOpenCoreBusinessContracts(
   return [...page.items];
 }
 
+export function getOpenCoreBusinessContract(
+  id: string,
+): Promise<BusinessContractSummary> {
+  return businessCommerceClient.getContract(getRequiredAdminToken(), id);
+}
+
 export function createOpenCoreBusinessContract(
   body: CreateBusinessContractRequest,
 ): Promise<BusinessContractSummary> {

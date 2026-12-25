@@ -42,7 +42,7 @@ export default [
     name: 'system',
     icon: 'setting',
     routes: [
-      { path: '/system', redirect: '/system/users' },
+      { path: '/system', redirect: '/system/users', access: 'canReadUsers' },
       {
         name: 'tenants',
         path: '/system/tenants',
@@ -122,7 +122,11 @@ export default [
     name: 'security',
     icon: 'safety',
     routes: [
-      { path: '/security', redirect: '/security/login-logs' },
+      {
+        path: '/security',
+        redirect: '/security/login-logs',
+        access: 'canReadLoginLogs',
+      },
       {
         name: 'loginLogs',
         path: '/security/login-logs',
@@ -142,7 +146,11 @@ export default [
     name: 'monitor',
     icon: 'monitor',
     routes: [
-      { path: '/monitor', redirect: '/monitor/status' },
+      {
+        path: '/monitor',
+        redirect: '/monitor/status',
+        access: 'canReadSystemStatus',
+      },
       {
         name: 'status',
         path: '/monitor/status',
@@ -186,7 +194,11 @@ export default [
     name: 'tools',
     icon: 'tool',
     routes: [
-      { path: '/tools', redirect: '/tools/openapi' },
+      {
+        path: '/tools',
+        redirect: '/tools/openapi',
+        access: 'canReadOpenApiStatus',
+      },
       {
         name: 'openapi',
         path: '/tools/openapi',
@@ -202,6 +214,7 @@ export default [
       {
         path: '/tools/area',
         redirect: '/system/area',
+        access: 'canReadAreaData',
         hideInMenu: true,
       },
       {
@@ -223,7 +236,11 @@ export default [
     name: 'collaboration',
     icon: 'team',
     routes: [
-      { path: '/collaboration', redirect: '/collaboration/messages' },
+      {
+        path: '/collaboration',
+        redirect: '/collaboration/messages',
+        access: 'canReadMessages',
+      },
       {
         name: 'messages',
         path: '/collaboration/messages',
@@ -261,18 +278,22 @@ export default [
     name: 'business',
     icon: 'apartment',
     routes: [
-      { path: '/business', redirect: '/business/overview' },
+      {
+        path: '/business',
+        redirect: '/business/overview',
+        access: 'canReadBusinessSales',
+      },
       {
         name: 'overview',
         path: '/business/overview',
         component: './Business/overview',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessSales',
       },
       {
         name: 'leads',
         path: '/business/leads',
         component: './Business/leads',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessSales',
       },
       {
         name: 'pool',
@@ -284,19 +305,19 @@ export default [
         name: 'accounts',
         path: '/business/accounts',
         component: './Business/accounts',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessCore',
       },
       {
         name: 'contacts',
         path: '/business/contacts',
         component: './Business/contacts',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessCore',
       },
       {
         name: 'opportunities',
         path: '/business/opportunities',
         component: './Business/opportunities',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessSales',
       },
       {
         name: 'lifecycle',
@@ -308,43 +329,67 @@ export default [
         name: 'tasks',
         path: '/business/tasks',
         component: './Business/tasks',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessCore',
       },
       {
         name: 'tags',
         path: '/business/tags',
         component: './Business/tags',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessCore',
       },
       {
         name: 'activity',
         path: '/business/activity',
         component: './Business/activity',
-        access: 'canReadBusiness',
+        access: 'canReadBusinessCore',
       },
       {
         name: 'products',
         path: '/business/products',
         component: './Business/products',
-        access: 'canReadBusiness',
+        access: 'canReadCommerce',
       },
       {
         name: 'quotes',
         path: '/business/quotes',
         component: './Business/quotes',
-        access: 'canReadBusiness',
+        access: 'canReadCommerce',
       },
       {
         name: 'contracts',
         path: '/business/contracts',
         component: './Business/contracts',
-        access: 'canReadBusiness',
+        access: 'canReadCommerce',
       },
       {
         name: 'receivables',
         path: '/business/receivables',
         component: './Business/receivables',
-        access: 'canReadBusiness',
+        access: 'canReadCommerce',
+      },
+      {
+        name: 'procurement',
+        path: '/business/procurement',
+        component: './Business/Supply/Procurement',
+        access: 'canReadProcurement',
+      },
+      {
+        name: 'fulfillment',
+        path: '/business/fulfillment',
+        component: './Business/Supply/Fulfillment',
+        access: 'canReadFulfillment',
+      },
+      {
+        name: 'inventory',
+        path: '/business/inventory',
+        component: './Business/Supply/Inventory',
+        access: 'canReadInventory',
+      },
+      {
+        name: 'payables',
+        path: '/business/payables',
+        component: './Business/Supply/Payables',
+        access: 'canReadPayables',
       },
     ],
   },
@@ -353,7 +398,11 @@ export default [
     name: 'optional',
     icon: 'appstore',
     routes: [
-      { path: '/optional', redirect: '/optional/reports' },
+      {
+        path: '/optional',
+        redirect: '/optional/reports',
+        access: 'canReadReports',
+      },
       {
         name: 'reports',
         path: '/optional/reports',
@@ -367,7 +416,11 @@ export default [
     name: 'integrations',
     icon: 'api',
     routes: [
-      { path: '/integrations', redirect: '/integrations/providers' },
+      {
+        path: '/integrations',
+        redirect: '/integrations/providers',
+        access: 'canReadIntegrationProviders',
+      },
       {
         name: 'providers',
         path: '/integrations/providers',

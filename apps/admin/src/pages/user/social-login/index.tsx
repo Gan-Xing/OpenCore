@@ -1,3 +1,4 @@
+import { postLoginPath } from '@/core/postLoginPath';
 import {
   GithubOutlined,
   LinkOutlined,
@@ -70,7 +71,7 @@ const SocialLogin: React.FC = () => {
   const socialStatus = params.get('socialStatus');
   const failureReason = params.get('reason') ?? '';
 
-  const redirectAfterLogin = () => {
+  const redirectAfterLogin = (result: SocialAuthResultSummary) => {
     const redirect =
       window.sessionStorage.getItem(
         `${SOCIAL_REDIRECT_STORAGE_PREFIX}${state}`,
@@ -78,7 +79,10 @@ const SocialLogin: React.FC = () => {
     window.sessionStorage.removeItem(
       `${SOCIAL_REDIRECT_STORAGE_PREFIX}${state}`,
     );
-    window.location.href = getSafeRedirectUrl(redirect);
+    window.location.href = postLoginPath(
+      getSafeRedirectUrl(redirect),
+      result.session?.user.permissionCodes,
+    );
   };
 
   const applySession = (result: SocialAuthResultSummary) => {
@@ -111,7 +115,7 @@ const SocialLogin: React.FC = () => {
         if (result.status === 'authenticated') {
           applySession(result);
           setPageState('success');
-          window.setTimeout(redirectAfterLogin, 500);
+          window.setTimeout(() => redirectAfterLogin(result), 500);
           return;
         }
         if (result.status === 'requires_binding') {
@@ -146,7 +150,7 @@ const SocialLogin: React.FC = () => {
           defaultMessage: 'Social account bound.',
         }),
       );
-      window.setTimeout(redirectAfterLogin, 500);
+      window.setTimeout(() => redirectAfterLogin(result), 500);
     } catch (error) {
       message.error(formatRequestErrorMessage(error));
     } finally {

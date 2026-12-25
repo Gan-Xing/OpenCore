@@ -59,6 +59,12 @@ pnpm opencore status
 
 同一客户版本停服后也用升级入口重启，不会重新创建管理员。部署失败先检查 `.opencore/run/` 中仅供运维读取的日志及数据库状态。已有用户的实例不得再次执行首次安装。若迁移部分完成而初始化未成功，保留失败现场，先诊断再使用备用空资源恢复。异常中断遗留 `distribution.lock` 时先核实没有部署进程再处理。
 
+### 从业务模板版升级到成套业务模块版
+
+升级入口按次序执行 `20261225200000_business_supply` 和 `20261225210000_business_supply_catalog`。前者增加供应链表和可空的审批关联字段，后者注册四个菜单、18 项权限及完整套餐中的 `business.supply`。无需重新执行种子。自定义套餐和普通岗位需由管理员按[岗位权限表](../development/business-supply.md)自行开通。原有工作台记录保留，引用已审批的申请时会新建一张采购单，不会自动把全部旧申请记作已下单。
+
+恢复带业务单据的快照时，对照 `metrics.supply` 核对单据、明细、待审数、库存指纹、流水及人民币应付金额，并抽查一张采购单的收货和付款记录。旧快照没有这一组数据时，使用对应的旧版本恢复，再按升级流程引入新表。详见[第四阶段恢复演练](../quality-cycle/phase-4/acceptance.md)。
+
 ## 仅供发行方的回归验证
 
 `pnpm dist:test` 运行配置、归档、授权、身份绑定和许可清点用例。另在解压后的隔离测试实例运行 `pnpm smoke:admin-distribution`。显式设置 `OPENCORE_PHASE2_DISPOSABLE=true`、`OPENCORE_DISTRIBUTION_TEST_MODE=demo` 或 `install`、`OPENCORE_DISTRIBUTION_TEST_FILE` 指向同一份私有测试配置。需要本机 Chromium，可通过 `OPENCORE_SMOKE_CHROME_BIN` 指定。可选 `OPENCORE_PHASE1_EVIDENCE` 沿用现有截图路径。测试会登录并核实真实数据、版本和页面，禁止指向客户实例。

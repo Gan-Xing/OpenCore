@@ -26,15 +26,20 @@ import {
   type BrowserSession,
 } from './studio-browser';
 
-async function selectRole(page: Page, key: string, value: string) {
+async function selectAssignment(
+  page: Page,
+  key: string,
+  value: string,
+  mode: 'single' | 'multiple',
+) {
   const field = by(page, key);
   const search = field.getByRole('combobox');
   const popup = page.locator('.ant-select-dropdown:visible');
   await popup.first().waitFor({ state: 'hidden' });
   await field.click();
   await search.fill(value);
-  // Confirm the active result, then the selected tag. A closed popup alone
-  // does not imply a role was bound or that its approvers are eligible.
+  // A popup at the bottom of the modal may move while the approval rows
+  // settle. Choose the matching active result and verify the bound label.
   await popup
     .locator('.ant-select-item-option-active:visible')
     .filter({ hasText: value })
@@ -42,7 +47,7 @@ async function selectRole(page: Page, key: string, value: string) {
   await search.press('Enter');
   const selected = field.getByText(value, { exact: false });
   await selected.waitFor();
-  await search.press('Escape');
+  if (mode === 'multiple') await search.press('Escape');
   await popup.first().waitFor({ state: 'hidden' });
   await selected.waitFor();
 }
@@ -65,23 +70,26 @@ async function configure(page: Page, code: string, company: 'a' | 'b') {
       .getByText('本人创建', { exact: false })
       .click();
   }
-  await selectRole(
+  await selectAssignment(
     page,
     'template-writers',
     company === 'a' ? 'Studio maker' : 'Studio buyer',
+    'multiple',
   );
-  await selectRole(
+  await selectAssignment(
     page,
     'template-readers',
     company === 'a' ? 'Studio reviewer' : 'Studio lead',
+    'multiple',
   );
-  await option(
+  await selectAssignment(
     page,
     'template-approver-0',
     company === 'a' ? 'reviewer' : 'lead',
+    'single',
   );
   if (code === 'purchase_request')
-    await option(page, 'template-approver-1', 'Owner a');
+    await selectAssignment(page, 'template-approver-1', 'Owner a', 'single');
   if (code === 'equipment') await picture(page, 'templates-bind-' + company);
   await apply.click();
   await by(page, 'template-origin').waitFor();

@@ -77,6 +77,13 @@ model TenantPlanModule {
 }
 
 model Tenant {
+  businessSuppliers           BusinessSupplier[]
+  businessWarehouses          BusinessWarehouse[]
+  businessOrders              BusinessOrder[]
+  businessOrderLines          BusinessOrderLine[]
+  businessOrderEvents         BusinessOrderEvent[]
+  businessStocks              BusinessStock[]
+  businessMovements           BusinessMovement[]
   id                          String                             @id @default(cuid())
   code                        String                             @unique
   slug                        String                             @unique
@@ -730,21 +737,27 @@ model CollaborationTodo {
 }
 
 model CollaborationApprovalLite {
-  id           String    @id @default(cuid())
-  tenantId     String    @default("tenant_root")
-  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  title        String
-  requester    String
-  approver     String
-  businessType String?
-  businessId   String?
-  status       String    @default("pending")
-  comment      String?
-  timeline     Json
-  decidedAt    DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  supplyOrderId     String?
+  supplyOrder       BusinessOrder? @relation(fields: [tenantId, supplyOrderId], references: [tenantId, id], onDelete: Cascade)
+  supplyStage       String?
+  supplyReviewerId  String?
+  supplyRequesterId String?
+  id                String         @id @default(cuid())
+  tenantId          String         @default("tenant_root")
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title             String
+  requester         String
+  approver          String
+  businessType      String?
+  businessId        String?
+  status            String         @default("pending")
+  comment           String?
+  timeline          Json
+  decidedAt         DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
+  @@unique([tenantId, supplyOrderId, supplyStage])
   @@index([tenantId, requester, status, createdAt])
   @@index([tenantId, approver, status, createdAt])
   @@index([tenantId, businessType, businessId])
@@ -1005,21 +1018,23 @@ model SalesOpportunity {
 }
 
 model BusinessProduct {
-  id          String    @id @default(cuid())
-  tenantId    String    @default("tenant_root")
-  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplyLines BusinessOrderLine[]
+  stocks      BusinessStock[]
+  id          String              @id @default(cuid())
+  tenantId    String              @default("tenant_root")
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sku         String
   name        String
   category    String?
-  unit        String    @default("unit")
-  status      String    @default("active")
-  listPrice   Decimal   @default(0) @db.Decimal(18, 2)
-  currency    String    @default("USD")
-  taxRate     Decimal   @default(0) @db.Decimal(5, 2)
+  unit        String              @default("unit")
+  status      String              @default("active")
+  listPrice   Decimal             @default(0) @db.Decimal(18, 2)
+  currency    String              @default("USD")
+  taxRate     Decimal             @default(0) @db.Decimal(5, 2)
   description String?
   archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   @@unique([tenantId, sku])
   @@unique([tenantId, id])
@@ -1086,6 +1101,7 @@ model BusinessQuoteLine {
 }
 
 model BusinessContract {
+  supplyOrders  BusinessOrder[]
   id            String               @id @default(cuid())
   tenantId      String               @default("tenant_root")
   tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1687,4 +1703,179 @@ model StudioRecord {
   @@index([tenantId, moduleId, status, createdAt])
   @@index([tenantId, moduleId, createdBy])
   @@index([tenantId, moduleId, approverId])
+}
+
+// Phase 4. Every foreign key to a business entity includes the tenant.
+model BusinessSupplier {
+  id             String          @id @default(cuid())
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  contact        String?
+  phone          String?
+  expires        DateTime?       @db.Date
+  sourceRecordId String?
+  enabled        Boolean         @default(true)
+  revision       Int             @default(1)
+  orders         BusinessOrder[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@unique([tenantId, sourceRecordId])
+  @@index([tenantId, enabled, name])
+}
+
+model BusinessWarehouse {
+  id        String          @id @default(cuid())
+  tenantId  String
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code      String
+  name      String
+  location  String?
+  enabled   Boolean         @default(true)
+  revision  Int             @default(1)
+  orders    BusinessOrder[]
+  stocks    BusinessStock[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId, enabled, name])
+}
+
+model BusinessOrder {
+  id             String                      @id @default(cuid())
+  tenantId       String
+  tenant         Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind           String
+  number         String
+  status         String
+  revision       Int                         @default(1)
+  warehouseId    String
+  warehouse      BusinessWarehouse           @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  supplierId     String?
+  supplier       BusinessSupplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: NoAction)
+  contractId     String?
+  contract       BusinessContract?           @relation(fields: [tenantId, contractId], references: [tenantId, id], onDelete: NoAction)
+  demandId       String?
+  demand         BusinessOrder?              @relation("Demand", fields: [tenantId, demandId], references: [tenantId, id], onDelete: NoAction)
+  purchases      BusinessOrder[]             @relation("Demand")
+  sourceRecordId String?
+  sourceNumber   String?
+  partner        String
+  creatorId      String
+  creator        String
+  reviewerId     String?
+  financeId      String?
+  currency       String
+  amount         Decimal                     @db.Decimal(18, 2)
+  receivedValue  Decimal                     @default(0) @db.Decimal(18, 2)
+  paid           Decimal                     @default(0) @db.Decimal(18, 2)
+  dueDate        DateTime                    @db.Date
+  note           String?
+  lines          BusinessOrderLine[]
+  events         BusinessOrderEvent[]
+  approvals      CollaborationApprovalLite[]
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, kind, status, createdAt])
+  @@index([tenantId, creatorId, createdAt])
+  @@index([tenantId, warehouseId, status])
+  @@index([tenantId, supplierId, status])
+  @@index([tenantId, demandId])
+}
+
+model BusinessOrderLine {
+  id        String             @id @default(cuid())
+  tenantId  String
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId   String
+  order     BusinessOrder      @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  productId String
+  product   BusinessProduct    @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: NoAction)
+  sku       String
+  name      String
+  unit      String
+  quantity  Decimal            @db.Decimal(18, 2)
+  fulfilled Decimal            @default(0) @db.Decimal(18, 2)
+  unitPrice Decimal?           @db.Decimal(18, 2)
+  movements BusinessMovement[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, orderId, productId])
+  @@index([tenantId, productId])
+}
+
+model BusinessOrderEvent {
+  id          String             @id @default(cuid())
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId     String?
+  order       BusinessOrder?     @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+  number      String
+  action      String
+  actorId     String
+  actor       String
+  note        String?
+  amount      Decimal?           @db.Decimal(18, 2)
+  reference   String?
+  commandKey  String?
+  fingerprint String?
+  movements   BusinessMovement[]
+  createdAt   DateTime           @default(now())
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@unique([tenantId, commandKey])
+  @@unique([tenantId, reference])
+  @@index([tenantId, orderId, createdAt])
+}
+
+model BusinessStock {
+  id          String             @id @default(cuid())
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warehouseId String
+  warehouse   BusinessWarehouse  @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: NoAction)
+  productId   String
+  product     BusinessProduct    @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: NoAction)
+  onHand      Decimal            @default(0) @db.Decimal(18, 2)
+  minimum     Decimal            @default(0) @db.Decimal(18, 2)
+  revision    Int                @default(0)
+  updatedAt   DateTime           @updatedAt
+  movements   BusinessMovement[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, warehouseId, productId])
+  @@index([tenantId, productId])
+}
+
+model BusinessMovement {
+  id        String             @id @default(cuid())
+  tenantId  String
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockId   String
+  stock     BusinessStock      @relation(fields: [tenantId, stockId], references: [tenantId, id], onDelete: Cascade)
+  eventId   String
+  event     BusinessOrderEvent @relation(fields: [tenantId, eventId], references: [tenantId, id], onDelete: Cascade)
+  lineId    String?
+  line      BusinessOrderLine? @relation(fields: [tenantId, lineId], references: [tenantId, id], onDelete: NoAction)
+  before    Decimal            @db.Decimal(18, 2)
+  change    Decimal            @db.Decimal(18, 2)
+  after     Decimal            @db.Decimal(18, 2)
+  createdAt DateTime           @default(now())
+
+  @@unique([tenantId, eventId, stockId])
+  @@index([tenantId, stockId, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, lineId])
 }

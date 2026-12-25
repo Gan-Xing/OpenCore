@@ -57,6 +57,8 @@ export type TodoSummary = {
 };
 
 export type ApprovalLiteSummary = {
+  supplyOrderId?: string;
+  supplyStage?: string;
   id: string;
   tenantId: string;
   title: string;
@@ -64,7 +66,7 @@ export type ApprovalLiteSummary = {
   approver: string;
   businessType?: string;
   businessId?: string;
-  status: 'approved' | 'pending' | 'rejected';
+  status: 'approved' | 'pending' | 'rejected' | 'withdrawn';
   comment?: string;
   timeline: readonly CollaborationTimelineEntry[];
   decidedAt?: string;
@@ -354,7 +356,7 @@ export type TodoQueryRequest = PageRequest & {
 };
 
 export type ApprovalLiteQueryRequest = PageRequest & {
-  status?: 'approved' | 'pending' | 'rejected';
+  status?: 'approved' | 'pending' | 'rejected' | 'withdrawn';
   requester?: string;
   approver?: string;
 };
