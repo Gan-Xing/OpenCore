@@ -128,7 +128,7 @@ export async function withTestCompanies(
   async function employee(owner: StudioActor, role: string, actions: string[]) {
     const username = role + '-' + run;
     await rbac.createRole(owner.token, {
-      name: 'Test ' + role,
+      name: 'Studio ' + role,
       code: role,
       dataScope: 'all',
       permissionCodes: actions,
