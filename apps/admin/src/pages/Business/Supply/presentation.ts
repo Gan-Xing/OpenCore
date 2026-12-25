@@ -78,7 +78,7 @@ export function amount(value?: string, currency = 'CNY') {
   const sign = value.startsWith('-') ? '-' : '';
   return (
     sign +
-    (currency === 'CNY' ? '¥' : currency + ' ') +
+    (currency === 'CNY' ? '¥' : `${currency} `) +
     whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
     '.' +
     (fraction ?? '').padEnd(2, '0')

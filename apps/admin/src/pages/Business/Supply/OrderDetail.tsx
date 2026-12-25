@@ -107,7 +107,7 @@ function Overview({ row, area }: { row: SupplyOrder; area: SupplyArea }) {
             <b>{l.name}</b>
             <div className={styles.sub}>
               {l.sku}
-              {l.unitPrice && ' · ' + amount(l.unitPrice) + ' / ' + l.unit}
+              {l.unitPrice && ` · ${amount(l.unitPrice)} / ${l.unit}`}
             </div>
             {l.available !== undefined && (
               <div className={styles.sub}>
@@ -188,7 +188,7 @@ function Overview({ row, area }: { row: SupplyOrder; area: SupplyArea }) {
               <div>
                 <strong>
                   {verb(t, e.action)}
-                  {e.amount && ' · ' + amount(e.amount)}
+                  {e.amount && ` · ${amount(e.amount)}`}
                 </strong>{' '}
                 · {e.actor}
                 <div className={styles.sub}>

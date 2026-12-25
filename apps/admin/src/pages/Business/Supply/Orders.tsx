@@ -147,8 +147,8 @@ export function Orders({ area }: { area: SupplyArea }) {
       <div>
         {first?.name}
         {r.lines.length > 1
-          ? t(' 等 ' + r.lines.length + ' 项', ' + ' + (r.lines.length - 1))
-          : ' × ' + quantity(first?.quantity) + ' ' + first?.unit}
+          ? t(` 等 ${r.lines.length} 项`, ` + ${r.lines.length - 1}`)
+          : ` × ${quantity(first?.quantity)} ${first?.unit}`}
         <div className={styles.sub}>
           {r.warehouse}
           {sales &&
@@ -158,7 +158,7 @@ export function Orders({ area }: { area: SupplyArea }) {
                 {' '}
                 · {t('缺货 ', 'Short ')}
                 {gap.length === 1
-                  ? quantity(gap[0].shortage) + ' ' + gap[0].unit
+                  ? `${quantity(gap[0].shortage)} ${gap[0].unit}`
                   : gap.length + t(' 项', ' items')}
               </Typography.Text>
             )}

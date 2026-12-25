@@ -116,7 +116,7 @@ function StockForm({
           <Lookup
             area="inventory"
             resource="product"
-            initialLabel={row ? row.sku + ' · ' + row.name : undefined}
+            initialLabel={row ? `${row.sku} · ${row.name}` : undefined}
             disabled={!!row}
           />
         </Form.Item>
@@ -222,7 +222,7 @@ export function Balances() {
           key={action}
           disabled={action === 'transfer' && Number(row.onHand) === 0}
           onClick={() => edit({ row, action })}
-          data-testid={'supply-' + action}
+          data-testid={`supply-${action}`}
         >
           {verb(t, action)}
         </Button>

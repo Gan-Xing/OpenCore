@@ -51,7 +51,7 @@ export function Actions({ row, act, area, retry, detail }: ActionsProps) {
     permissions.includes('collaboration:approval-lite:read');
   const button = (action: Operation, danger = false) => (
     <Button
-      data-testid={'supply-do-' + action}
+      data-testid={`supply-do-${action}`}
       size={detail ? 'middle' : 'small'}
       danger={danger}
       type={detail && !danger ? 'primary' : 'link'}
@@ -314,7 +314,7 @@ export function OrderAction({
               >
                 <Input
                   aria-label={l.name}
-                  data-testid={'supply-post-' + i}
+                  data-testid={`supply-post-${i}`}
                   inputMode="decimal"
                   maxLength={15}
                   suffix={l.unit}

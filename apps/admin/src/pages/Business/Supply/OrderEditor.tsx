@@ -11,7 +11,7 @@ import { Alert, Button, DatePicker, Form, Input, Spin } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useState } from 'react';
 import { api, token } from './client';
-import { amount, numberRule, quantity, useSupply } from './presentation';
+import { amount, numberRule, useSupply } from './presentation';
 import { Failed, Lookup, Popup, ruleFailure } from './Shared';
 import styles from './supply.less';
 
@@ -135,7 +135,7 @@ export function OrderEditor({
       (l) => l.productId === productId,
     );
     return item
-      ? item.sku + ' · ' + item.name + ' (' + item.unit + ')'
+      ? `${item.sku} · ${item.name} (${item.unit})`
       : demand?.suggestions?.find((a) => a.productId === productId)?.label;
   };
   const submit = async (v: Draft, commandKey: string) => {
@@ -290,7 +290,7 @@ export function OrderEditor({
             resource="contract"
             initialLabel={
               contract
-                ? contract.number + ' · ' + contract.customer
+                ? `${contract.number} · ${contract.customer}`
                 : start.contractLabel
             }
             clear={false}
@@ -377,7 +377,7 @@ export function OrderEditor({
                   <Lookup
                     area={area}
                     resource="product"
-                    test={'product-' + name}
+                    test={`product-${name}`}
                     disabled={locked || !!demand}
                     initialLabel={lineLabel(name)}
                     clear={false}
@@ -389,7 +389,7 @@ export function OrderEditor({
                   rules={[...required, numberRule(t)]}
                 >
                   <Input
-                    data-testid={'supply-quantity-' + name}
+                    data-testid={`supply-quantity-${name}`}
                     inputMode="decimal"
                     disabled={locked}
                     maxLength={15}
@@ -404,7 +404,7 @@ export function OrderEditor({
                     <Input
                       inputMode="decimal"
                       maxLength={15}
-                      data-testid={'supply-price-' + name}
+                      data-testid={`supply-price-${name}`}
                     />
                   </Form.Item>
                 ) : (

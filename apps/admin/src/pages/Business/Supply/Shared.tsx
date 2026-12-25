@@ -273,7 +273,7 @@ export function Lookup({
     <Select
       id={id}
       style={{ width: '100%', minWidth: 0 }}
-      data-testid={'supply-' + (test ?? resource)}
+      data-testid={`supply-${test ?? resource}`}
       disabled={disabled}
       showSearch={{ filterOption: false, onSearch: reset }}
       placeholder={placeholder ?? t('请选择或搜索', 'Select or search')}
@@ -504,10 +504,7 @@ export function Ledger<T extends { id: string }>({
         className={styles.pagination}
       >
         <Typography.Text type="secondary">
-          {t(
-            '共 ' + (data?.total ?? 0) + ' 条',
-            (data?.total ?? 0) + ' records',
-          )}
+          {t(`共 ${data?.total ?? 0} 条`, `${data?.total ?? 0} records`)}
         </Typography.Text>
         <Pagination
           current={query.page}
