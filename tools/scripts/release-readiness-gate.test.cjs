@@ -11,7 +11,12 @@ after(() => rmSync(sandbox, { recursive: true, force: true }));
 // Exercise the real gate without starting a deployment or sending HTTP requests.
 writeFileSync(
   join(sandbox, 'pnpm'),
-  '#!/bin/sh\nif [ "$1" = deploy:opencore ]; then echo "deploy $OPENCORE_DEPLOY_PUBLIC_API_BASE_URL $OPENCORE_DEPLOY_PUBLIC_ADMIN_BASE_URL"; fi\n',
+  [
+    '#!/bin/sh',
+    'if [ "$1" = deploy:opencore ]; then echo "deploy $OPENCORE_DEPLOY_PUBLIC_API_BASE_URL $OPENCORE_DEPLOY_PUBLIC_ADMIN_BASE_URL"; fi',
+    'if [ "$1" = smoke:api:local ]; then echo "local $OPENCORE_SMOKE_PORT ${OPENCORE_SMOKE_BASE_URL-unset}"; fi',
+    '',
+  ].join('\n'),
   { mode: 0o700 },
 );
 writeFileSync(join(sandbox, 'node'), '#!/bin/sh\necho "smoke $2 $3"\n', {
@@ -40,6 +45,17 @@ function checkTargets(env, api, admin) {
 
 test('a default release deploys and verifies the loopback endpoints', () => {
   checkTargets({}, 'http://127.0.0.1:39172', 'http://127.0.0.1:39174');
+});
+
+test('a deployed API URL cannot redirect tests away from the temporary smoke server', () => {
+  const lines = runGate({
+    OPENCORE_SMOKE_BASE_URL: 'http://127.0.0.1:39172',
+    OPENCORE_SMOKE_PORT: '40173',
+  });
+  assert.ok(lines.includes('local 40173 unset'));
+  assert.ok(
+    lines.includes('smoke http://127.0.0.1:39172 http://127.0.0.1:39174'),
+  );
 });
 
 test('a configured deployment host uses the configured API and Admin ports', () => {
@@ -100,6 +116,8 @@ test('batch smoke commands typecheck all scenarios before starting the first one
     'deploy-local-opencore.sh',
     'run-local-api-smoke.sh',
     'run-phase1-smoke.sh',
+    'run-studio-smoke.sh',
+    'run-supply-smoke.sh',
   ]) {
     const bash = readFileSync(join(__dirname, file), 'utf8');
     execFileSync('bash', ['-n', join(__dirname, file)]);
