@@ -142,6 +142,7 @@ model Tenant {
   businessAssignmentEvents    BusinessAssignmentEvent[]
   businessLifecycleEvents     BusinessLifecycleEvent[]
   studioModules               StudioModule[]
+  studioTemplates             StudioTemplateVersion[]
   reportDefinitions           ReportDefinition[]
   auditLogs                   AuditLog[]
   loginLogs                   LoginLog[]
@@ -1614,6 +1615,20 @@ model AreaIpRange {
   @@index([datasetVersion, start, end])
 }
 
+// Versioned, tenant-private schema files. Installations keep a snapshot so a
+// later library update can be compared with edits made by the local designer.
+model StudioTemplateVersion {
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code       String
+  version    Int
+  definition Json
+  createdBy  String
+  createdAt  DateTime @default(now())
+
+  @@id([tenantId, code, version])
+}
+
 // An install is tenant-local. Draft edits never change the published schema.
 model StudioModule {
   id        String          @id @default(cuid())
@@ -1625,6 +1640,7 @@ model StudioModule {
   version   Int             @default(0)
   draft     Json?
   published Json?
+  template  Json?
   versions  StudioVersion[]
   records   StudioRecord[]
   createdAt DateTime        @default(now())
@@ -1642,6 +1658,7 @@ model StudioVersion {
   definition  Json
   publishedAt DateTime       @default(now())
   publishedBy String
+  template    Json?
   records     StudioRecord[]
 
   @@id([tenantId, moduleId, version])

@@ -27,6 +27,10 @@ const { Client } = createRequire(
 
 const metricsSql = `
 SELECT json_build_object(
+  'studioSchema', CASE
+    WHEN to_regclass('public."StudioTemplateVersion"') IS NOT NULL THEN 2
+    WHEN to_regclass('public."StudioModule"') IS NOT NULL THEN 1
+    ELSE 0 END,
   'users', (SELECT count(*) FROM "User"),
   'roles', (SELECT count(*) FROM "Role"),
   'memberships', (SELECT count(*) FROM "TenantMembership"),
@@ -41,6 +45,31 @@ SELECT json_build_object(
      FROM "BusinessReceivable" GROUP BY currency
   ) balances)
 )`;
+
+// The same tool backs up pre-Studio, Studio-only and template-aware instances.
+// PostgreSQL resolves relation names even in an unreachable CASE arm, so
+// reference the optional tables only after checking which schema is present.
+function readMetrics(query) {
+  const { studioSchema, ...metrics } = JSON.parse(query(metricsSql));
+  if (studioSchema === 0) return metrics;
+  const templates =
+    studioSchema === 2
+      ? '(SELECT count(*) FROM public."StudioTemplateVersion")'
+      : 'NULL';
+  metrics.studio = JSON.parse(
+    query(`
+    SELECT json_build_object(
+      'templateVersions', ${templates},
+      'modules', (SELECT count(*) FROM public."StudioModule"),
+      'enabled', (SELECT count(*) FROM public."StudioModule" WHERE status='enabled'),
+      'versions', (SELECT count(*) FROM public."StudioVersion"),
+      'records', count(*),
+      'pending', count(*) FILTER (WHERE status='pending'),
+      'events', coalesce(sum(jsonb_array_length(history)),0)
+    ) FROM public."StudioRecord"`),
+  );
+  return metrics;
+}
 
 function required(env, key) {
   if (!env[key]?.trim()) throw new Error(`Missing ${key}`);
@@ -107,7 +136,7 @@ function postgres(env) {
     ]).trim();
   }
   return {
-    metrics: () => JSON.parse(query(metricsSql)),
+    metrics: () => readMetrics(query),
     async assertEmpty() {
       if (
         query(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
@@ -392,7 +421,11 @@ async function restore(dir, db, files, prefix, checkRedis) {
   // pg_restore applies the entire database in one transaction. An interrupted
   // connection can leave its outcome unknown; never delete objects after this point.
   db.restore(join(dir, 'database.dump'));
-  if (!isDeepStrictEqual(manifest.metrics, db.metrics())) {
+  const actual = { ...db.metrics() };
+  // Original v1 archives predate Studio counters, even when the database
+  // already included those tables. Check every counter recorded at backup.
+  if (!Object.hasOwn(manifest.metrics, 'studio')) delete actual.studio;
+  if (!isDeepStrictEqual(manifest.metrics, actual)) {
     throw new Error(
       'Restored row counts or balances differ. Keep the destination offline.',
     );
@@ -439,6 +472,7 @@ module.exports = {
   verify,
   digest,
   postgres,
+  readMetrics,
   storage,
   preflightDelivery,
 };

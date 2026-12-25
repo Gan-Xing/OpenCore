@@ -54,12 +54,15 @@ export function filterQuery({
   };
 }
 export function downloadDefinition(d: StudioDefinition) {
-  const blob = new Blob([`${JSON.stringify(d, null, 2)}\n`], {
+  downloadJson(d.code + '.json', JSON.stringify(d, null, 2) + '\n');
+}
+export function downloadJson(fileName: string, content: string) {
+  const blob = new Blob([content], {
     type: 'application/json;charset=utf-8',
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.download = `${d.code}.json`;
+  link.download = fileName;
   link.href = url;
   link.click();
   URL.revokeObjectURL(url);

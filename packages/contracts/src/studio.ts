@@ -1,3 +1,5 @@
+import type { StudioTemplateItem, StudioTemplateRef } from './studio-template';
+
 export type StudioValue = string | number | boolean;
 export type StudioValues = Record<string, StudioValue>;
 export type StudioField = {
@@ -43,11 +45,13 @@ export type StudioModule = {
   definition: StudioDefinition;
   draft?: StudioDefinition;
   canWrite: boolean;
+  template?: StudioTemplateItem;
 };
 export type StudioVersion = {
   version: number;
   publishedAt: string;
   publishedBy: string;
+  template?: StudioTemplateRef;
   definition: StudioDefinition;
 };
 export type StudioAction =
@@ -85,10 +89,20 @@ export type StudioRecord = {
   history: StudioEvent[];
 };
 export type StudioPerson = { id: string; name: string };
+export type StudioApprover = StudioPerson & {
+  roles: string[];
+  manager: boolean;
+};
 export type StudioCatalog = {
   userId: string;
   people: StudioPerson[];
-  roles: { code: string; name: string }[];
+  roles: {
+    code: string;
+    name: string;
+    canRead?: boolean;
+    canWrite?: boolean;
+  }[];
+  approvers?: StudioApprover[];
   modules: StudioModule[];
 };
 export type StudioQuery = {

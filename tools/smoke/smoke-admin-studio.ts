@@ -1,86 +1,21 @@
 import { strict as assert } from 'node:assert';
-import { readFile } from 'node:fs/promises';
-import { chromium, type Page } from 'playwright-core';
-import { capture } from './phase1-evidence';
-import { login } from './phase1-login';
+import type { Page } from 'playwright-core';
 import { HttpStatusError } from './runtime';
+import { studio, withStudioActors } from './studio-fixture';
 import {
-  smoke,
-  studio,
-  withStudioActors,
-  type StudioActor,
-} from './studio-fixture';
+  by,
+  click,
+  input,
+  option,
+  confirm,
+  picture,
+  field,
+  publish,
+  download,
+  action,
+  withStudioBrowser,
+} from './studio-browser';
 
-const by = (page: Page, key: string) => page.getByTestId('studio-' + key);
-async function click(page: Page, key: string) {
-  await by(page, key).click();
-}
-async function input(page: Page, key: string, value: string) {
-  const el = by(page, key);
-  const tag = await el.evaluate((e) => e.tagName);
-  await (['INPUT', 'TEXTAREA'].includes(tag) ? el : el.locator('input')).fill(
-    value,
-  );
-}
-async function option(page: Page, key: string, value: string) {
-  const menus = page.locator('.ant-select-dropdown:visible');
-  await menus.first().waitFor({ state: 'hidden' });
-  await click(page, key);
-  await menus
-    .locator('.ant-select-item-option:visible')
-    .filter({ hasText: value })
-    .first()
-    .click();
-  await menus.first().waitFor({ state: 'hidden' });
-}
-async function confirm(page: Page, key: string) {
-  await click(page, key);
-  await page.locator('.ant-popconfirm:visible button.ant-btn-primary').click();
-}
-async function picture(page: Page, key: string) {
-  if (!process.env.OPENCORE_PHASE1_EVIDENCE) return;
-  await page
-    .locator('.ant-message-notice')
-    .first()
-    .waitFor({ state: 'hidden' });
-  await page.evaluate(() => document.fonts.ready.then(() => true));
-  await capture(page, 'studio-' + key);
-}
-async function field(
-  page: Page,
-  kind: string,
-  key: string,
-  label: string,
-  required = true,
-  unique = false,
-) {
-  await click(page, 'add-' + kind);
-  await input(page, 'field-key', key);
-  await input(page, 'field-label', label);
-  if (required) await by(page, 'field-required').check();
-  if (unique) await by(page, 'field-unique').check();
-}
-async function publish(page: Page) {
-  await click(page, 'save-draft');
-  await by(page, 'design').waitFor({ state: 'hidden' });
-  await confirm(page, 'publish');
-  await by(page, 'publish').waitFor({ state: 'hidden' });
-  await by(page, 'row-new').waitFor();
-}
-async function download(page: Page, key: string, extension: string) {
-  const [file] = await Promise.all([
-    page.waitForEvent('download'),
-    click(page, key),
-  ]);
-  assert.ok(file.suggestedFilename().endsWith(extension));
-  const path = await file.path();
-  assert.ok(path);
-  const buffer = await readFile(path);
-  assert.ok(buffer.length > 20);
-  if (extension === '.xlsx')
-    assert.equal(buffer.subarray(0, 2).toString(), 'PK');
-  return buffer;
-}
 async function configure(page: Page) {
   await click(page, 'new');
   await input(page, 'name', '设备台账');
@@ -120,18 +55,6 @@ async function configure(page: Page) {
   assert.equal(def.steps[1].condition.value, 10000);
   assert.equal(def.fields[0].unique, true);
   assert.equal(def.reports[0].groupBy, 'site');
-}
-async function action(page: Page, name: string, comment: string) {
-  await click(page, name);
-  await input(page, 'comment', comment);
-  const [res] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.url().endsWith('/transition') && r.request().method() === 'POST',
-    ),
-    click(page, 'transition-save'),
-  ]);
-  assert.equal(res.status(), 200);
-  await by(page, 'transition-save').waitFor({ state: 'hidden' });
 }
 async function equipment(page: Page, reviewer: Page, token: string) {
   await configure(page);
@@ -279,61 +202,8 @@ async function suppliers(page: Page, token: string) {
 }
 
 async function main() {
-  const baseURL =
-    process.env.OPENCORE_SMOKE_ADMIN_BASE_URL || 'http://127.0.0.1:39174';
-  const admin = new URL(baseURL);
-  assert.ok(
-    ['127.0.0.1', 'localhost', '[::1]'].includes(admin.hostname) &&
-      ['http:', 'https:'].includes(admin.protocol) &&
-      admin.pathname === '/' &&
-      !admin.username &&
-      !admin.password &&
-      !admin.search &&
-      !admin.hash,
-  );
-  assert.equal(
-    new URL(process.env.OPENCORE_SMOKE_ADMIN_API_BASE_URL || smoke.baseUrl)
-      .origin,
-    new URL(smoke.baseUrl).origin,
-  );
   await withStudioActors(async ({ owner, other, reviewer }, password) => {
-    const browser = await chromium.launch({
-      executablePath:
-        process.env.OPENCORE_SMOKE_CHROME_BIN || '/usr/bin/chromium',
-    });
-    const pages: Page[] = [];
-    const errors: string[] = [];
-    async function session(actor: StudioActor) {
-      const page = await browser.newPage({
-        baseURL,
-        locale: 'zh-CN',
-        viewport: { width: 1440, height: 990 },
-        reducedMotion: 'reduce',
-      });
-      pages.push(page);
-      page.setDefaultTimeout(20000);
-      page.on('pageerror', (e) => errors.push(e.name));
-      page.on('response', (r) => {
-        if (
-          new URL(r.url()).pathname.includes('/tools/studio/') &&
-          r.status() >= 400
-        )
-          errors.push('Studio HTTP ' + r.status());
-      });
-      // Keep even a misconfigured Admin bundle from sending test credentials off host.
-      await page.route('**/*', (route) => {
-        const url = new URL(route.request().url());
-        return [admin.origin, new URL(smoke.baseUrl).origin].includes(
-          url.origin,
-        ) || ['data:', 'blob:'].includes(url.protocol)
-          ? route.continue()
-          : route.abort();
-      });
-      const token = await login(page, actor.username, password);
-      await page.goto('/tools/studio');
-      return { page, token };
-    }
-    try {
+    await withStudioBrowser(password, async (session) => {
       const a = await session(owner);
       const review = await session(reviewer);
       console.log('==> studio.admin.design-approval');
@@ -344,17 +214,10 @@ async function main() {
       await a.page.reload();
       await by(a.page, 'module-equipment').waitFor();
       assert.equal(await by(a.page, 'module-supplier').count(), 0);
-      assert.deepEqual(errors, []);
       console.log(
         'Studio browser acceptance passed (two companies, three sessions, forms, review, reports, import, upgrade, reinstall, mobile, English).',
       );
-    } catch (error) {
-      for (const [i, page] of pages.entries())
-        await capture(page, 'failure-studio-' + i).catch(() => undefined);
-      throw error;
-    } finally {
-      await browser.close();
-    }
+    });
   });
 }
 void main().catch((error) => {

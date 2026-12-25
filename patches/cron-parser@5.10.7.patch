@@ -1,0 +1,19 @@
+diff --git a/dist/index.js b/dist/index.js
+index fdc2409..5faaf75 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -29,3 +29,6 @@ var CronFileParser_1 = require("./CronFileParser");
+ Object.defineProperty(exports, "CronFileParser", { enumerable: true, get: function () { return CronFileParser_1.CronFileParser; } });
+ __exportStar(require("./fields"), exports);
+ exports.default = CronExpressionParser_1.CronExpressionParser;
++// BullMQ 5 and node-schedule 2 use this name from the v4 API.
++exports.parseExpression = (expression, options) =>
++    CronExpressionParser_1.CronExpressionParser.parse(expression, options);
+diff --git a/lib/date.js b/lib/date.js
+new file mode 100644
+index 0000000..b90bb9b
+--- /dev/null
++++ b/lib/date.js
+@@ -0,0 +1,2 @@
++// Compatibility path required by node-schedule 2.
++module.exports = require('../dist/CronDate').CronDate;

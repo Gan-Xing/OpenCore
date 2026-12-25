@@ -66,7 +66,15 @@ export type StudioActors = {
 // All setup goes through the public API. Direct database access is only used
 // to match the local instance before proceeding, then to remove this run's rows.
 export async function withStudioActors(
-  verify: (actors: StudioActors, password: string) => Promise<void>,
+  verify: (
+    actors: StudioActors,
+    password: string,
+    employee: (
+      owner: StudioActor,
+      role: string,
+      actions: string[],
+    ) => Promise<StudioActor>,
+  ) => Promise<void>,
 ) {
   requireDisposableHost();
   const run = randomBytes(6).toString('hex');
@@ -150,7 +158,11 @@ export async function withStudioActors(
     // restrictions must still be enforced by the server.
     const observer = await employee(owner, 'observer', ['read', 'create']);
     const reviewer = await employee(owner, 'reviewer', ['read', 'assign']);
-    await verify({ owner, other, maker, observer, reviewer }, password);
+    await verify(
+      { owner, other, maker, observer, reviewer },
+      password,
+      employee,
+    );
     await rbac.assignUserRoles(owner.token, maker.id, {
       roleCodes: ['employee'],
     });

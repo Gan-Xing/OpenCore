@@ -7,4 +7,6 @@ export * from './permission-code';
 export * from './table-export-contract';
 export * from './validators';
 export * from './studio';
+export * from './studio-template';
 export * from './studio-rules';
+export * from './studio-template-rules';

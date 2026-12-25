@@ -15039,6 +15039,208 @@
         "tags": ["Business Studio"]
       }
     },
+    "/api/tools/studio/navigation": {
+      "get": {
+        "operationId": "StudioController_navigation",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioNavigationItemDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/templates": {
+      "get": {
+        "operationId": "StudioController_templates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StudioTemplateListingDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/templates": {
+      "post": {
+        "operationId": "StudioController_publishTemplate",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPublishTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioTemplateItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/templates/import": {
+      "post": {
+        "operationId": "StudioController_importTemplate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioTemplateFileDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioTemplateItemDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/templates/export": {
+      "post": {
+        "operationId": "StudioController_exportTemplate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioTemplateRefDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioTemplateFileDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/templates/install": {
+      "post": {
+        "operationId": "StudioController_installTemplate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioInstallTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/upgrade": {
+      "post": {
+        "operationId": "StudioController_upgradeTemplate",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioUpgradeTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
     "/api/tools/studio/modules": {
       "post": {
         "operationId": "StudioController_save",
@@ -23800,6 +24002,16 @@
         },
         "required": ["mode", "rolledBack", "entries", "warnings", "errors"]
       },
+      "StudioApproverDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "roles": { "type": "array", "items": { "type": "string" } },
+          "manager": { "type": "boolean" }
+        },
+        "required": ["id", "name", "roles", "manager"]
+      },
       "StudioPersonDto": {
         "type": "object",
         "properties": {
@@ -23811,6 +24023,8 @@
       "StudioRoleDto": {
         "type": "object",
         "properties": {
+          "canRead": { "type": "boolean" },
+          "canWrite": { "type": "boolean" },
           "code": { "type": "string" },
           "name": { "type": "string" }
         },
@@ -23901,6 +24115,64 @@
           "scope"
         ]
       },
+      "StudioTemplateStepDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "condition": { "$ref": "#/components/schemas/StudioConditionDto" }
+        },
+        "required": ["name"]
+      },
+      "StudioTemplateDefinitionDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "fields": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioFieldDto" }
+          },
+          "steps": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioTemplateStepDto" }
+          },
+          "reports": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioReportDto" }
+          },
+          "dependencies": { "type": "array", "items": { "type": "string" } },
+          "scope": { "type": "string", "enum": ["own", "all"] }
+        },
+        "required": [
+          "code",
+          "name",
+          "fields",
+          "steps",
+          "reports",
+          "dependencies",
+          "scope"
+        ]
+      },
+      "StudioTemplateFileDto": {
+        "type": "object",
+        "properties": {
+          "format": { "type": "string", "enum": ["opencore.studio/v1"] },
+          "version": { "type": "number", "minimum": 1 },
+          "definition": {
+            "$ref": "#/components/schemas/StudioTemplateDefinitionDto"
+          }
+        },
+        "required": ["format", "version", "definition"]
+      },
+      "StudioTemplateItemDto": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "enum": ["company", "builtin"] },
+          "template": { "$ref": "#/components/schemas/StudioTemplateFileDto" }
+        },
+        "required": ["source", "template"]
+      },
       "StudioModuleDto": {
         "type": "object",
         "properties": {
@@ -23915,7 +24187,8 @@
           "updatedAt": { "type": "string" },
           "definition": { "$ref": "#/components/schemas/StudioDefinitionDto" },
           "draft": { "$ref": "#/components/schemas/StudioDefinitionDto" },
-          "canWrite": { "type": "boolean" }
+          "canWrite": { "type": "boolean" },
+          "template": { "$ref": "#/components/schemas/StudioTemplateItemDto" }
         },
         "required": [
           "id",
@@ -23931,6 +24204,10 @@
       "StudioCatalogDto": {
         "type": "object",
         "properties": {
+          "approvers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioApproverDto" }
+          },
           "userId": { "type": "string" },
           "people": {
             "type": "array",
@@ -23947,6 +24224,72 @@
         },
         "required": ["userId", "people", "roles", "modules"]
       },
+      "StudioNavigationItemDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "required": ["code", "name"]
+      },
+      "StudioTemplateListingDto": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "enum": ["company", "builtin"] },
+          "template": { "$ref": "#/components/schemas/StudioTemplateFileDto" },
+          "versions": { "type": "array", "items": { "type": "number" } }
+        },
+        "required": ["source", "template", "versions"]
+      },
+      "StudioPublishTemplateDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "code": { "type": "string" },
+          "previousVersion": { "type": "number", "minimum": 0 }
+        },
+        "required": ["revision", "code", "previousVersion"]
+      },
+      "StudioTemplateRefDto": {
+        "type": "object",
+        "properties": {
+          "source": { "type": "string", "enum": ["company", "builtin"] },
+          "code": { "type": "string" },
+          "version": { "type": "number", "minimum": 1 }
+        },
+        "required": ["source", "code", "version"]
+      },
+      "StudioBindingsDto": {
+        "type": "object",
+        "properties": {
+          "readRoles": { "type": "array", "items": { "type": "string" } },
+          "writeRoles": { "type": "array", "items": { "type": "string" } },
+          "approverIds": { "type": "array", "items": { "type": "string" } },
+          "dependencies": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["readRoles", "writeRoles", "approverIds", "dependencies"]
+      },
+      "StudioInstallTemplateDto": {
+        "type": "object",
+        "properties": {
+          "ref": { "$ref": "#/components/schemas/StudioTemplateRefDto" },
+          "code": { "type": "string" },
+          "name": { "type": "string" },
+          "scope": { "type": "string", "enum": ["own", "all"] },
+          "bindings": { "$ref": "#/components/schemas/StudioBindingsDto" }
+        },
+        "required": ["ref", "code", "name", "scope", "bindings"]
+      },
+      "StudioUpgradeTemplateDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "ref": { "$ref": "#/components/schemas/StudioTemplateRefDto" },
+          "approverIds": { "type": "array", "items": { "type": "string" } },
+          "dependencies": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["revision", "ref", "approverIds", "dependencies"]
+      },
       "StudioSaveDto": {
         "type": "object",
         "properties": {
@@ -23961,6 +24304,7 @@
           "version": { "type": "number" },
           "publishedAt": { "type": "string" },
           "publishedBy": { "type": "string" },
+          "template": { "$ref": "#/components/schemas/StudioTemplateRefDto" },
           "definition": { "$ref": "#/components/schemas/StudioDefinitionDto" }
         },
         "required": ["version", "publishedAt", "publishedBy", "definition"]

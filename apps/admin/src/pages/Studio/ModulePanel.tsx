@@ -1,6 +1,7 @@
 import {
   EditOutlined,
   ExportOutlined,
+  BlockOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
 import type {
@@ -28,6 +29,7 @@ import {
 } from 'antd';
 import { useCallback, useState } from 'react';
 import { studio, token } from './client';
+import { useTemplateText } from './template-messages';
 import { useStudioText } from './messages';
 import { LoadFailure, useResource } from './resource';
 import { downloadDefinition } from './workspace';
@@ -123,6 +125,11 @@ function Versions({
               <Flex align="center" wrap gap="small">
                 <Tag>v{v.version}</Tag>
                 <b>{v.definition.name}</b>
+                {v.template && (
+                  <Tag>
+                    {v.template.code} · v{v.template.version}
+                  </Tag>
+                )}
                 <Typography.Text type="secondary">
                   {new Date(v.publishedAt).toLocaleString(locale)}
                 </Typography.Text>
@@ -174,7 +181,14 @@ function lifecycleActions(module: StudioModule): StudioLifecycle[] {
   return actions;
 }
 
-export function ModulePanel({ module, catalog, onChange, onEdit }: Props) {
+export function ModulePanel({
+  module,
+  catalog,
+  onChange,
+  onEdit,
+  onTemplate,
+}: Props & { onTemplate: () => void }) {
+  const { t: templateText } = useTemplateText();
   const t = useStudioText();
   const { canManageStudio } = useAccess();
   const [saving, setSaving] = useState<StudioLifecycle>();
@@ -201,7 +215,19 @@ export function ModulePanel({ module, catalog, onChange, onEdit }: Props) {
                 {d.name}
               </Typography.Title>
               <ModuleState status={module.status} />
-              {module.version > 0 && <Tag>v{module.version}</Tag>}
+              {module.template && (
+                <Tag color="blue" data-testid="studio-template-origin">
+                  {templateText(module.template.source)} ·{' '}
+                  {module.template.template.definition.code} v
+                  {module.template.template.version}
+                </Tag>
+              )}
+              {module.version > 0 && (
+                <Tag>
+                  {module.template && templateText('module') + ' '}v
+                  {module.version}
+                </Tag>
+              )}
             </Flex>
             <Typography.Text type="secondary">
               {d.code} · {t('fields')} {d.fields.length} · {t(d.scope)}
@@ -263,8 +289,25 @@ export function ModulePanel({ module, catalog, onChange, onEdit }: Props) {
                 {t('history')}
               </Button>
             )}
+            {module.version > 0 && module.status !== 'uninstalled' && (
+              <Button
+                size="small"
+                icon={<BlockOutlined />}
+                disabled={!!saving || !!module.draft}
+                title={
+                  module.draft
+                    ? templateText('publishFirst')
+                    : templateText('publishHint')
+                }
+                data-testid="studio-template-create"
+                onClick={onTemplate}
+              >
+                {templateText('fromModule')}
+              </Button>
+            )}
             <Button
               size="small"
+              title={templateText('templateOnly')}
               icon={<ExportOutlined />}
               onClick={() => downloadDefinition(module.draft ?? d)}
               data-testid="studio-download-definition"

@@ -111,3 +111,54 @@ test('batch smoke commands typecheck all scenarios before starting the first one
     assert.match(bash, /set -euo pipefail/);
   }
 });
+
+// Exercise the actual consumers of the workspace's cross-major security overrides.
+function loadNestedPackage(...packages) {
+  const { createRequire } = require('node:module');
+  const leaf = packages.pop();
+  const fromParent = packages.reduce(
+    (parent, name) => createRequire(parent.resolve(name)),
+    require,
+  );
+  return fromParent(leaf);
+}
+
+test('BullMQ still calculates a timezone-aware repeat with the updated cron parser', () => {
+  const { defaultRepeatStrategy } = require('bullmq');
+  const next = defaultRepeatStrategy(Date.parse('2026-04-22T23:50:00Z'), {
+    pattern: '30 9 * * 1-5',
+    tz: 'Asia/Shanghai',
+  });
+  assert.equal(next, Date.parse('2026-04-23T01:30:00Z'));
+});
+
+test('the federation toolchain can create and cancel calendar and cron jobs', () => {
+  const schedule = loadNestedPackage(
+    '@nx/react',
+    '@nx/module-federation',
+    '@module-federation/enhanced',
+    '@module-federation/dts-plugin',
+    'node-schedule',
+  );
+  for (const rule of ['0 0 * * *', { hour: 12, minute: 1, tz: 'UTC' }]) {
+    const job = schedule.scheduleJob(rule, () => {});
+    try {
+      assert.ok(job?.nextInvocation()?.getTime() > Date.now());
+    } finally {
+      job?.cancel();
+    }
+  }
+});
+
+test('the Admin SVG optimizer can select and inline CSS after the DOM upgrade', () => {
+  const { optimize } = loadNestedPackage(
+    '@nx/react',
+    '@svgr/webpack',
+    '@svgr/plugin-svgo',
+    'svgo',
+  );
+  const { data } = optimize(
+    '<svg><style>.highlight{fill:red}</style><path class="highlight" d="M0 0L10 10"/></svg>',
+  );
+  assert.match(data, /<path[^>]+style="fill:red"/);
+});

@@ -1,6 +1,7 @@
 import {
   AppstoreOutlined,
   ImportOutlined,
+  BlockOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -25,6 +26,8 @@ import {
   theme,
 } from 'antd';
 import { type CSSProperties, useCallback, useRef, useState } from 'react';
+import { TemplateLibrary } from './TemplateLibrary';
+import { useTemplateText } from './template-messages';
 import { Designer } from './Designer';
 import { ModulePanel, ModuleState } from './ModulePanel';
 import { studio, token } from './client';
@@ -54,6 +57,8 @@ function Workspace({
   const { canManageStudio } = useAccess();
   const [choice, select] = useState(requested);
   const [search, filter] = useState('');
+  const { t: templateText } = useTemplateText();
+  const [library, showLibrary] = useState<'browse' | 'publish'>();
   const [editor, edit] = useState<Editor>();
   const [reading, setReading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -86,6 +91,15 @@ function Workspace({
       setReading(false);
     }
   };
+  if (canManageStudio && library)
+    return (
+      <TemplateLibrary
+        catalog={catalog}
+        publishFrom={library === 'publish' ? selected : undefined}
+        onBack={() => showLibrary(undefined)}
+        onOpen={refresh}
+      />
+    );
   if (canManageStudio && editor) {
     return (
       <Flex vertical gap="middle">
@@ -129,6 +143,14 @@ function Workspace({
         </Flex>
         {canManageStudio && (
           <Flex gap="small" wrap>
+            <Button
+              type="primary"
+              icon={<BlockOutlined />}
+              data-testid="studio-templates"
+              onClick={() => showLibrary('browse')}
+            >
+              {templateText('library')}
+            </Button>
             <input
               ref={fileInput}
               type="file"
@@ -149,7 +171,7 @@ function Workspace({
               {t('importModule')}
             </Button>
             <Button
-              type="primary"
+              type="default"
               disabled={reading}
               icon={<PlusOutlined />}
               data-testid="studio-new"
@@ -229,6 +251,7 @@ function Workspace({
               module={selected}
               catalog={catalog}
               onChange={() => refresh(selected.code)}
+              onTemplate={() => showLibrary('publish')}
               onEdit={() =>
                 edit({
                   definition: selected.draft ?? selected.definition,

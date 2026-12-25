@@ -1,5 +1,13 @@
 import type { SdkRequest } from './rbac-client';
 import type {
+  StudioNavigationItem,
+  StudioTemplateListing,
+  StudioPublishTemplate,
+  StudioTemplateItem,
+  StudioTemplateFile,
+  StudioTemplateRef,
+  StudioInstallTemplate,
+  StudioUpgradeTemplate,
   StudioModule,
   StudioCatalog,
   StudioVersion,
@@ -29,6 +37,40 @@ export function createStudioClient(request: SdkRequest) {
   return {
     catalog: (token: string) =>
       request<StudioCatalog>(`${root}/catalog`, { token }),
+    navigation: (token: string) =>
+      request<StudioNavigationItem[]>(`${root}/navigation`, { token }),
+    templates: (token: string) =>
+      request<StudioTemplateListing[]>(`${root}/templates`, { token }),
+    publishTemplate: (token: string, id: string, body: StudioPublishTemplate) =>
+      request<StudioTemplateItem>(`${path(id)}/templates`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    importTemplate: (token: string, body: StudioTemplateFile) =>
+      request<StudioTemplateItem>(`${root}/templates/import`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    exportTemplate: (token: string, body: StudioTemplateRef) =>
+      request<StudioTemplateFile>(`${root}/templates/export`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    installTemplate: (token: string, body: StudioInstallTemplate) =>
+      request<StudioModule>(`${root}/templates/install`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    upgradeTemplate: (token: string, id: string, body: StudioUpgradeTemplate) =>
+      request<StudioModule>(`${path(id)}/upgrade`, {
+        token,
+        method: 'POST',
+        body,
+      }),
     save: (token: string, body: StudioSave) =>
       request<StudioModule>(`${root}/modules`, { token, method: 'POST', body }),
     versions: (token: string, id: string) =>

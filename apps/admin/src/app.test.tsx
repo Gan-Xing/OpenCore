@@ -69,6 +69,7 @@ vi.mock('@/components', () => ({
   ErrorBoundary: ({ children }: any) => children,
   Footer: () => null,
   LangDropdown: () => null,
+  StudioMenu: () => null,
   NoticeBell: () => null,
   OfflineBanner: () => null,
   TenantSwitcher: () => null,

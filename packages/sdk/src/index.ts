@@ -24,6 +24,18 @@ export * from './tenancy-types';
 export * from './tooling-client';
 export * from './tooling-types';
 export type {
+  StudioTemplateDefinition,
+  StudioTemplateSource,
+  StudioApprover,
+  StudioBindings,
+  StudioNavigationItem,
+  StudioTemplateListing,
+  StudioPublishTemplate,
+  StudioTemplateItem,
+  StudioTemplateFile,
+  StudioTemplateRef,
+  StudioInstallTemplate,
+  StudioUpgradeTemplate,
   StudioValue,
   StudioValues,
   StudioField,
@@ -57,6 +69,11 @@ export type {
 } from '@opencore/contracts';
 export * from './studio-client';
 export {
+  parseStudioTemplate,
+  studioTemplateRef,
+  planStudioUpgrade,
+  bindStudioTemplate,
+  createStudioTemplate,
   parseDefinition,
   parseValues,
   StudioRuleError,
