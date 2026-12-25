@@ -71,6 +71,79 @@ async function preflight(env) {
   );
 }
 
+// Validate critical content in addition to the snapshot counters. Reopen the
+// pending approval after both the first restart and disaster recovery.
+async function verifyStudio(request, login, create) {
+  const call = (path, body) =>
+    request('/api/tools/studio/' + path, login.accessToken, body);
+  const values = {
+    serial: '000019',
+    name: 'Recovery fixture',
+    location: 'Factory A',
+    state: '在用',
+    amount: 1200.5,
+  };
+  const ref = { source: 'builtin', code: 'equipment', version: 1 };
+  const code = 'recovery_equipment';
+  if (create) {
+    const catalog = await call('catalog');
+    assert.equal(catalog.modules.length, 0);
+    const installed = await call('templates/install', {
+      ref,
+      code,
+      name: 'Equipment',
+      scope: 'own',
+      bindings: {
+        readRoles: ['admin'],
+        writeRoles: ['admin'],
+        approverIds: [login.user.id],
+        dependencies: [],
+      },
+    });
+    const path = 'modules/' + installed.id;
+    await call(path + '/templates', {
+      revision: installed.revision,
+      previousVersion: 0,
+      code,
+    });
+    const draft = await call(path + '/records', {
+      version: installed.version,
+      values,
+    });
+    await call(path + '/records/' + draft.id + '/transition', {
+      revision: draft.revision,
+      action: 'submit',
+    });
+  }
+  const module = (await call('catalog')).modules.find(
+    (item) => item.code === code,
+  );
+  assert.equal(module.status, 'enabled');
+  assert.deepEqual(module.definition.readRoles, ['admin']);
+  assert.equal(module.template.source, 'builtin');
+  const path = 'modules/' + module.id;
+  const versions = await call(path + '/versions');
+  assert.deepEqual(
+    versions.map((v) => v.template),
+    [ref],
+  );
+  const file = await call('templates/export', {
+    source: 'company',
+    code,
+    version: 1,
+  });
+  assert.equal(file.definition.code, code);
+  assert.equal(file.definition.steps.length, 1);
+  assert.ok(!Object.hasOwn(file.definition.steps[0], 'approverId'));
+  const pending = await call(path + '/search', { assigned: true });
+  assert.equal(pending.total, 1);
+  const row = pending.items[0];
+  assert.deepEqual(row.values, values);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.steps[row.stepIndex].approverId, login.user.id);
+  assert.equal(row.history[0].action, 'submit');
+}
+
 async function runWithApi(env, savedId) {
   const child = spawn(process.execPath, [api], {
     env,
@@ -120,6 +193,7 @@ async function runWithApi(env, savedId) {
       login.user.roleCodes.includes('admin') &&
         login.user.permissionCodes.includes('platform:tenant:read'),
     );
+    await verifyStudio(request, login, !savedId);
     const title = 'OpenCore delivery check';
     const logo =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -256,12 +330,30 @@ async function main() {
     contracts: 0,
     receivables: 0,
     totals: null,
+    studio: {
+      templateVersions: 0,
+      modules: 0,
+      enabled: 0,
+      versions: 0,
+      records: 0,
+      pending: 0,
+      events: 0,
+    },
   });
   const fileId = await runWithApi(source);
   await runWithApi(source, fileId);
   await addBalances(source);
   const original = snapshot('backup', source);
   assert.equal(original.objects, 1);
+  assert.deepEqual(original.metrics.studio, {
+    templateVersions: 1,
+    modules: 1,
+    enabled: 1,
+    versions: 1,
+    records: 1,
+    pending: 1,
+    events: 1,
+  });
   assert.deepEqual(original.metrics.totals, { USD: ['100.85', '25.25'] });
   assert.deepEqual(snapshot('verify', source).metrics, original.metrics);
   injectMigrationFailure(source, directory);

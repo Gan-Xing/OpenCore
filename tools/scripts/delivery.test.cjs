@@ -6,7 +6,13 @@ const { mkdtemp, readFile, writeFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { Readable } = require('node:stream');
-const { backup, restore, verify, digest } = require('./delivery.cjs');
+const {
+  backup,
+  restore,
+  verify,
+  digest,
+  readMetrics,
+} = require('./delivery.cjs');
 
 test('Prisma CLI ignores local demo settings in delivery and production', async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), 'opencore-prisma-'));
@@ -62,7 +68,7 @@ test('deployment reports the final failed smoke check exit status', () => {
   assert.equal(result.status, 42);
 });
 
-async function snapshot(t) {
+async function snapshot(t, extra = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'opencore-delivery-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const path = join(folder, 'backup');
@@ -70,7 +76,7 @@ async function snapshot(t) {
     ['runtime/tenant/tenant_a/notes.txt', Buffer.from('company A')],
     ['runtime/user-avatars/owner.png', Buffer.from([0, 1, 2, 255])],
   ]);
-  const data = { users: 2, totals: { USD: ['100.85', '25.25'] } };
+  const data = { ...extra, users: 2, totals: { USD: ['100.85', '25.25'] } };
   const db = {
     metrics: () => data,
     dump: (file) =>
@@ -183,3 +189,68 @@ test('post-restore balance drift prevents the installation being marked ready', 
     /balances differ/,
   );
 });
+
+const studio = {
+  templateVersions: 3,
+  modules: 2,
+  enabled: 1,
+  versions: 5,
+  records: 17,
+  pending: 4,
+  events: 23,
+};
+test('collection reads only the Studio tables present on each generation of database', () => {
+  for (const version of [0, 1, 2]) {
+    let queries = 0;
+    const result = readMetrics((sql) => {
+      if (++queries === 1) {
+        assert.match(sql, /to_regclass/);
+        assert.doesNotMatch(sql, /FROM public\."Studio/);
+        return JSON.stringify({ studioSchema: version, users: 1 });
+      }
+      assert.match(sql, /FROM public\."StudioRecord"/);
+      assert.equal(
+        sql.includes('FROM public."StudioTemplateVersion"'),
+        version === 2,
+      );
+      return JSON.stringify({
+        ...studio,
+        templateVersions: version === 2 ? 3 : null,
+      });
+    });
+    assert.equal(queries, version === 0 ? 1 : 2);
+    assert.equal(Object.hasOwn(result, 'studioSchema'), false);
+    if (version === 0) assert.deepEqual(result, { users: 1 });
+    else
+      assert.deepEqual(result.studio, {
+        ...studio,
+        templateVersions: version === 2 ? 3 : null,
+      });
+  }
+});
+test('original archives still restore on a version that collects Studio counters', async (t) => {
+  const { path, db, files } = await snapshot(t);
+  const baseline = db.metrics();
+  db.metrics = () => ({ ...baseline, studio });
+  const result = await restore(path, db, files, 'runtime/', async () => {});
+  assert.deepEqual(result.metrics, baseline);
+  assert.equal(db.restored, true);
+});
+for (const key of Object.keys(studio)) {
+  test(
+    'restored Studio ' + key + ' count must match the snapshot',
+    async (t) => {
+      const { path, db, files } = await snapshot(t, { studio });
+      const baseline = db.metrics();
+      db.metrics = () => ({
+        ...baseline,
+        studio: { ...studio, [key]: studio[key] - 1 },
+      });
+      await assert.rejects(
+        restore(path, db, files, 'runtime/', async () => {}),
+        /balances differ/,
+      );
+      assert.equal(db.restored, true);
+    },
+  );
+}
