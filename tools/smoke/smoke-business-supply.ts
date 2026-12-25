@@ -6,6 +6,7 @@ import {
 } from '@opencore/sdk';
 import { smoke, expectStatus } from './studio-fixture';
 import { HttpStatusError } from './runtime';
+import { readSupplySheet } from './supply-workbook';
 import { basics, date, key, supply, withSupplyActors } from './supply-fixture';
 
 const { businessCommerce: crm, collaboration: oa } = smoke.clients;
@@ -451,16 +452,91 @@ async function main() {
     );
     assert.equal((await supply.listMovements(other.token)).total, 0);
     assert.equal((await supply.listPayables(other.token)).total, 0);
-    for (const file of [
+    console.log('==> supply.exported-workbooks');
+    // Check the values a user receives, including role-specific redaction,
+    // filtering, and totals on the whole report rather than the current page.
+    const payments = readSupplySheet(
       await supply.exportPayables(finance.token, { status: 'paid' }),
-      await supply.exportSales(sales.token),
+    );
+    assert.equal(payments.length, 2);
+    assert.equal(payments[1][0], pending.number);
+    assert.deepEqual(payments[1].slice(-3), ['10000.00', '10000.00', '0.00']);
+    assert.ok(!payments.flat().includes('P-02'));
+    assert.equal(
+      readSupplySheet(
+        await supply.exportPayables(finance.token, { status: 'owed' }),
+      ).length,
+      1,
+    );
+    const invoices = readSupplySheet(await supply.exportSales(sales.token));
+    assert.equal(invoices[1][0], sale.number);
+    assert.deepEqual(invoices[1].slice(-3), [
+      '13500.00',
+      '13500.00',
+      '13500.00',
+    ]);
+    const purchases = readSupplySheet(
       await supply.exportPurchases(purchasing.token),
-      await supply.exportMovements(warehouse.token, { warehouseId }),
-    ])
-      assert.equal(
-        Buffer.from(file.contentBase64, 'base64').subarray(0, 2).toString(),
-        'PK',
-      );
+    );
+    assert.equal(purchases[1][0], pending.number);
+    assert.deepEqual(purchases[1].slice(-2), ['CNY', '10000.00']);
+    const tasks = readSupplySheet(await supply.exportTasks(warehouse.token));
+    assert.deepEqual(tasks[0], [
+      '单号',
+      '往来单位',
+      '仓库',
+      '状态',
+      '交付日',
+      '明细行数',
+    ]);
+    assert.deepEqual(
+      tasks
+        .slice(1)
+        .map((r) => r[0])
+        .sort(),
+      [pending.number, sale.number].sort(),
+    );
+    const suppliers = readSupplySheet(
+      await supply.exportSuppliers(purchasing.token),
+    );
+    assert.deepEqual(suppliers[1], [vendor.code, vendor.name, '启用']);
+    assert.equal(
+      readSupplySheet(await supply.exportSuppliers(other.token)).length,
+      1,
+    );
+    const locations = readSupplySheet(
+      await supply.exportWarehouses(warehouse.token, { search: branch.code }),
+    );
+    assert.deepEqual(locations.slice(1), [[branch.code, branch.name, '启用']]);
+    const balances = readSupplySheet(
+      await supply.exportStocks(warehouse.token, { warehouseId }),
+    );
+    assert.deepEqual(balances.slice(1), [
+      [
+        store.name,
+        product.sku,
+        product.name,
+        product.unit,
+        '3.00',
+        '3.00',
+        '正常',
+      ],
+    ]);
+    const movements = readSupplySheet(
+      await supply.exportMovements(warehouse.token, {
+        warehouseId,
+        page: 2,
+        pageSize: 1,
+      }),
+    );
+    const ledger = book.items.filter((r) => r.warehouse === store.name);
+    assert.equal(movements.length, ledger.length + 1);
+    assert.deepEqual(
+      movements.slice(1).map((r) => [r[1], r[8], r[9], r[10]]),
+      ledger.map((r) => [r.number, r.before, r.change, r.after]),
+    );
+    await expectStatus(supply.exportPayables(warehouse.token), 403);
+    await expectStatus(supply.exportSuppliers(buyer.token), 403);
     // The customer may return goods after the contract is completed.
     // Count the receipt without suggesting a new dispatch on a closed contract.
     await supply.ship(

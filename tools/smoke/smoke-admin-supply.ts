@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { capture } from './phase1-evidence';
 import { HttpStatusError } from './runtime';
+import { readSupplySheet } from './supply-workbook';
 import { withStudioBrowser } from './studio-browser';
 import { supply, withSupplyActors } from './supply-fixture';
 import { smoke, type StudioActor } from './studio-fixture';
@@ -66,7 +68,7 @@ async function book(p: Page, reference: string, amount: string) {
   await save(p);
   await by(p, 'do-pay').waitFor({ state: 'hidden' });
 }
-async function checkExport(p: Page) {
+async function checkExport(p: Page, name: 'payables' | 'movements') {
   const [file] = await Promise.all([
     p.waitForEvent('download'),
     by(p, 'export').click(),
@@ -74,7 +76,17 @@ async function checkExport(p: Page) {
   assert.ok(file.suggestedFilename().endsWith('.xlsx'));
   const path = await file.path();
   assert.ok(path);
-  assert.equal((await readFile(path)).subarray(0, 2).toString(), 'PK');
+  assert.ok(file.suggestedFilename().startsWith(name + '-'));
+  const bytes = await readFile(path);
+  const rows = readSupplySheet(bytes);
+  const dir = process.env.OPENCORE_PHASE1_EVIDENCE;
+  if (dir) {
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'supply-' + name + '.xlsx'), bytes, {
+      mode: 0o600,
+    });
+  }
+  return rows;
 }
 async function mobile(p: Page) {
   await p.setViewportSize({ width: 390, height: 844 });
@@ -300,7 +312,10 @@ void withSupplyActors(async (a, password) => {
       await post(warehouse, 'receive', '6', '尾批验收入库');
       await seen(warehouse, '已收齐');
       await book(finance, 'FIN-002', '6000');
-      await checkExport(finance);
+      const payments = await checkExport(finance, 'payables');
+      assert.equal(payments.length, 2);
+      assert.equal(payments[1][0], purchase);
+      assert.deepEqual(payments[1].slice(-3), ['10000.00', '10000.00', '0.00']);
       await by(finance, 'view').click();
       await seen(finance, 'FIN-002');
       await screenshot(finance, 'paid');
@@ -308,7 +323,16 @@ void withSupplyActors(async (a, password) => {
       await seen(warehouse, '已发齐');
       await tab(warehouse, '库存流水');
       await seen(warehouse, shipment);
-      await checkExport(warehouse);
+      const movements = await checkExport(warehouse, 'movements');
+      assert.equal(movements.length, 4);
+      assert.deepEqual(
+        movements.slice(1).map((r) => [r[2], r[9], r[10]]),
+        [
+          [shipment, '-10.00', '0.00'],
+          [purchase, '6.00', '10.00'],
+          [purchase, '4.00', '4.00'],
+        ],
+      );
       await screenshot(warehouse, 'movements');
       await tab(warehouse, '库存余额');
       await by(warehouse, 'minimum').click();
