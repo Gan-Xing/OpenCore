@@ -156,6 +156,7 @@ export const layout: RunTimeLayoutConfig = ({
           <DocLink key="doc" />
         ),
         initialState?.currentUser &&
+          initialState.currentUser.accessMode !== 'platform-visit' &&
           initialState.permissions.includes('tool:studio:read') && (
             <StudioMenu
               key={JSON.stringify([

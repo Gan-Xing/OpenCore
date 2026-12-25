@@ -27,6 +27,7 @@ const { Client } = createRequire(
 
 const metricsSql = `
 SELECT json_build_object(
+  'extensionSchema',to_regclass('public."StudioSignal"') IS NOT NULL,
   'supplySchema', to_regclass('public."BusinessOrder"') IS NOT NULL,
   'studioSchema', CASE
     WHEN to_regclass('public."StudioTemplateVersion"') IS NOT NULL THEN 2
@@ -72,13 +73,40 @@ SELECT json_build_object(
   'refundCny', coalesce(sum(greatest(paid-"receivedValue",0)),0)::numeric(38,2)::text
 ) FROM public."BusinessOrder"`;
 
+// Counts alone cannot detect a wrong ballot, binding, event cursor or saved
+// workflow. Aggregate fixed-size row digests so the manifest contains no
+// employee identifiers or form data. The row kind separates the four tables.
+const extensionSql = `
+WITH configured AS (
+ SELECT * FROM public."StudioModule" WHERE extension IS NOT NULL OR features IS NOT NULL
+), items AS (
+ SELECT jsonb_build_array('module',m) AS data FROM configured m
+ UNION ALL
+ SELECT jsonb_build_array('version',v) FROM public."StudioVersion" v JOIN configured m
+ ON m."tenantId"=v."tenantId" AND m.id=v."moduleId"
+ UNION ALL
+ SELECT jsonb_build_array('record',r) FROM public."StudioRecord" r JOIN configured m
+ ON m."tenantId"=r."tenantId" AND m.id=r."moduleId"
+ UNION ALL
+ SELECT jsonb_build_array('signal',s) FROM public."StudioSignal" s
+), hashes AS (
+ SELECT sha256(convert_to(data::text,'UTF8')) AS h FROM items
+)
+SELECT json_build_object(
+  'installations',(SELECT count(*) FROM configured WHERE extension IS NOT NULL),
+  'companySettings',(SELECT count(*) FROM configured WHERE features IS NOT NULL),
+  'activeBallots',(SELECT count(*) FROM public."StudioRecord" WHERE status='pending' AND steps->"stepIndex" ? 'ballot'),
+  'signals',(SELECT count(*) FROM public."StudioSignal"),
+  'fingerprint',encode(sha256(string_agg(h,''::bytea ORDER BY h)),'hex')
+) FROM hashes`;
+
 // The same tool backs up pre-Studio, template-aware and supply instances.
 // PostgreSQL resolves relation names even in an unreachable CASE arm, so
 // reference the optional tables only after checking which schema is present.
 function readMetrics(query) {
-  const { studioSchema, supplySchema, ...metrics } = JSON.parse(
-    query(metricsSql),
-  );
+  const { studioSchema, supplySchema, extensionSchema, ...metrics } =
+    JSON.parse(query(metricsSql));
+  if (extensionSchema) metrics.extensions = JSON.parse(query(extensionSql));
   if (supplySchema) metrics.supply = JSON.parse(query(supplySql));
   if (studioSchema === 0) return metrics;
   const templates =
@@ -456,6 +484,7 @@ async function restore(dir, db, files, prefix, checkRedis) {
   // already included those tables. Check every counter recorded at backup.
   if (!Object.hasOwn(manifest.metrics, 'studio')) delete actual.studio;
   if (!Object.hasOwn(manifest.metrics, 'supply')) delete actual.supply;
+  if (!Object.hasOwn(manifest.metrics, 'extensions')) delete actual.extensions;
   if (!isDeepStrictEqual(manifest.metrics, actual)) {
     throw new Error(
       'Restored row counts or balances differ. Keep the destination offline.',

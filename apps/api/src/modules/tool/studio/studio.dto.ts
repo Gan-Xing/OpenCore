@@ -169,7 +169,237 @@ export class StudioNavigationItemDto {
   name!: string;
 }
 
+export class ReviewBallotDto {
+  @ApiProperty({ enum: ['all', 'any', 'quorum', 'sequential'] })
+  mode!: 'all' | 'any' | 'quorum' | 'sequential';
+  @ApiProperty({ type: String, isArray: true })
+  reviewers!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  approved!: string[];
+  @ApiProperty({ type: Number })
+  required!: number;
+}
+
+export class RunningStepDto extends StudioStepDto {
+  @ApiProperty({ type: ReviewBallotDto, required: false })
+  ballot?: ReviewBallotDto;
+}
+
+export class ReviewTriggerDto {
+  @ApiProperty({ enum: ['all', 'any'] })
+  match!: 'all' | 'any';
+  @ApiProperty({ type: StudioConditionDto, isArray: true })
+  conditions!: StudioConditionDto[];
+}
+
+export class ReviewStageDto {
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ enum: ['all', 'any', 'quorum', 'sequential'] })
+  mode!: 'all' | 'any' | 'quorum' | 'sequential';
+  @ApiProperty({ type: String, isArray: true })
+  reviewers!: string[];
+  @ApiProperty({ type: Number, required: false })
+  required?: number;
+  @ApiProperty({ type: ReviewTriggerDto, required: false })
+  when?: ReviewTriggerDto;
+}
+
+export class StudioWorkflowDto {
+  @ApiProperty({ type: ReviewStageDto, isArray: true })
+  stages!: ReviewStageDto[];
+}
+
+export class PivotDimensionDto {
+  @ApiProperty({ type: String })
+  field!: string;
+  @ApiProperty({ enum: ['day', 'month', 'quarter', 'year'], required: false })
+  period?: 'day' | 'month' | 'quarter' | 'year';
+}
+
+export class PivotReportDto {
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ type: PivotDimensionDto })
+  row!: PivotDimensionDto;
+  @ApiProperty({ type: PivotDimensionDto, required: false })
+  column?: PivotDimensionDto;
+  @ApiProperty({ enum: ['count', 'sum', 'avg', 'min', 'max'] })
+  metric!: 'count' | 'sum' | 'avg' | 'min' | 'max';
+  @ApiProperty({ type: String, required: false })
+  field?: string;
+}
+
+export class StudioFeaturesDto {
+  @ApiProperty({ type: StudioWorkflowDto, required: false })
+  workflow?: StudioWorkflowDto;
+  @ApiProperty({ type: PivotReportDto, isArray: true })
+  pivots!: PivotReportDto[];
+}
+
+export class ExtensionIdentityDto {
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  publisher!: string;
+  @ApiProperty({ type: String })
+  version!: string;
+}
+
+export class ExtensionRangeDto {
+  @ApiProperty({ type: String })
+  min!: string;
+  @ApiProperty({ type: String })
+  maxExclusive!: string;
+}
+
+export class ExtensionDependencyDto {
+  @ApiProperty({ type: String })
+  publisher!: string;
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: ExtensionRangeDto })
+  range!: ExtensionRangeDto;
+}
+
+export class ExtensionRuleDto {
+  @ApiProperty({ type: StudioConditionDto })
+  when!: StudioConditionDto;
+  @ApiProperty({ type: String, isArray: true })
+  require!: string[];
+  @ApiProperty({ type: String })
+  message!: string;
+}
+
+export class ExtensionManifestDto extends ExtensionIdentityDto {
+  @ApiProperty({ enum: ['opencore.extension/v1'] })
+  format!: 'opencore.extension/v1';
+  @ApiProperty({ type: ExtensionRangeDto })
+  engine!: ExtensionRangeDto;
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ type: String, required: false })
+  description?: string;
+  @ApiProperty({ type: ExtensionDependencyDto, isArray: true })
+  requires!: ExtensionDependencyDto[];
+  @ApiProperty({ type: StudioFieldDto, isArray: true })
+  fields!: StudioFieldDto[];
+  @ApiProperty({ type: ExtensionRuleDto, isArray: true })
+  rules!: ExtensionRuleDto[];
+  @ApiProperty({ type: StudioWorkflowDto, required: false })
+  workflow?: StudioWorkflowDto;
+  @ApiProperty({ type: PivotReportDto, isArray: true })
+  pivots!: PivotReportDto[];
+  @ApiProperty({
+    enum: [
+      'created',
+      'updated',
+      'submitted',
+      'reviewed',
+      'returned',
+      'rejected',
+      'approved',
+      'withdrawn',
+      'reassigned',
+    ],
+    isArray: true,
+  })
+  events!: (
+    | 'created'
+    | 'updated'
+    | 'submitted'
+    | 'reviewed'
+    | 'returned'
+    | 'rejected'
+    | 'approved'
+    | 'withdrawn'
+    | 'reassigned'
+  )[];
+}
+
+export class ExtensionBindingDto {
+  @ApiProperty({ type: String })
+  slot!: string;
+  @ApiProperty({ type: String })
+  userId!: string;
+}
+
+export class ExtensionRebindDto {
+  @ApiProperty({ type: ExtensionBindingDto, isArray: true })
+  bindings!: ExtensionBindingDto[];
+  @ApiProperty({ type: String, isArray: true })
+  readRoles!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  writeRoles!: string[];
+  @ApiProperty({ enum: ['own', 'all'] })
+  scope!: 'own' | 'all';
+  @ApiProperty({ type: Number })
+  revision!: number;
+}
+
+export class ExtensionInstallDto extends ExtensionRebindDto {
+  @ApiProperty({ type: ExtensionManifestDto })
+  manifest!: ExtensionManifestDto;
+}
+
+export class ExtensionEntryDto {
+  @ApiProperty({ type: ExtensionManifestDto })
+  manifest!: ExtensionManifestDto;
+  @ApiProperty({ type: ExtensionBindingDto, isArray: true })
+  bindings!: ExtensionBindingDto[];
+  @ApiProperty({ type: String })
+  moduleId!: string;
+  @ApiProperty({ enum: ['draft', 'enabled', 'disabled', 'uninstalled'] })
+  status!: 'draft' | 'enabled' | 'disabled' | 'uninstalled';
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: String, isArray: true })
+  issues!: string[];
+}
+
+export class ExtensionInventoryDto {
+  @ApiProperty({ type: ExtensionManifestDto }) starter!: ExtensionManifestDto;
+  @ApiProperty({ type: String })
+  engine!: string;
+  @ApiProperty({ type: ExtensionEntryDto, isArray: true })
+  items!: ExtensionEntryDto[];
+}
+
+export class ExtensionPreviewDto {
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  version!: string;
+  @ApiProperty({ type: String, required: false })
+  previous?: string;
+  @ApiProperty({ type: String, isArray: true })
+  added!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  changed!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  removed!: string[];
+  @ApiProperty({ type: Number })
+  records!: number;
+  @ApiProperty({ type: Number })
+  pending!: number;
+  @ApiProperty({ type: Boolean })
+  localWorkflow!: boolean;
+}
+
 export class StudioModuleDto {
+  @ApiProperty({ type: ExtensionIdentityDto, required: false })
+  extension?: ExtensionIdentityDto;
+  @ApiProperty({ type: StudioFeaturesDto, required: false })
+  features?: StudioFeaturesDto;
+  @ApiProperty({ type: Boolean, required: false })
+  advanced?: boolean;
+  @ApiProperty({ type: Boolean, required: false })
+  customWorkflow?: boolean;
+  @ApiProperty({ type: ExtensionRuleDto, isArray: true, required: false })
+  rules?: ExtensionRuleDto[];
+  @ApiProperty({ type: PivotReportDto, isArray: true, required: false })
+  pivots?: PivotReportDto[];
+
   @ApiProperty({ type: String })
   id!: string;
   @ApiProperty({ type: String })
@@ -193,6 +423,10 @@ export class StudioModuleDto {
 }
 
 export class StudioVersionDto {
+  @ApiProperty({ type: ExtensionIdentityDto, required: false })
+  extension?: ExtensionIdentityDto;
+  @ApiProperty({ type: StudioFeaturesDto, required: false })
+  features?: StudioFeaturesDto;
   @ApiProperty({ type: Number })
   version!: number;
   @ApiProperty({ type: String })
@@ -279,7 +513,25 @@ export class StudioQueryDto {
   assigned?: boolean;
 }
 
+export class ReviewPlanStageDto {
+  @ApiProperty({ type: String }) name!: string;
+  @ApiProperty({ enum: ['all', 'any', 'sequential', 'quorum'] }) mode!:
+    | 'all'
+    | 'any'
+    | 'sequential'
+    | 'quorum';
+  @ApiProperty({ type: Number }) required!: number;
+  @ApiProperty({ type: StudioPersonDto, isArray: true })
+  reviewers!: StudioPersonDto[];
+}
+export class ReviewPlanDto {
+  @ApiProperty({ type: Number }) version!: number;
+  @ApiProperty({ type: Number }) revision!: number;
+  @ApiProperty({ type: ReviewPlanStageDto, isArray: true })
+  stages!: ReviewPlanStageDto[];
+}
 export class StudioTransitionDto {
+  @ApiProperty({ type: Number, required: false }) moduleVersion?: number;
   @ApiProperty({ enum: ['submit', 'withdraw', 'approve', 'reject', 'return'] })
   action!: 'submit' | 'withdraw' | 'approve' | 'reject' | 'return';
   @ApiProperty({ type: Number })
@@ -289,8 +541,14 @@ export class StudioTransitionDto {
 }
 
 export class StudioEventDto {
-  @ApiProperty({ enum: ['submit', 'withdraw', 'approve', 'reject', 'return'] })
-  action!: 'submit' | 'withdraw' | 'approve' | 'reject' | 'return';
+  @ApiProperty({
+    enum: ['submit', 'withdraw', 'approve', 'reject', 'return', 'reassign'],
+  })
+  action!: 'submit' | 'withdraw' | 'approve' | 'reject' | 'return' | 'reassign';
+  @ApiProperty({ type: String, required: false })
+  from?: string;
+  @ApiProperty({ type: String, required: false })
+  to?: string;
   @ApiProperty({ type: String })
   actorId!: string;
   @ApiProperty({ type: String })
@@ -327,8 +585,8 @@ export class StudioRecordDto {
     enum: ['draft', 'pending', 'approved', 'rejected', 'returned'],
   })
   status!: 'draft' | 'pending' | 'approved' | 'rejected' | 'returned';
-  @ApiProperty({ type: StudioStepDto, isArray: true })
-  steps!: StudioStepDto[];
+  @ApiProperty({ type: RunningStepDto, isArray: true })
+  steps!: RunningStepDto[];
   @ApiProperty({ type: Number })
   stepIndex!: number;
   @ApiProperty({ type: StudioEventDto, isArray: true })
@@ -447,4 +705,140 @@ export class StudioResultDto {
 
 function scalarTypes() {
   return [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }];
+}
+
+export class StudioFeatureUpdateDto {
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: StudioFeaturesDto })
+  features!: StudioFeaturesDto;
+}
+
+export class StudioReassignDto {
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: String })
+  from!: string;
+  @ApiProperty({ type: String })
+  to!: string;
+  @ApiProperty({ type: String })
+  reason!: string;
+}
+
+export class SignalQueryDto {
+  @ApiProperty({ type: String })
+  after!: string;
+  @ApiProperty({ type: Number })
+  limit!: number;
+}
+
+export class StudioSignalDto {
+  @ApiProperty({ type: String })
+  sequence!: string;
+  @ApiProperty({
+    enum: [
+      'created',
+      'updated',
+      'submitted',
+      'reviewed',
+      'returned',
+      'rejected',
+      'approved',
+      'withdrawn',
+      'reassigned',
+    ],
+  })
+  kind!:
+    | 'created'
+    | 'updated'
+    | 'submitted'
+    | 'reviewed'
+    | 'returned'
+    | 'rejected'
+    | 'approved'
+    | 'withdrawn'
+    | 'reassigned';
+  @ApiProperty({ type: String })
+  recordId!: string;
+  @ApiProperty({ type: String })
+  release!: string;
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: String })
+  at!: string;
+}
+
+export class SignalPageDto {
+  @ApiProperty({ type: StudioSignalDto, isArray: true })
+  items!: StudioSignalDto[];
+  @ApiProperty({ type: String })
+  cursor!: string;
+  @ApiProperty({ type: Boolean })
+  more!: boolean;
+}
+
+export class PivotRangeDto {
+  @ApiProperty({ type: String })
+  field!: string;
+  @ApiProperty({ type: String })
+  from!: string;
+  @ApiProperty({ type: String })
+  to!: string;
+}
+
+export class PivotInputDto {
+  @ApiProperty({ type: Number })
+  version!: number;
+  @ApiProperty({ type: PivotReportDto })
+  report!: PivotReportDto;
+  @ApiProperty({ type: StudioQueryDto })
+  query!: StudioQueryDto;
+  @ApiProperty({ type: PivotRangeDto, required: false })
+  date?: PivotRangeDto;
+}
+
+export class PivotSelectionDto {
+  @ApiProperty({ oneOf: scalarTypes(), nullable: true, required: false })
+  row?: StudioValue | null;
+  @ApiProperty({ oneOf: scalarTypes(), nullable: true, required: false })
+  column?: StudioValue | null;
+}
+
+export class PivotDrillDto extends PivotInputDto {
+  @ApiProperty({ type: PivotSelectionDto })
+  selection!: PivotSelectionDto;
+  @ApiProperty({ type: Number })
+  page!: number;
+  @ApiProperty({ type: Number })
+  pageSize!: number;
+}
+
+export class PivotCellDto {
+  @ApiProperty({ type: Number })
+  count!: number;
+  @ApiProperty({ type: Number })
+  samples!: number;
+  @ApiProperty({ type: String, nullable: true })
+  value!: string | null;
+}
+
+export class PivotColumnDto {
+  @ApiProperty({ oneOf: scalarTypes(), nullable: true })
+  label!: StudioValue | null;
+  @ApiProperty({ type: PivotCellDto })
+  total!: PivotCellDto;
+}
+
+export class PivotRowDto extends PivotColumnDto {
+  @ApiProperty({ type: PivotCellDto, isArray: true })
+  cells!: PivotCellDto[];
+}
+
+export class PivotResultDto {
+  @ApiProperty({ type: PivotRowDto, isArray: true })
+  rows!: PivotRowDto[];
+  @ApiProperty({ type: PivotColumnDto, isArray: true })
+  columns!: PivotColumnDto[];
+  @ApiProperty({ type: PivotCellDto })
+  total!: PivotCellDto;
 }

@@ -1,13 +1,17 @@
 import { shellPermissionCodes } from './core/shellRegistry';
 
 type InitialState = {
+  currentUser?: { accessMode?: string };
   permissions?: readonly string[];
 };
 
 export default function access(initialState: InitialState = {}) {
   const permissions = new Set(initialState.permissions ?? []);
   const hasPermission = (permissionCode: string) =>
-    permissions.has(permissionCode);
+    !(
+      initialState.currentUser?.accessMode === 'platform-visit' &&
+      permissionCode.startsWith('tool:studio:')
+    ) && permissions.has(permissionCode);
   const hasAnyPermission = (...permissionCodes: readonly string[]) =>
     permissionCodes.some((permissionCode) => hasPermission(permissionCode));
 
@@ -63,6 +67,8 @@ export default function access(initialState: InitialState = {}) {
     canImportAreaData: hasPermission('system:area:import'),
     canManageAreaData: hasPermission('system:area:manage'),
     canReadStudio: hasPermission('tool:studio:read'),
+    canInstallStudio: hasPermission('tool:studio:install'),
+    canSubscribeStudio: hasPermission('tool:studio:subscribe'),
     canManageStudio: hasPermission('tool:studio:manage'),
     canCreateStudioRecord: hasPermission('tool:studio:create'),
     canUpdateStudioRecord: hasPermission('tool:studio:update'),

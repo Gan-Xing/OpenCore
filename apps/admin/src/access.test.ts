@@ -41,6 +41,8 @@ describe('access', () => {
   });
   const studioPermissions = [
     ['read', 'canReadStudio'],
+    ['install', 'canInstallStudio'],
+    ['subscribe', 'canSubscribeStudio'],
     ['manage', 'canManageStudio'],
     ['create', 'canCreateStudioRecord'],
     ['update', 'canUpdateStudioRecord'],
@@ -50,6 +52,17 @@ describe('access', () => {
     ['export', 'canExportStudio'],
   ] as const;
 
+  it('hides tenant Studio and extension actions during a platform visit', () => {
+    const grant = access({
+      currentUser: { accessMode: 'platform-visit' },
+      permissions: [
+        ...studioPermissions.map(([action]) => 'tool:studio:' + action),
+        'core:dashboard:read',
+      ],
+    });
+    for (const [, key] of studioPermissions) expect(grant[key]).toBe(false);
+    expect(grant.canAccessDashboard).toBe(true);
+  });
   it.each(studioPermissions)(
     'grants only the Studio %s action for its own permission',
     (action, key) => {

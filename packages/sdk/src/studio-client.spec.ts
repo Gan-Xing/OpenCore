@@ -203,3 +203,70 @@ describe('Studio SDK', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Extension SDK', () => {
+  it('keeps the token, request, module and record boundaries on every endpoint', async () => {
+    const { client, calls } = setup();
+    const binding = {
+      readRoles: ['r'],
+      writeRoles: ['r'],
+      scope: 'own' as const,
+      revision: 0,
+      bindings: [],
+    };
+    const request = {
+      ...binding,
+      manifest: {
+        format: 'opencore.extension/v1' as const,
+        code: 'assets',
+        name: 'Assets',
+        publisher: 'group',
+        fields: definition.fields,
+        version: '1.0.0',
+        engine: { min: '1.0.0', maxExclusive: '2.0.0' },
+        events: [],
+        rules: [],
+        requires: [],
+        pivots: [],
+      },
+    };
+    const features = { revision: 1, features: { pivots: [] } };
+    const change = { revision: 2, from: 'a', to: 'b', reason: 'Leave' };
+    const page = { after: '123', limit: 25 };
+    const pivot = {
+      query: {},
+      version: 3,
+      report: {
+        name: 'Counts',
+        row: { field: 'active' },
+        metric: 'count' as const,
+      },
+    };
+    const drill = { ...pivot, selection: { row: false }, page: 1, pageSize: 5 };
+    await client.extensions(token);
+    await client.previewExtension(token, request);
+    await client.installExtension(token, request);
+    await client.rebindExtension(token, moduleId, binding);
+    await client.setFeatures(token, moduleId, features);
+    await client.reviewPlan(token, moduleId, id);
+    await client.reassign(token, moduleId, id, change);
+    await client.signals(token, moduleId, page);
+    await client.pivot(token, moduleId, pivot);
+    await client.pivotDrill(token, moduleId, drill);
+    await client.pivotExport(token, moduleId, pivot);
+    const post = (body: unknown) => ({ token, method: 'POST', body });
+    expect(calls).toEqual([
+      ['/tools/studio/extensions', { token }],
+      ['/tools/studio/extensions/preview', post(request)],
+      ['/tools/studio/extensions/apply', post(request)],
+      [modulePath + '/bindings', post(binding)],
+      [modulePath + '/features', post(features)],
+      [recordPath + '/review-plan', { token }],
+      [recordPath + '/reassign', post(change)],
+      [modulePath + '/signals', post(page)],
+      [modulePath + '/pivot', post(pivot)],
+      [modulePath + '/pivot/drill', post(drill)],
+      [modulePath + '/pivot/export', post(pivot)],
+    ]);
+  });
+});

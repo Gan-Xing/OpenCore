@@ -18,11 +18,17 @@ import { ConfigProvider, message } from 'antd';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioPageView from './index';
+import Extensions from './Extensions';
 import { blankDefinition } from './workspace';
 
 const mocks = vi.hoisted(() => ({
   studio: {
     catalog: vi.fn(),
+    extensions: vi.fn(),
+    reviewPlan: vi.fn(),
+    reassign: vi.fn(),
+    pivot: vi.fn(),
+    pivotDrill: vi.fn(),
     templates: vi.fn(),
     installTemplate: vi.fn(),
     importTemplate: vi.fn(),
@@ -44,6 +50,8 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
   access: {
     canManageStudio: true,
+    canInstallStudio: false,
+    canReadStudio: true,
     canCreateStudioRecord: true,
     canUpdateStudioRecord: true,
     canDeleteStudioRecord: true,
@@ -151,6 +159,8 @@ describe('Business studio', { timeout: 30000 }, () => {
     mocks.locale = 'en-US';
     mocks.search = '';
     mocks.access.canManageStudio = true;
+    mocks.access.canInstallStudio = false;
+    mocks.access.canReadStudio = true;
     mocks.access.canApproveStudio = true;
     mocks.access.canExportStudio = true;
     studio.catalog.mockResolvedValue(catalog);
@@ -562,6 +572,176 @@ describe('Business studio', { timeout: 30000 }, () => {
     );
     await waitFor(() => expect(studio.list).toHaveBeenCalledTimes(2));
     expect(query('approve')).toBeNull();
+  });
+  it('does not request the installation catalog until all three permissions are present', async () => {
+    for (const key of [
+      'canReadStudio',
+      'canManageStudio',
+      'canInstallStudio',
+    ] as const) {
+      mocks.access.canInstallStudio = true;
+      mocks.access[key] = false;
+      const result = render(<Extensions />);
+      expect(screen.getByText(/Installation also requires/)).toBeVisible();
+      expect(studio.extensions).not.toHaveBeenCalled();
+      expect(studio.catalog).not.toHaveBeenCalled();
+      result.unmount();
+      mocks.access[key] = true;
+    }
+    studio.extensions.mockRejectedValueOnce(Error('network'));
+    render(<Extensions />);
+    expect(await shownText('Loading failed. Please try again.')).toBeVisible();
+    expect(studio.extensions).toHaveBeenCalledTimes(1);
+  });
+  it('never submits a stale or incomplete approval preview', async () => {
+    const advanced = {
+      ...asset,
+      advanced: true,
+      definition: { ...definition, steps: [] },
+    };
+    studio.catalog.mockResolvedValue({ ...catalog, modules: [advanced] });
+    studio.reviewPlan.mockResolvedValue({
+      version: 4,
+      revision: 9,
+      stages: [],
+    });
+    render(<StudioPageView />);
+    await shown('submit');
+    click('submit');
+    await shownText(
+      'The record or module has changed. Close and refresh before submitting.',
+    );
+    expect(id('transition-save')).toBeDisabled();
+    click('transition-save');
+    expect(studio.transition).not.toHaveBeenCalled();
+  });
+  it('checks the precise module and row at submission and reloads the plan after a conflict', async () => {
+    studio.catalog.mockResolvedValue({
+      ...catalog,
+      modules: [{ ...asset, advanced: true }],
+    });
+    studio.reviewPlan
+      .mockResolvedValueOnce({
+        version: 3,
+        revision: 9,
+        stages: [
+          {
+            name: 'Review',
+            mode: 'all',
+            required: 2,
+            reviewers: [
+              { id: 'p', name: 'Lee' },
+              { id: 'q', name: 'Wang' },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ version: 3, revision: 10, stages: [] });
+    studio.transition.mockRejectedValueOnce(Error('Conflict'));
+    render(<StudioPageView />);
+    await shown('submit');
+    click('submit');
+    expect(await shown('review-plan')).toHaveTextContent('Lee / Wang');
+    click('transition-save');
+    await waitFor(() =>
+      expect(studio.transition).toHaveBeenCalledWith('test-token', 'm', 'r', {
+        action: 'submit',
+        moduleVersion: 3,
+        revision: 9,
+      }),
+    );
+    await waitFor(() => expect(studio.reviewPlan).toHaveBeenCalledTimes(2));
+    await shownText(
+      'The record or module has changed. Close and refresh before submitting.',
+    );
+    expect(id('transition-save')).toBeDisabled();
+  });
+  it('lets a secondary member review but requires a reason and hides admin reassignment', async () => {
+    mocks.access.canManageStudio = false;
+    studio.catalog.mockResolvedValue({
+      ...catalog,
+      userId: 'other',
+      modules: [{ ...asset, advanced: true, canWrite: false }],
+    });
+    studio.list.mockResolvedValue({
+      ...page,
+      items: [
+        {
+          ...row,
+          status: 'pending',
+          steps: [
+            {
+              name: 'Finance',
+              approverId: 'lead',
+              ballot: {
+                mode: 'all',
+                reviewers: ['lead', 'other'],
+                approved: [],
+                required: 2,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    render(<StudioPageView />);
+    await shown('reject');
+    expect(query('reassign')).toBeNull();
+    click('reject');
+    await shown('comment');
+    change('comment', '   ');
+    expect(id('transition-save')).toBeDisabled();
+    change('comment', 'Duplicate claim');
+    click('transition-save');
+    await waitFor(() =>
+      expect(studio.transition).toHaveBeenCalledWith('test-token', 'm', 'r', {
+        action: 'reject',
+        revision: 9,
+        comment: 'Duplicate claim',
+      }),
+    );
+    expect(studio.reviewPlan).not.toHaveBeenCalled();
+  });
+  it('passes typed blank labels to drill-down and withholds export and saving controls from a reader', async () => {
+    mocks.access.canManageStudio = false;
+    mocks.access.canExportStudio = false;
+    studio.catalog.mockResolvedValue({
+      ...catalog,
+      modules: [
+        {
+          ...asset,
+          pivots: [
+            { name: 'Costs', row: { field: 'serial' }, metric: 'count' },
+          ],
+        },
+      ],
+    });
+    const cell = { count: 1, samples: 1, value: '1' };
+    studio.pivot.mockResolvedValue({
+      rows: [{ label: null, total: cell, cells: [] }],
+      columns: [],
+      total: cell,
+    });
+    studio.pivotDrill.mockResolvedValue(page);
+    render(<StudioPageView />);
+    await shown('pivot');
+    click('pivot');
+    await shown('pivot-cell-0-total');
+    expect(query('pivot-export')).toBeNull();
+    expect(query('pivot-save')).toBeNull();
+    click('pivot-cell-0-total');
+    await shown('drill-detail');
+    expect(studio.pivotDrill).toHaveBeenCalledWith(
+      'test-token',
+      'm',
+      expect.objectContaining({
+        query: {},
+        selection: { row: null },
+        version: 3,
+        page: 1,
+        pageSize: 10,
+      }),
+    );
   });
   it('uses the applied filters for a full report and a full XLSX download', async () => {
     studio.report.mockResolvedValue({

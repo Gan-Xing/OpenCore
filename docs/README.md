@@ -1,10 +1,17 @@
 # OpenCore 文档入口
 
-更新时间：2026-06-29
+## 产品交付
+
+[六阶段路线图](strategy/product-roadmap.md) · [私有化安装和升级](deployment/opencore-distribution.md) · [交付验收](quality-cycle/phase-5/acceptance.md)
+
+- 企业管理员可阅读[业务模板](development/business-templates.md)、[成套业务模块](development/business-supply.md)和[扩展、审批与报表](development/business-extensions.md)。
+- 开发者可从[扩展开发包](../tools/extension-kit/README.md)或[OpenForge](development/openforge-studio.md)开始。技术选型依据见[开源项目对照](quality-cycle/phase-5/references.md)。
+
+## 历史工程索引（2026-06-29）
 
 本目录保存 OpenCore（开元）的架构、模块、开发、runtime、部署、handoff、quality cycle 和 AI Native 文档。当前事实不是停在 S3-S9/BE20：OpenCore 已完成 S3-S9、runtime integration、OpenForge V1、Quality Cycle 001、Backend Self-Loop BE20、Admin Pro V6 迁移、Cycle-021 的有限 System Admin fallback closure，以及 Cycle-022 的 SaaS tenant foundation V1。
 
-## 当前事实
+### Cycle-022 时的工程状态
 
 | 主题                | 当前状态                                                                                          | 主文档                                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

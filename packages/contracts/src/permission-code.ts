@@ -13,6 +13,8 @@ export const PERMISSION_ACTIONS = [
   'assign',
   'comment',
   'close',
+  'install',
+  'subscribe',
 ] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];

@@ -1,3 +1,43 @@
+import {
+  assertEngine,
+  effectiveFeatures,
+  extensionIdentity,
+  parseFeatures,
+  parseInstallation,
+  extensionDefinition,
+  pendingReviewers,
+  reassignReview,
+  type ExtensionInstall,
+  type StudioReassign,
+  type StudioFeatureUpdate,
+  type StudioFeatures,
+  type ExtensionInstallation,
+  type PivotInput,
+  type PivotResult,
+  type PivotDrill,
+  type SignalKind,
+  type SignalQuery,
+  type StudioAction,
+  type ReviewPlan,
+} from '@opencore/contracts';
+import {
+  makePivot,
+  pivotSource,
+  drillRecords,
+  pivotWorkbook,
+} from './studio-pivot';
+import {
+  installed,
+  compatible,
+  inventory,
+  requireInstaller,
+  prepareExtension,
+  validateRelease,
+  checkValues,
+  moduleExtras,
+  recordSignals,
+  readSignals,
+} from './studio-extensions';
 import { Injectable } from '@nestjs/common';
 import type {
   StudioModule as ModuleRow,
@@ -39,7 +79,6 @@ import type {
 import {
   actor,
   assertCurrent,
-  assertLifecycle,
   canEdit,
   canRead,
   filterFor,
@@ -63,7 +102,7 @@ import { importSheet, exportSheet, summarize } from './studio-sheets';
 import { studioTemplateRef, parseStudioTemplateRef } from '@opencore/contracts';
 import { studioDirectory, checkReferences } from './studio-directory';
 import * as templates from './studio-library';
-import { recordsFor, assertUpgrade, existingCheck } from './studio-scan';
+import { recordsFor, existingCheck } from './studio-scan';
 function json(value: object): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
 }
@@ -82,6 +121,7 @@ function moduleView(row: ModuleRow, user: Actor): StudioModule {
     version: row.version,
     updatedAt: row.updatedAt.toISOString(),
     definition,
+    ...moduleExtras(row, definition, user.manager),
     ...(user.manager && row.template
       ? { template: row.template as unknown as StudioTemplateItem }
       : {}),
@@ -119,8 +159,12 @@ async function visibleRecords(
     (r) =>
       new Set([
         r.createdBy,
-        ...r.steps.map((s) => s.approverId),
-        ...r.history.map((h) => h.actorId),
+        ...r.steps.flatMap((s) => s.ballot?.reviewers ?? [s.approverId]),
+        ...r.history.flatMap((h) => [
+          h.actorId,
+          ...(h.from ? [h.from] : []),
+          ...(h.to ? [h.to] : []),
+        ]),
       ]),
   );
   const members = await tx.tenantMembership.findMany({
@@ -199,18 +243,23 @@ export class StudioService {
           // Different tenants proceed independently. Readers use a consistent snapshot.
           if (write)
             await tx.$queryRaw`SELECT id FROM "Tenant" WHERE id=${u.tenantId} FOR NO KEY UPDATE`;
-          const plan = await tx.tenant.findFirst({
+          const member = await tx.tenantMembership.findFirst({
             where: {
-              id: u.tenantId,
+              tenantId: u.tenantId,
+              userId: u.id,
               status: 'active',
-              plan: {
-                enabled: true,
-                modules: { some: { moduleCode: 'tool.studio' } },
+              user: { enabled: true },
+              tenant: {
+                status: 'active',
+                plan: {
+                  enabled: true,
+                  modules: { some: { moduleCode: 'tool.studio' } },
+                },
               },
             },
             select: { id: true },
           });
-          if (!plan) forbidden();
+          if (!member) forbidden();
           return job(tx, u);
         },
         {
@@ -239,7 +288,9 @@ export class StudioService {
         userId: u.id,
         ...directory,
         modules: modules
-          .filter((m) => canRead(u, definitionOf(m)))
+          .filter(
+            (m) => canRead(u, definitionOf(m)) && (u.manager || compatible(m)),
+          )
           .map((m) => moduleView(m, u)),
       };
     });
@@ -251,14 +302,19 @@ export class StudioService {
         where: {
           tenantId: u.tenantId,
           status: 'enabled',
-          template: { not: Prisma.DbNull },
+          OR: [
+            { template: { not: Prisma.DbNull } },
+            { extension: { not: Prisma.DbNull } },
+          ],
         },
-        select: { published: true },
+        select: { published: true, extension: true },
         orderBy: { code: 'asc' },
       });
       return rows.flatMap((row) => {
         const def = parseDefinition(row.published);
-        return canRead(u, def) ? [{ code: def.code, name: def.name }] : [];
+        return canRead(u, def) && compatible(row)
+          ? [{ code: def.code, name: def.name }]
+          : [];
       });
     });
   }
@@ -274,6 +330,11 @@ export class StudioService {
     return this.run(true, async (tx, u) => {
       if (!u.manager) forbidden();
       const row = await this.findModule(tx, u, moduleId, true);
+      if (row.extension || moduleExtras(row, definitionOf(row), true).advanced)
+        invalid(
+          'A template cannot carry the installed extension or its advanced review rules.',
+          '模板不能携带扩展或高级审批配置，请使用扩展包交付。',
+        );
       return templates.publishTemplate(tx, u, row, body);
     });
   }
@@ -328,6 +389,11 @@ export class StudioService {
       const current = await tx.studioModule.findUnique({
         where: { tenantId_code: { tenantId, code: draft.code } },
       });
+      if (current?.extension)
+        invalid(
+          'Update packaged fields in the extension source.',
+          '请在扩展源文件中修改字段，重新打包后升级。',
+        );
       assertCurrent(current?.revision ?? 0, body.revision);
       if (current?.status === 'uninstalled')
         invalid('Install this module before editing.', '请先重新安装模块。');
@@ -356,6 +422,15 @@ export class StudioService {
         version: v.version,
         publishedAt: v.publishedAt.toISOString(),
         publishedBy: v.publishedBy,
+        ...(v.extension && {
+          extension: extensionIdentity(parseInstallation(v.extension).manifest),
+        }),
+        ...(v.features && {
+          features: parseFeatures(
+            v.features,
+            parseDefinition(v.definition).fields,
+          ),
+        }),
         ...(v.template && { template: parseStudioTemplateRef(v.template) }),
         definition: parseDefinition(v.definition),
       }));
@@ -368,6 +443,7 @@ export class StudioService {
       validateBody(body, ['action', 'revision']);
       const row = await this.findModule(tx, u, id, true);
       assertCurrent(row.revision, body.revision);
+      if (row.extension) requireInstaller(u);
       const publishing = body.action === 'publish';
       if (publishing && !row.draft)
         invalid('Save a draft before publishing.', '请先保存草稿。');
@@ -385,27 +461,31 @@ export class StudioService {
     action: StudioLifecycle,
     def: StudioDefinition,
     item?: StudioTemplateItem,
+    extra?: { extension?: ExtensionInstallation; features?: StudioFeatures },
   ) {
     const id = row.id;
     const publishing = action === 'publish';
-    const others = await tx.studioModule.findMany({
-      where: { tenantId: u.tenantId, id: { not: id }, version: { gt: 0 } },
-    });
-    const status = assertLifecycle(
-      row.status as StudioModule['status'],
-      action,
+    const status = await validateRelease(
+      tx,
+      u.tenantId,
+      row,
       def,
-      others.map((m) => ({
-        status: m.status as StudioModule['status'],
-        definition: definitionOf(m),
-      })),
+      { installing: !!item, ...extra },
+      action,
     );
-    if (status === 'enabled' || publishing)
-      await checkReferences(tx, u.tenantId, def, !!item);
+    const snapshots = {
+      ...(extra?.extension
+        ? { extension: json(extra.extension) }
+        : row.extension
+          ? { extension: row.extension }
+          : {}),
+      ...(extra?.features
+        ? { features: json(extra.features) }
+        : row.features
+          ? { features: row.features }
+          : {}),
+    };
     if (publishing) {
-      if (row.published) {
-        await assertUpgrade(tx, row, definitionOf(row), def);
-      }
       await tx.studioVersion.create({
         data: {
           tenantId: u.tenantId,
@@ -413,6 +493,7 @@ export class StudioService {
           version: row.version + 1,
           definition: json(def),
           publishedBy: u.id,
+          ...snapshots,
           ...(item && { template: json(studioTemplateRef(item)) }),
         },
       });
@@ -427,6 +508,7 @@ export class StudioService {
           ? {
               draft: Prisma.DbNull,
               published: json(def),
+              ...snapshots,
               version: row.version + 1,
             }
           : {}),
@@ -450,6 +532,8 @@ export class StudioService {
       !canRead(u, definitionOf(row))
     )
       return missing();
+    if (!includeInactive && row.extension)
+      assertEngine(parseInstallation(row.extension).manifest);
     return row;
   }
 
@@ -506,12 +590,13 @@ export class StudioService {
       requireWrite(u, def);
       assertCurrent(m.version, body.version);
       const values = parseValues(def, body.values);
+      checkValues(installed(m))?.(values);
       await checkUnique(tx, m, def, values);
-      return recordView(
-        await tx.studioRecord.create({
-          data: { ...entryData(m, values), createdBy: u.id },
-        }),
-      );
+      const saved = await tx.studioRecord.create({
+        data: { ...entryData(m, values), createdBy: u.id },
+      });
+      await recordSignals(tx, m, 'created', [saved]);
+      return recordView(saved);
     });
   }
 
@@ -526,20 +611,21 @@ export class StudioService {
       assertCurrent(entry.revision, body.revision);
       checkEditable(entry);
       const values = parseValues(def, body.values);
+      checkValues(installed(m))?.(values);
       await checkUnique(tx, m, def, values, id);
-      return recordView(
-        await tx.studioRecord.update({
-          where: {
-            tenantId_moduleId_id: { tenantId: u.tenantId, moduleId, id },
-          },
-          data: {
-            values: json(values),
-            searchText: Object.values(values).join('\n'),
-            version: m.version,
-            revision: { increment: 1 },
-          },
-        }),
-      );
+      const saved = await tx.studioRecord.update({
+        where: {
+          tenantId_moduleId_id: { tenantId: u.tenantId, moduleId, id },
+        },
+        data: {
+          values: json(values),
+          searchText: Object.values(values).join('\n'),
+          version: m.version,
+          revision: { increment: 1 },
+        },
+      });
+      await recordSignals(tx, m, 'updated', [saved]);
+      return recordView(saved);
     });
   }
 
@@ -557,9 +643,66 @@ export class StudioService {
     });
   }
 
+  reviewPlan(moduleId: string, id: string): Promise<ReviewPlan> {
+    return this.run(false, async (tx, u) => {
+      const m = await this.findModule(tx, u, moduleId),
+        def = definitionOf(m);
+      requireWrite(u, def);
+      const entry = await this.findRecord(tx, u, m, id);
+      if (
+        entry.createdBy !== u.id ||
+        !u.permissions.includes('tool:studio:update')
+      )
+        forbidden();
+      const ext = installed(m);
+      const { workflow } = effectiveFeatures(def, ext, m.features);
+      checkValues(ext)?.(entry.values as StudioValues);
+      await checkReferences(
+        tx,
+        u.tenantId,
+        def,
+        false,
+        workflow?.stages.flatMap((s) => s.reviewers),
+      );
+      const { steps } = transition(
+        recordView(entry),
+        def,
+        'submit',
+        u.id,
+        undefined,
+        workflow,
+      );
+      const participants = steps.flatMap(
+        (s) => s.ballot?.reviewers ?? [s.approverId],
+      );
+      const people = await tx.tenantMembership.findMany({
+        where: {
+          tenantId: u.tenantId,
+          status: 'active',
+          userId: { in: participants },
+          user: { enabled: true },
+        },
+        select: { user: { select: { id: true, displayName: true } } },
+      });
+      const names = new Map(people.map((p) => [p.user.id, p.user.displayName]));
+      return {
+        version: m.version,
+        revision: entry.revision,
+        stages: steps.map((step) => ({
+          name: step.name,
+          mode: step.ballot?.mode ?? 'sequential',
+          required: step.ballot?.required ?? 1,
+          reviewers: (step.ballot?.reviewers ?? [step.approverId]).map(
+            (id) => ({ id, name: names.get(id) ?? id }),
+          ),
+        })),
+      };
+    });
+  }
+
   transition(moduleId: string, id: string, body: StudioTransition) {
     return this.run(true, async (tx, u) => {
-      validateBody(body, ['action', 'comment', 'revision']);
+      validateBody(body, ['action', 'comment', 'revision', 'moduleVersion']);
       const m = await this.findModule(tx, u, moduleId),
         def = definitionOf(m);
       const entry = await this.findRecord(tx, u, m, id);
@@ -573,37 +716,101 @@ export class StudioService {
           forbidden();
       } else if (
         !u.permissions.includes('tool:studio:assign') ||
-        entry.approverId !== u.id
+        (entry.approverId !== u.id && !entry.coApprovers.includes(u.id))
       )
         forbidden();
       assertCurrent(entry.revision, body.revision);
-      if (body.action === 'submit') await checkReferences(tx, u.tenantId, def);
+      const ext = installed(m);
+      const { workflow } = effectiveFeatures(def, ext, m.features);
+      if (body.moduleVersion !== undefined) {
+        if (body.action !== 'submit')
+          invalid(
+            'Use moduleVersion on submission only.',
+            '只在提交时传入模块版本。',
+          );
+        assertCurrent(m.version, body.moduleVersion);
+      }
+      if (body.action === 'submit') {
+        checkValues(ext)?.(entry.values as StudioValues);
+        await checkReferences(
+          tx,
+          u.tenantId,
+          def,
+          false,
+          workflow?.stages.flatMap((s) => s.reviewers),
+        );
+      }
       const next = transition(
         recordView(entry),
         def,
         body.action,
         u.id,
         body.comment,
+        workflow,
       );
-      return recordView(
-        await tx.studioRecord.update({
-          where: {
-            tenantId_moduleId_id: { tenantId: u.tenantId, moduleId, id },
-          },
-          data: {
-            status: next.status,
-            steps: json(next.steps),
-            stepIndex: next.stepIndex,
-            history: json(next.history),
-            revision: { increment: 1 },
-            approverId:
-              next.status === 'pending'
-                ? next.steps[next.stepIndex].approverId
-                : null,
-            ...(body.action === 'submit' ? { version: m.version } : {}),
-          },
-        }),
+      const signal: Record<StudioAction, SignalKind> = {
+        submit: next.status === 'approved' ? 'approved' : 'submitted',
+        approve: next.status === 'approved' ? 'approved' : 'reviewed',
+        withdraw: 'withdrawn',
+        reject: 'rejected',
+        return: 'returned',
+      };
+      return this.persistReview(
+        tx,
+        m,
+        next,
+        signal[body.action],
+        body.action === 'submit',
       );
+    });
+  }
+
+  private async persistReview(
+    tx: Tx,
+    m: ModuleRow,
+    next: StudioRecord,
+    kind: SignalKind,
+    submitting = false,
+  ) {
+    const waiting =
+      next.status === 'pending'
+        ? pendingReviewers(next.steps[next.stepIndex])
+        : [];
+    const saved = await tx.studioRecord.update({
+      where: {
+        tenantId_moduleId_id: {
+          tenantId: m.tenantId,
+          moduleId: m.id,
+          id: next.id,
+        },
+      },
+      data: {
+        status: next.status,
+        steps: json(next.steps),
+        stepIndex: next.stepIndex,
+        history: json(next.history),
+        revision: { increment: 1 },
+        approverId: waiting[0] ?? null,
+        coApprovers: waiting.slice(1),
+        ...(submitting && { version: m.version }),
+      },
+    });
+    await recordSignals(tx, m, kind, [saved]);
+    return recordView(saved);
+  }
+
+  reassign(moduleId: string, id: string, body: StudioReassign) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      validateBody(body, ['revision', 'from', 'to', 'reason']);
+      const m = await this.findModule(tx, u, moduleId);
+      const entry = await this.findRecord(tx, u, m, id);
+      assertCurrent(entry.revision, body.revision);
+      const next = reassignReview(recordView(entry), body, u.id);
+      await checkReferences(tx, u.tenantId, definitionOf(m), false, [
+        body.to.trim(),
+      ]);
+      return this.persistReview(tx, m, next, 'reassigned');
     });
   }
 
@@ -623,15 +830,18 @@ export class StudioService {
         def,
         body.contentBase64,
         await existingCheck(tx, m, def),
+        checkValues(installed(m)),
       );
       if (!body.commit || result.errors.length || !rows.length) return result;
-      const { count } = await tx.studioRecord.createMany({
+      const inserted = await tx.studioRecord.createManyAndReturn({
         data: rows.map((values) => ({
           ...entryData(m, values),
           createdBy: u.id,
         })),
+        select: { id: true, revision: true },
       });
-      return { ...result, inserted: count };
+      await recordSignals(tx, m, 'created', inserted);
+      return { ...result, inserted: inserted.length };
     });
   }
 
@@ -663,6 +873,127 @@ export class StudioService {
         await recordsFor(tx, filterFor(u, moduleId, def, body.query)),
         report,
       );
+    });
+  }
+
+  extensions() {
+    return this.run(false, inventory);
+  }
+  previewExtension(body: ExtensionInstall) {
+    return this.run(false, async (tx, u) => {
+      const { row, def, extension, preview } = await prepareExtension(
+        tx,
+        u,
+        body,
+      );
+      await validateRelease(tx, u.tenantId, row, def, { extension });
+      return preview;
+    });
+  }
+  installExtension(body: ExtensionInstall) {
+    return this.run(true, async (tx, u) => {
+      const { row, def, extension } = await prepareExtension(tx, u, body);
+      const module =
+        row ??
+        (await tx.studioModule.create({
+          data: { tenantId: u.tenantId, code: def.code, draft: json(def) },
+        }));
+      return this.applyLifecycle(tx, u, module, 'publish', def, undefined, {
+        extension,
+      });
+    });
+  }
+  rebindExtension(moduleId: string, body: Omit<ExtensionInstall, 'manifest'>) {
+    return this.run(true, async (tx, u) => {
+      requireInstaller(u);
+      validateBody(body, [
+        'revision',
+        'bindings',
+        'readRoles',
+        'writeRoles',
+        'scope',
+      ]);
+      const row = await this.findModule(tx, u, moduleId, true);
+      if (!row.extension) return missing();
+      assertCurrent(row.revision, body.revision);
+      const { manifest } = parseInstallation(row.extension);
+      const extension = parseInstallation({
+        manifest,
+        bindings: body.bindings,
+      });
+      return this.applyLifecycle(
+        tx,
+        u,
+        row,
+        'publish',
+        extensionDefinition(manifest, body),
+        undefined,
+        { extension },
+      );
+    });
+  }
+  setFeatures(moduleId: string, body: StudioFeatureUpdate) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      validateBody(body, ['revision', 'features']);
+      const row = await this.findModule(tx, u, moduleId, true);
+      if (row.extension) requireInstaller(u);
+      assertCurrent(row.revision, body.revision);
+      if (!row.published || row.draft)
+        invalid(
+          'Publish the draft before configuring features.',
+          '请先发布当前草稿。',
+        );
+      const def = definitionOf(row);
+      const features = parseFeatures(body.features, def.fields);
+      return this.applyLifecycle(tx, u, row, 'publish', def, undefined, {
+        features,
+      });
+    });
+  }
+  signals(moduleId: string, body: SignalQuery) {
+    return this.run(false, async (tx, u) => {
+      const m = await this.findModule(tx, u, moduleId);
+      return readSignals(tx, u, m, definitionOf(m), body);
+    });
+  }
+  pivot(moduleId: string, body: PivotInput): Promise<PivotResult> {
+    return this.run(false, async (tx, u) => {
+      const m = await this.findModule(tx, u, moduleId);
+      const { report, rows } = await pivotSource(
+        tx,
+        u,
+        m,
+        definitionOf(m),
+        body,
+      );
+      return makePivot(
+        report,
+        rows.map((r) => r.values),
+      );
+    });
+  }
+  pivotExport(moduleId: string, body: PivotInput): Promise<StudioFile> {
+    return this.run(false, async (tx, u) => {
+      if (!u.permissions.includes('tool:studio:export')) forbidden();
+      const m = await this.findModule(tx, u, moduleId),
+        def = definitionOf(m);
+      const { report, rows } = await pivotSource(tx, u, m, def, body);
+      return pivotWorkbook(
+        def,
+        report,
+        makePivot(
+          report,
+          rows.map((r) => r.values),
+        ),
+      );
+    });
+  }
+  pivotDrill(moduleId: string, body: PivotDrill): Promise<StudioPage> {
+    return this.run(false, async (tx, u) => {
+      const m = await this.findModule(tx, u, moduleId);
+      const page = await drillRecords(tx, u, m, definitionOf(m), body);
+      return { ...page, items: await visibleRecords(tx, u, page.items) };
     });
   }
 }

@@ -262,6 +262,63 @@ for (const key of Object.keys(studio)) {
   );
 }
 
+const extensions = {
+  installations: 2,
+  companySettings: 1,
+  activeBallots: 1,
+  signals: 5,
+  fingerprint: 'a'.repeat(64),
+};
+test('extension integrity includes settings, assignments and event cursors only when the migration is present', () => {
+  const result = readMetrics((sql) => {
+    if (sql.includes('to_regclass'))
+      return JSON.stringify({
+        studioSchema: 2,
+        extensionSchema: true,
+        users: 1,
+      });
+    if (sql.includes('activeBallots')) {
+      for (const table of [
+        'StudioModule',
+        'StudioVersion',
+        'StudioRecord',
+        'StudioSignal',
+      ])
+        assert.ok(sql.includes('public."' + table + '"'));
+      assert.match(sql, /ORDER BY h/);
+      assert.match(sql, /sha256/);
+      return JSON.stringify(extensions);
+    }
+    return JSON.stringify(studio);
+  });
+  assert.deepEqual(result, { users: 1, studio, extensions });
+});
+test('archives created before extension integrity checks still restore', async (t) => {
+  const { path, db, files } = await snapshot(t, { studio });
+  const baseline = db.metrics();
+  db.metrics = () => ({ ...baseline, extensions });
+  assert.deepEqual(
+    (await restore(path, db, files, 'runtime/', emptyDestination)).metrics,
+    baseline,
+  );
+});
+for (const key of Object.keys(extensions)) {
+  test(
+    'extension ' + key + ' drift keeps restored services offline',
+    async (t) => {
+      const { path, db, files } = await snapshot(t, { studio, extensions });
+      const baseline = db.metrics();
+      db.metrics = () => ({
+        ...baseline,
+        extensions: { ...extensions, [key]: null },
+      });
+      await assert.rejects(
+        restore(path, db, files, 'runtime/', emptyDestination),
+        /balances differ/,
+      );
+    },
+  );
+}
 const supply = {
   suppliers: 2,
   warehouses: 3,

@@ -1,0 +1,117 @@
+{
+  "format": "opencore.extension/v1",
+  "publisher": "opencore",
+  "code": "expenses",
+  "version": "1.0.0",
+  "engine": {
+    "min": "1.0.0",
+    "maxExclusive": "2.0.0"
+  },
+  "name": "费用报销",
+  "description": "登记费用和票据编号。主管先审，单笔达到 5,000 元或属于培训费时，再由财务和内控会签。",
+  "requires": [],
+  "fields": [
+    {
+      "key": "claim_no",
+      "label": "报销单号",
+      "kind": "text",
+      "required": true,
+      "unique": true
+    },
+    {
+      "key": "spent_on",
+      "label": "发生日期",
+      "kind": "date",
+      "required": true
+    },
+    {
+      "key": "category",
+      "label": "费用类别",
+      "kind": "select",
+      "options": ["差旅", "办公", "培训"],
+      "required": true
+    },
+    {
+      "key": "amount",
+      "label": "金额（元）",
+      "kind": "number",
+      "required": true,
+      "min": 0.01,
+      "max": 99999999.99
+    },
+    {
+      "key": "receipt",
+      "label": "票据编号",
+      "kind": "text"
+    },
+    {
+      "key": "memo",
+      "label": "用途",
+      "kind": "textarea",
+      "required": true
+    }
+  ],
+  "rules": [
+    {
+      "when": {
+        "field": "amount",
+        "op": "gte",
+        "value": 1000
+      },
+      "require": ["receipt"],
+      "message": "单笔达到 1,000 元时，请填写票据编号。"
+    }
+  ],
+  "workflow": {
+    "stages": [
+      {
+        "name": "部门主管",
+        "mode": "sequential",
+        "reviewers": ["lead"]
+      },
+      {
+        "name": "财务与内控会签",
+        "mode": "all",
+        "reviewers": ["finance", "audit"],
+        "when": {
+          "match": "any",
+          "conditions": [
+            {
+              "field": "amount",
+              "op": "gte",
+              "value": 5000
+            },
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "培训"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "pivots": [
+    {
+      "name": "月度费用分析",
+      "row": {
+        "field": "spent_on",
+        "period": "month"
+      },
+      "column": {
+        "field": "category"
+      },
+      "metric": "sum",
+      "field": "amount"
+    },
+    {
+      "name": "各类平均报销额",
+      "row": {
+        "field": "category"
+      },
+      "metric": "avg",
+      "field": "amount"
+    }
+  ],
+  "events": ["approved", "rejected"]
+}

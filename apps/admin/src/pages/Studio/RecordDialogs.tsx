@@ -6,9 +6,15 @@ import type {
   StudioValue,
   StudioValues,
 } from '@opencore/sdk';
+import { pendingReviewers } from '@opencore/sdk';
+import { reviewCandidates } from './extension-state';
+import { useExtensionText } from './extension-text';
+import extStyles from './Extensions.less';
 import { useIntl } from '@umijs/max';
 import {
   Button,
+  Alert,
+  Select,
   Descriptions,
   Drawer,
   Flex,
@@ -55,6 +61,7 @@ export function ReviewStatus({
   catalog: StudioCatalog;
 }) {
   const t = useStudioText();
+  const { t: ext } = useExtensionText();
   const step = row.status === 'pending' && row.steps[row.stepIndex];
   return (
     <Flex vertical gap={4} align="start">
@@ -73,7 +80,18 @@ export function ReviewStatus({
       </Tag>
       {step && (
         <Typography.Text type="secondary">
-          {step.name} · {person(catalog, row, step.approverId, t)}
+          <span className={extStyles.wrap}>
+            {step.name} ·{' '}
+            {pendingReviewers(step)
+              .map((id) => person(catalog, row, id, t))
+              .join(' / ')}
+          </span>
+          {step.ballot && (
+            <div data-testid="studio-votes" className={extStyles.wrap}>
+              {ext(step.ballot.mode)} · {ext('progress')}{' '}
+              {step.ballot.approved.length}/{step.ballot.required}
+            </div>
+          )}
         </Typography.Text>
       )}
     </Flex>
@@ -146,7 +164,7 @@ export function Editor({
         onFinish={save}
         scrollToFirstError
       >
-        <FieldForm fields={module.definition.fields} />
+        <FieldForm fields={module.definition.fields} rules={module.rules} />
       </Form>
     </Modal>
   );
@@ -160,20 +178,44 @@ export function Review({
   onChanged,
 }: ChangeProps & { row: StudioRecord; action: StudioAction }) {
   const t = useStudioText();
+  const { t: ext } = useExtensionText();
+  const showPlan = !!module.advanced && action === 'submit';
+  const reason =
+    !!row.steps[row.stepIndex]?.ballot &&
+    (action === 'return' || action === 'reject');
+  const {
+    data: plan,
+    failed,
+    retry,
+  } = useResource(
+    useCallback(
+      async () =>
+        showPlan ? studio.reviewPlan(token(), module.id, row.id) : undefined,
+      [module.id, row.id, showPlan],
+    ),
+  );
+  const stale =
+    plan && (plan.revision !== row.revision || plan.version !== module.version);
   const [comment, setComment] = useState('');
+  const blocked = !!(
+    (showPlan && (!plan || stale)) ||
+    (reason && !comment.trim())
+  );
   const [saving, setSaving] = useState(false);
   const send = async () => {
-    if (saving) return;
+    if (saving || blocked) return;
     setSaving(true);
     try {
       await studio.transition(token(), module.id, row.id, {
         action,
+        ...(action === 'submit' && { moduleVersion: module.version }),
         revision: row.revision,
         ...(comment.trim() ? { comment: comment.trim() } : {}),
       });
       message.success(t('updated'));
       onChanged();
     } catch {
+      if (showPlan) retry();
       setSaving(false);
     }
   };
@@ -195,6 +237,7 @@ export function Review({
             danger={action === 'reject'}
             onClick={send}
             loading={saving}
+            disabled={blocked}
             data-testid="studio-transition-save"
           >
             {t('confirm')}
@@ -203,22 +246,65 @@ export function Review({
       }
     >
       <Flex vertical gap="small">
-        <Descriptions size="small" column={1}>
-          {module.definition.fields.slice(0, 3).map((f) => (
-            <Descriptions.Item key={f.key} label={f.label}>
-              <span className={styles.wrap}>
-                {display(row.values[f.key], t)}
-              </span>
-            </Descriptions.Item>
+        <div
+          style={{ maxHeight: '40vh', overflow: 'auto' }}
+          data-testid="studio-review-record"
+        >
+          <Descriptions size="small" column={1} bordered>
+            {module.definition.fields.map((f) => (
+              <Descriptions.Item key={f.key} label={f.label}>
+                <span className={styles.wrap}>
+                  {display(row.values[f.key], t)}
+                </span>
+              </Descriptions.Item>
+            ))}
+          </Descriptions>
+        </div>
+        {showPlan &&
+          (failed ? (
+            <LoadFailure retry={retry} />
+          ) : stale ? (
+            <Alert type="warning" showIcon title={ext('approvalConflict')} />
+          ) : !plan ? (
+            <Spin />
+          ) : (
+            <Flex vertical gap="small" data-testid="studio-review-plan">
+              <Typography.Text strong>{ext('readyToSubmit')}</Typography.Text>
+              {plan.stages.map((stage, i) => (
+                <Flex
+                  gap="small"
+                  wrap
+                  key={stage.name}
+                  className={extStyles.wrap}
+                >
+                  <Tag color="blue">
+                    {i + 1} · {ext(stage.mode)}
+                    {stage.mode === 'quorum' && ' ' + stage.required}
+                  </Tag>
+                  <span>
+                    {stage.name} ·{' '}
+                    {stage.reviewers
+                      .map((p) => p.name)
+                      .join(stage.mode === 'sequential' ? ' → ' : ' / ')}
+                  </span>
+                </Flex>
+              ))}
+            </Flex>
           ))}
-        </Descriptions>
-        {action === 'submit' && (
+        {reason && (
+          <Typography.Text type="secondary">
+            {ext('reasonRequired')}
+          </Typography.Text>
+        )}
+        {action === 'submit' && !showPlan && (
           <Typography.Text type="secondary">
             {t('approvalHint')}
           </Typography.Text>
         )}
         <Input.TextArea
-          placeholder={t('comment')}
+          style={{ marginBottom: 18 }}
+          required={reason}
+          placeholder={reason ? ext('reason') : t('comment')}
           aria-label={t('comment')}
           maxLength={500}
           showCount
@@ -244,6 +330,7 @@ export function Detail({
 }) {
   const t = useStudioText();
   const { locale } = useIntl();
+  const { t: ext } = useExtensionText();
   const {
     data: row,
     failed,
@@ -283,6 +370,7 @@ export function Detail({
             </Descriptions.Item>
             {Boolean(
               row.steps.length ||
+              module.advanced ||
               module.definition.steps.length ||
               row.history.length,
             ) && (
@@ -291,10 +379,50 @@ export function Detail({
               </Descriptions.Item>
             )}
           </Descriptions>
-          {!!row.steps.length && (
-            <Typography.Text>
-              {t('steps')} · {row.steps.map((s) => s.name).join(' → ')}
-            </Typography.Text>
+          {row.steps.some((step) => step.ballot) ? (
+            <Flex vertical gap="small" data-testid="studio-review-progress">
+              <Typography.Text strong>{t('steps')}</Typography.Text>
+              {row.steps.map((step, i) => (
+                <Flex vertical gap={4} key={step.name}>
+                  <span className={extStyles.wrap}>
+                    {i + 1} · {step.name}{' '}
+                    {step.ballot &&
+                      ' · ' +
+                        ext(step.ballot.mode) +
+                        ' · ' +
+                        step.ballot.approved.length +
+                        '/' +
+                        step.ballot.required}
+                  </span>
+                  <div className={extStyles.reviewers}>
+                    {step.ballot?.reviewers.map((id) => (
+                      <Tag
+                        className={extStyles.wrap}
+                        key={id}
+                        color={
+                          step.ballot?.approved.includes(id)
+                            ? 'success'
+                            : row.status === 'pending' &&
+                                row.stepIndex === i &&
+                                pendingReviewers(step).includes(id)
+                              ? 'processing'
+                              : 'default'
+                        }
+                      >
+                        {person(catalog, row, id, t)}
+                        {step.ballot?.approved.includes(id) && ' ✓'}
+                      </Tag>
+                    ))}
+                  </div>
+                </Flex>
+              ))}
+            </Flex>
+          ) : (
+            !!row.steps.length && (
+              <Typography.Text>
+                {t('steps')} · {row.steps.map((s) => s.name).join(' → ')}
+              </Typography.Text>
+            )
           )}
           {row.history.length > 0 && (
             <>
@@ -312,6 +440,12 @@ export function Detail({
                         {person(catalog, row, h.actorId, t)} ·{' '}
                         {new Date(h.at).toLocaleString(locale)}
                       </Typography.Text>
+                      {h.from && h.to && (
+                        <Typography.Text className={extStyles.wrap}>
+                          {person(catalog, row, h.from, t)} →{' '}
+                          {person(catalog, row, h.to, t)}
+                        </Typography.Text>
+                      )}
                       {h.comment && (
                         <span className={styles.wrap}>{h.comment}</span>
                       )}
@@ -324,5 +458,117 @@ export function Detail({
         </Flex>
       )}
     </Drawer>
+  );
+}
+
+export function Reassign({
+  module,
+  catalog,
+  row,
+  onCancel,
+  onChanged,
+}: ChangeProps & { catalog: StudioCatalog; row: StudioRecord }) {
+  const { t } = useExtensionText(),
+    s = useStudioText();
+  const stage = row.steps[row.stepIndex];
+  const waiting = pendingReviewers(stage);
+  const [from, choose] = useState(waiting[0]);
+  const [to, setTarget] = useState<string>();
+  const [reason, setReason] = useState('');
+  const [saving, save] = useState(false);
+  const candidates = reviewCandidates(
+    catalog,
+    module.definition.readRoles,
+  ).filter(
+    (p) => p.id !== row.createdBy && !stage.ballot?.reviewers.includes(p.id),
+  );
+  const submit = async () => {
+    if (saving || !to || !from || !reason.trim()) return;
+    save(true);
+    try {
+      await studio.reassign(token(), module.id, row.id, {
+        from,
+        to,
+        reason: reason.trim(),
+        revision: row.revision,
+      });
+      message.success(s('updated'));
+      onChanged();
+    } catch {
+      save(false);
+    }
+  };
+  return (
+    <Modal
+      open
+      title={t('reassign') + ' · ' + stage.name}
+      closable={!saving}
+      keyboard={!saving}
+      mask={{ closable: !saving }}
+      onCancel={onCancel}
+      footer={
+        <Flex justify="end" wrap gap="small">
+          <Button onClick={onCancel} disabled={saving}>
+            {s('cancel')}
+          </Button>
+          <Button
+            data-testid="studio-reassign-save"
+            type="primary"
+            disabled={!to || !from || !reason.trim()}
+            loading={saving}
+            onClick={submit}
+          >
+            {s('confirm')}
+          </Button>
+        </Flex>
+      }
+    >
+      <Typography.Paragraph type="secondary">
+        {t('reassignHint')}
+      </Typography.Paragraph>
+      <Typography.Paragraph strong className={extStyles.wrap}>
+        {module.definition.name} ·{' '}
+        {display(row.values[module.definition.fields[0].key], s)}
+      </Typography.Paragraph>
+      <Form layout="vertical" disabled={saving}>
+        <Form.Item label={t('from')} required>
+          <Select
+            aria-label={t('from')}
+            data-testid="studio-reassign-from"
+            value={from}
+            onChange={choose}
+            options={waiting.map((id) => ({
+              value: id,
+              label: person(catalog, row, id, s),
+            }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label={t('to')}
+          required
+          extra={!candidates.length ? t('availableMembers') : undefined}
+        >
+          <Select
+            aria-label={t('to')}
+            data-testid="studio-reassign-to"
+            value={to}
+            onChange={setTarget}
+            showSearch={{ optionFilterProp: 'label' }}
+            options={candidates.map((p) => ({ value: p.id, label: p.name }))}
+          />
+        </Form.Item>
+        <Form.Item label={t('reason')} required>
+          <Input.TextArea
+            aria-label={t('reason')}
+            data-testid="studio-reassign-reason"
+            rows={3}
+            showCount
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
   );
 }

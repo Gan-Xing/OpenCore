@@ -68,6 +68,7 @@ export function actor(): Actor {
   if (
     !ctx?.tenantId ||
     !ctx.actorUserId ||
+    ctx.accessMode === 'platform-visit' ||
     !ctx.actorPermissionCodes?.includes('tool:studio:read')
   )
     return forbidden();
@@ -108,6 +109,10 @@ export function validateBody(input: unknown, allowed: readonly string[]) {
     invalid('Invalid request structure.', '请求格式或属性不正确。');
 }
 
+function assignedTo(id: string) {
+  return [{ approverId: id }, { coApprovers: { has: id } }];
+}
+
 export function recordScope(
   user: Actor,
   moduleId: string,
@@ -116,7 +121,7 @@ export function recordScope(
   const scope = { tenantId: user.tenantId, moduleId };
   if (user.manager || def.scope === 'all') return scope;
   if (user.permissions.includes('tool:studio:assign'))
-    return { ...scope, OR: [{ createdBy: user.id }, { approverId: user.id }] };
+    return { ...scope, OR: [{ createdBy: user.id }, ...assignedTo(user.id)] };
   return { ...scope, createdBy: user.id };
 }
 export function filterFor(
@@ -155,7 +160,7 @@ export function filterFor(
     invalid('Invalid assignment filter.', '待审批筛选值无效。');
   if (q.assigned) {
     if (!user.permissions.includes('tool:studio:assign')) forbidden();
-    where.approverId = user.id;
+    where.AND = [{ OR: assignedTo(user.id) }];
   }
   if (q.search !== undefined) {
     if (

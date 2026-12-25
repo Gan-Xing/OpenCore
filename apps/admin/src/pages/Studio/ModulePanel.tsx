@@ -3,6 +3,8 @@ import {
   ExportOutlined,
   BlockOutlined,
   HistoryOutlined,
+  BranchesOutlined,
+  AppstoreAddOutlined,
 } from '@ant-design/icons';
 import type {
   StudioModule,
@@ -11,7 +13,7 @@ import type {
   StudioLifecycle,
   StudioStatus,
 } from '@opencore/sdk';
-import { useAccess, useIntl } from '@umijs/max';
+import { history, useAccess, useIntl } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -33,6 +35,8 @@ import { useTemplateText } from './template-messages';
 import { useStudioText } from './messages';
 import { LoadFailure, useResource } from './resource';
 import { downloadDefinition } from './workspace';
+import { FlowEditor } from './FlowEditor';
+import { useExtensionText } from './extension-text';
 import { Records } from './Records';
 import styles from './studio.less';
 
@@ -83,6 +87,7 @@ function Versions({
 }: Omit<Props, 'onEdit'> & { onClose: () => void }) {
   const t = useStudioText();
   const { locale } = useIntl();
+  const { t: ext } = useExtensionText();
   const [saving, setSaving] = useState(false);
   const { data, loading, failed, retry } = useResource(
     useCallback(() => studio.versions(token(), module.id), [module.id]),
@@ -125,6 +130,12 @@ function Versions({
               <Flex align="center" wrap gap="small">
                 <Tag>v{v.version}</Tag>
                 <b>{v.definition.name}</b>
+                {v.extension && (
+                  <Tag color="blue">
+                    {v.extension.publisher}/{v.extension.code} · v
+                    {v.extension.version}
+                  </Tag>
+                )}
                 {v.template && (
                   <Tag>
                     {v.template.code} · v{v.template.version}
@@ -143,26 +154,47 @@ function Versions({
                     v.publishedBy}
                 </Typography.Text>
                 <Summary definition={v.definition} />
-                <Flex wrap gap="small">
-                  <Button onClick={() => downloadDefinition(v.definition)}>
-                    {t('exportModule')}
-                  </Button>
-                  {module.status !== 'uninstalled' && (
-                    <Popconfirm
-                      title={t('rollbackConfirm')}
-                      onConfirm={() => restore(v.definition)}
-                      okText={t('confirm')}
-                      cancelText={t('cancel')}
-                    >
-                      <Button
-                        data-testid={`studio-restore-${v.version}`}
-                        loading={saving}
+                {v.features?.workflow && (
+                  <Typography.Text>
+                    {ext('local')} ·{' '}
+                    {v.features.workflow.stages
+                      .map((stage) => stage.name + ' (' + ext(stage.mode) + ')')
+                      .join(' → ')}
+                  </Typography.Text>
+                )}
+                {!!v.features?.pivots.length && (
+                  <Typography.Text>
+                    {ext('companyViews')} ·{' '}
+                    {v.features.pivots.map((r) => r.name).join(' · ')}
+                  </Typography.Text>
+                )}
+                {!module.extension && (v.features || module.features) && (
+                  <Typography.Text type="secondary">
+                    {ext('settingsHelp')}
+                  </Typography.Text>
+                )}
+                {!module.extension && (
+                  <Flex wrap gap="small">
+                    <Button onClick={() => downloadDefinition(v.definition)}>
+                      {t('exportModule')}
+                    </Button>
+                    {module.status !== 'uninstalled' && (
+                      <Popconfirm
+                        title={t('rollbackConfirm')}
+                        onConfirm={() => restore(v.definition)}
+                        okText={t('confirm')}
+                        cancelText={t('cancel')}
                       >
-                        {t('rollback')}
-                      </Button>
-                    </Popconfirm>
-                  )}
-                </Flex>
+                        <Button
+                          data-testid={`studio-restore-${v.version}`}
+                          loading={saving}
+                        >
+                          {t('rollback')}
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Flex>
+                )}
               </Flex>
             ),
           }))}
@@ -190,7 +222,9 @@ export function ModulePanel({
 }: Props & { onTemplate: () => void }) {
   const { t: templateText } = useTemplateText();
   const t = useStudioText();
-  const { canManageStudio } = useAccess();
+  const { canManageStudio, canInstallStudio } = useAccess();
+  const [flow, showFlow] = useState(false);
+  const { t: ext } = useExtensionText();
   const [saving, setSaving] = useState<StudioLifecycle>();
   const [versions, setVersions] = useState(false);
   const d = module.definition;
@@ -215,6 +249,12 @@ export function ModulePanel({
                 {d.name}
               </Typography.Title>
               <ModuleState status={module.status} />
+              {module.extension && (
+                <Tag color="blue" data-testid="studio-extension-origin">
+                  {module.extension.publisher}/{module.extension.code} · v
+                  {module.extension.version}
+                </Tag>
+              )}
               {module.template && (
                 <Tag color="blue" data-testid="studio-template-origin">
                   {templateText(module.template.source)} ·{' '}
@@ -224,8 +264,9 @@ export function ModulePanel({
               )}
               {module.version > 0 && (
                 <Tag>
-                  {module.template && templateText('module') + ' '}v
-                  {module.version}
+                  {(module.template || module.extension) &&
+                    templateText('module') + ' '}
+                  v{module.version}
                 </Tag>
               )}
             </Flex>
@@ -235,7 +276,16 @@ export function ModulePanel({
           </div>
           {canManageStudio && (
             <Flex gap="small" wrap>
-              {module.status !== 'uninstalled' && (
+              {module.extension && canInstallStudio && (
+                <Button
+                  icon={<AppstoreAddOutlined />}
+                  onClick={() => history.push('/tools/extensions')}
+                  data-testid="studio-manage-extension"
+                >
+                  {ext('manage')}
+                </Button>
+              )}
+              {!module.extension && module.status !== 'uninstalled' && (
                 <Button
                   icon={<EditOutlined />}
                   disabled={!!saving}
@@ -245,33 +295,34 @@ export function ModulePanel({
                   {t('design')}
                 </Button>
               )}
-              {lifecycleActions(module).map((action) => (
-                <Popconfirm
-                  key={action}
-                  title={t(`${action}Confirm`)}
-                  okText={t('confirm')}
-                  cancelText={t('cancel')}
-                  onConfirm={() => apply(action)}
-                >
-                  <Button
-                    data-testid={`studio-${action}`}
-                    type={
-                      action === 'publish' || action === 'enable'
-                        ? 'primary'
-                        : 'default'
-                    }
-                    danger={action === 'uninstall' || action === 'disable'}
-                    loading={saving === action}
-                    disabled={!!saving}
+              {!module.extension &&
+                lifecycleActions(module).map((action) => (
+                  <Popconfirm
+                    key={action}
+                    title={t(`${action}Confirm`)}
+                    okText={t('confirm')}
+                    cancelText={t('cancel')}
+                    onConfirm={() => apply(action)}
                   >
-                    {t(action)}
-                  </Button>
-                </Popconfirm>
-              ))}
+                    <Button
+                      data-testid={`studio-${action}`}
+                      type={
+                        action === 'publish' || action === 'enable'
+                          ? 'primary'
+                          : 'default'
+                      }
+                      danger={action === 'uninstall' || action === 'disable'}
+                      loading={saving === action}
+                      disabled={!!saving}
+                    >
+                      {t(action)}
+                    </Button>
+                  </Popconfirm>
+                ))}
             </Flex>
           )}
         </Flex>
-        {d.description && (
+        {d.description && !(module.customWorkflow && module.extension) && (
           <Typography.Text className={styles.wrap}>
             {d.description}
           </Typography.Text>
@@ -289,43 +340,70 @@ export function ModulePanel({
                 {t('history')}
               </Button>
             )}
-            {module.version > 0 && module.status !== 'uninstalled' && (
+            {module.version > 0 &&
+              module.status !== 'uninstalled' &&
+              (!module.extension || canInstallStudio) && (
+                <Button
+                  size="small"
+                  icon={<BranchesOutlined />}
+                  disabled={!!saving || !!module.draft}
+                  title={module.draft ? ext('draftFirst') : ext('flow')}
+                  onClick={() => showFlow(true)}
+                  data-testid="studio-flow"
+                >
+                  {ext('flow')}
+                </Button>
+              )}
+            {!module.extension &&
+              !module.advanced &&
+              module.version > 0 &&
+              module.status !== 'uninstalled' && (
+                <Button
+                  size="small"
+                  icon={<BlockOutlined />}
+                  disabled={!!saving || !!module.draft}
+                  title={
+                    module.draft
+                      ? templateText('publishFirst')
+                      : templateText('publishHint')
+                  }
+                  data-testid="studio-template-create"
+                  onClick={onTemplate}
+                >
+                  {templateText('fromModule')}
+                </Button>
+              )}
+            {!module.extension && (
               <Button
                 size="small"
-                icon={<BlockOutlined />}
-                disabled={!!saving || !!module.draft}
-                title={
-                  module.draft
-                    ? templateText('publishFirst')
-                    : templateText('publishHint')
-                }
-                data-testid="studio-template-create"
-                onClick={onTemplate}
+                title={templateText('templateOnly')}
+                icon={<ExportOutlined />}
+                onClick={() => downloadDefinition(module.draft ?? d)}
+                data-testid="studio-download-definition"
               >
-                {templateText('fromModule')}
+                {t('exportModule')}
+                {module.draft && module.version > 0 ? ` · ${t('draft')}` : ''}
               </Button>
             )}
-            <Button
-              size="small"
-              title={templateText('templateOnly')}
-              icon={<ExportOutlined />}
-              onClick={() => downloadDefinition(module.draft ?? d)}
-              data-testid="studio-download-definition"
-            >
-              {t('exportModule')}
-              {module.draft && module.version > 0 ? ` · ${t('draft')}` : ''}
-            </Button>
             {module.draft && module.version > 0 && (
               <Tag color="gold">{t('unsavedChanges')}</Tag>
             )}
           </Flex>
+        )}
+        {canManageStudio && module.extension && canInstallStudio && (
+          <Typography.Text type="secondary">
+            {ext('moduleHint')}
+          </Typography.Text>
+        )}
+        {module.customWorkflow && (
+          <Typography.Text type="secondary">{ext('override')}</Typography.Text>
         )}
         {module.status === 'enabled' ? (
           <>
             {module.draft && canManageStudio && (
               <Alert showIcon type="info" title={t('draftChanges')} />
             )}
-            <Records module={module} catalog={catalog} />
+            <Records module={module} catalog={catalog} onChange={onChange} />
           </>
         ) : (
           <>
@@ -334,6 +412,14 @@ export function ModulePanel({
           </>
         )}
       </Flex>
+      {flow && (
+        <FlowEditor
+          module={module}
+          catalog={catalog}
+          onClose={() => showFlow(false)}
+          onSaved={onChange}
+        />
+      )}
       {versions && (
         <Versions
           module={module}

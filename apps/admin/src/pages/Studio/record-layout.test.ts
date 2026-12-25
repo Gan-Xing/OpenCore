@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordLayout } from './record-layout';
+import { queueFields, recordLayout } from './record-layout';
 
 const fields = Array.from({ length: 7 }, (_, i) => ({
   kind: 'text' as const,
@@ -47,4 +47,19 @@ describe('workspace record layout', () => {
           expect(used + sizes[count]).toBeGreaterThan(width);
       }
   });
+});
+
+it('keeps a numeric measure beside the identifier in compact approval queues only', () => {
+  const form = [
+    ...fields,
+    { kind: 'number' as const, key: 'total', label: 'Amount' },
+  ];
+  expect(queueFields(form, true).map((f) => f.key)).toEqual([
+    'item_0',
+    'total',
+    ...fields.slice(1).map((f) => f.key),
+  ]);
+  expect(queueFields(form)).toBe(form);
+  expect(queueFields(fields, true)).toBe(fields);
+  expect(form[1].key).toBe('item_1');
 });

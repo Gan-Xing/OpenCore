@@ -77,6 +77,10 @@ async function probeDatabase(db, mode, config, adopt) {
     ? (await db.query(ownerSql)).rows[0]
     : undefined;
   checkIdentity(owner, config, adopt);
+  if (tables.includes('StudioModule')) {
+    const { probeExtensions } = require('./extensions.cjs');
+    return probeExtensions(db);
+  }
 }
 async function recordInstallation(db, config) {
   await db.query(
@@ -249,7 +253,8 @@ async function main(args) {
       );
       if (!rows[0].acquired)
         throw Error('Another deployment owns this database.');
-      await probeDatabase(db, mode, config, adopt);
+      const extensions = await probeDatabase(db, mode, config, adopt);
+      if (extensions) info.extensions = extensions;
       await probeResources(config, mode).catch(() => {
         throw Error(
           'Resource check failed. Check PostgreSQL accounts, Redis and the dedicated S3 bucket.',

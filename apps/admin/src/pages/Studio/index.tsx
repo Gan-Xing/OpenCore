@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  AppstoreAddOutlined,
   ImportOutlined,
   BlockOutlined,
   PlusOutlined,
@@ -12,7 +13,7 @@ import {
   type StudioCatalog,
   type StudioDefinition,
 } from '@opencore/sdk';
-import { useAccess, useIntl, useLocation } from '@umijs/max';
+import { history, useAccess, useIntl, useLocation } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -26,6 +27,7 @@ import {
   theme,
 } from 'antd';
 import { type CSSProperties, useCallback, useRef, useState } from 'react';
+import { useExtensionText } from './extension-text';
 import { TemplateLibrary } from './TemplateLibrary';
 import { useTemplateText } from './template-messages';
 import { Designer } from './Designer';
@@ -54,7 +56,8 @@ function Workspace({
   const t = useStudioText();
   const { locale } = useIntl();
   const { token: colors } = theme.useToken();
-  const { canManageStudio } = useAccess();
+  const { canManageStudio, canInstallStudio } = useAccess();
+  const { t: ext } = useExtensionText();
   const [choice, select] = useState(requested);
   const [search, filter] = useState('');
   const { t: templateText } = useTemplateText();
@@ -151,6 +154,15 @@ function Workspace({
             >
               {templateText('library')}
             </Button>
+            {canInstallStudio && (
+              <Button
+                icon={<AppstoreAddOutlined />}
+                data-testid="studio-extensions"
+                onClick={() => history.push('/tools/extensions')}
+              >
+                {ext('title')}
+              </Button>
+            )}
             <input
               ref={fileInput}
               type="file"

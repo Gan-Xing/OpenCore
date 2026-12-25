@@ -289,4 +289,181 @@ export class StudioController {
   ) {
     return this.service.report(moduleId, body);
   }
+
+  @Get('extensions')
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @ApiOkResponse({ type: dto.ExtensionInventoryDto })
+  extensions() {
+    return this.service.extensions();
+  }
+
+  @Post('extensions/preview')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'previewExtension',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: dto.ExtensionPreviewDto })
+  previewExtension(@Body() body: dto.ExtensionInstallDto) {
+    return this.service.previewExtension(body);
+  }
+
+  @Post('extensions/apply')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'installExtension',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: dto.StudioModuleDto })
+  installExtension(@Body() body: dto.ExtensionInstallDto) {
+    return this.service.installExtension(body);
+  }
+
+  @Post('modules/:moduleId/bindings')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'rebindExtension',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioModuleDto })
+  rebindExtension(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.ExtensionRebindDto,
+  ) {
+    return this.service.rebindExtension(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/features')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'setFeatures',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioModuleDto })
+  setFeatures(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.StudioFeatureUpdateDto,
+  ) {
+    return this.service.setFeatures(moduleId, body);
+  }
+
+  @Get('modules/:moduleId/records/:id/review-plan')
+  @RequirePermission('tool:studio:read', 'tool:studio:update')
+  @ApiOkResponse({ type: dto.ReviewPlanDto })
+  reviewPlan(@Param('moduleId') moduleId: string, @Param('id') id: string) {
+    return this.service.reviewPlan(moduleId, id);
+  }
+
+  @Post('modules/:moduleId/records/:id/reassign')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'reassign',
+    redactBody: true,
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: dto.StudioRecordDto })
+  reassign(
+    @Param('moduleId') moduleId: string,
+    @Param('id') id: string,
+    @Body() body: dto.StudioReassignDto,
+  ) {
+    return this.service.reassign(moduleId, id, body);
+  }
+
+  @Post('modules/:moduleId/signals')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:subscribe',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'signals',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.SignalPageDto })
+  signals(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.SignalQueryDto,
+  ) {
+    return this.service.signals(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/pivot')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'pivot',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.PivotResultDto })
+  pivot(@Param('moduleId') moduleId: string, @Body() body: dto.PivotInputDto) {
+    return this.service.pivot(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/pivot/drill')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'pivotDrill',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioPageDto })
+  pivotDrill(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.PivotDrillDto,
+  ) {
+    return this.service.pivotDrill(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/pivot/export')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:export')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'pivotExport',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioFileDto })
+  pivotExport(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.PivotInputDto,
+  ) {
+    return this.service.pivotExport(moduleId, body);
+  }
 }

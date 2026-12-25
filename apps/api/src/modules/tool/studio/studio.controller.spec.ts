@@ -30,6 +30,47 @@ type Route = [
   auditId?: 'id' | 'moduleId',
 ];
 const matrix: Route[] = [
+  ['reviewPlan', 'GET', rowPath + '/review-plan', 'update'],
+  ['extensions', 'GET', 'extensions', 'manage install'],
+  ['previewExtension', 'POST', 'extensions/preview', 'manage install'],
+  ['installExtension', 'POST', 'extensions/apply', 'manage install'],
+  [
+    'rebindExtension',
+    'POST',
+    'modules/:moduleId/bindings',
+    'manage install',
+    'moduleId',
+  ],
+  ['setFeatures', 'POST', 'modules/:moduleId/features', 'manage', 'moduleId'],
+  [
+    'reassign',
+    'POST',
+    'modules/:moduleId/records/:id/reassign',
+    'manage',
+    'id',
+  ],
+  [
+    'signals',
+    'POST',
+    'modules/:moduleId/signals',
+    'export subscribe',
+    'moduleId',
+  ],
+  ['pivot', 'POST', 'modules/:moduleId/pivot', undefined, 'moduleId'],
+  [
+    'pivotDrill',
+    'POST',
+    'modules/:moduleId/pivot/drill',
+    undefined,
+    'moduleId',
+  ],
+  [
+    'pivotExport',
+    'POST',
+    'modules/:moduleId/pivot/export',
+    'export',
+    'moduleId',
+  ],
   ['catalog', 'GET', 'catalog'],
   ['navigation', 'GET', 'navigation'],
   ['templates', 'GET', 'templates', 'manage'],
@@ -100,7 +141,8 @@ describe('StudioController permission matrix', () => {
     async ({ name, method, path, permission }) => {
       const handler = StudioController.prototype[name];
       const required = ['tool:studio:read'];
-      if (permission) required.push('tool:studio:' + permission);
+      if (permission)
+        required.push(...permission.split(' ').map((p) => 'tool:studio:' + p));
       expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
       expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(
         RequestMethod[method],

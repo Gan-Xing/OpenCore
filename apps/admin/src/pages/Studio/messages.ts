@@ -131,6 +131,7 @@ const labels = {
   submit: ['提交审批', 'Submit for review'],
   withdraw: ['撤回', 'Withdraw'],
   approve: ['通过', 'Approve'],
+  reassign: ['转办', 'Reassign'],
   return: ['退回修改', 'Return for changes'],
   reject: ['拒绝', 'Reject'],
   trail: ['审批记录', 'Approval history'],

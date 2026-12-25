@@ -894,6 +894,12 @@ export const moduleRegistry = [
       { action: 'manage', title: 'Configure', dangerous: true },
       { action: 'assign', title: 'Approve' },
       { action: 'import', title: 'Import' },
+      { action: 'install', title: 'Install extensions in', dangerous: true },
+      {
+        action: 'subscribe',
+        title: 'Read extension events in',
+        dangerous: true,
+      },
     ]),
     menus: [
       defineMenu(
@@ -904,6 +910,14 @@ export const moduleRegistry = [
         525,
         'S9',
       ),
+      defineMenu(
+        'tools.extensions',
+        'Extension Center',
+        '/tools/extensions',
+        'tool:studio:install',
+        526,
+        'S9',
+      ),
     ],
     admin: {
       basePath: '/tools/studio',
@@ -912,6 +926,11 @@ export const moduleRegistry = [
           path: '/tools/studio',
           title: 'Business Studio',
           permissionCode: 'tool:studio:read',
+        },
+        {
+          path: '/tools/extensions',
+          title: 'Extension Center',
+          permissionCode: 'tool:studio:install',
         },
       ],
     },

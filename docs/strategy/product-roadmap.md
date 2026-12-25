@@ -9,12 +9,14 @@ OpenCore 是基于 TypeScript 的通用企业管理平台，支持私有化部�
 | 一 · 企业后台基础功能成品化       | 管理员可以开通企业、邀请成员、分配权限，员工登录后完成日常操作                               | [第一阶段验收](../quality-cycle/phase-1/acceptance.md) · [PR #5](https://github.com/Gan-Xing/OpenCore/pull/5)                                                           |
 | 二 · 低代码业务工作台与私有化交付 | 安装一套独立实例，通过表单、条件审批、报表、Excel 和代码生成搭建业务                         | [私有化候选版](../quality-cycle/phase-2/status.md) · [PR #6](https://github.com/Gan-Xing/OpenCore/pull/6) · [工作台 PR #7](https://github.com/Gan-Xing/OpenCore/pull/7) |
 | 三 · 业务模板与模块化交付         | 复用设备管理、供应商管理、采购申请，按企业绑定本地角色和审批人，保留客户数据及兼容的本地定制 | [管理员操作](../development/business-templates.md) · [验收与边界](../quality-cycle/phase-3/acceptance.md) · [PR #9](https://github.com/Gan-Xing/OpenCore/pull/9)        |
-| 四 · 成套业务模块                 | 从 CRM 合同发货，按缺口采购，通过 OA 核准，仓库收发，财务核对应收和应付                      | [操作手册](../development/business-supply.md) · [第四阶段验收](../quality-cycle/phase-4/acceptance.md)                                                                  |
-| 五 · 扩展与二次开发               | 提供插件机制、更复杂的工作流、高级报表及可维护的扩展接口                                     | 下一阶段，尚未启动。要求核心升级后仍能验证扩展兼容性                                                                                                                    |
+| 四 · 成套业务模块                 | 从 CRM 合同发货，按缺口采购，通过 OA 核准，仓库收发，财务核对应收和应付                      | [操作手册](../development/business-supply.md) · [第四阶段验收](../quality-cycle/phase-4/acceptance.md) · [PR #10](https://github.com/Gan-Xing/OpenCore/pull/10)         |
+| 五 · 扩展与二次开发               | 在仓库外开发业务扩展，按企业安装升级、配置多人审批、下钻报表和对接外部服务                   | [管理员操作](../development/business-extensions.md) · [开发包](../../tools/extension-kit/README.md) · [验收和兼容](../quality-cycle/phase-5/acceptance.md)              |
 | 六 · 商业发行与客户交付           | 明确授权和分发权，形成正式发行、客户安装、运维和灾备流程                                     | 待立项。[待验证的外部条件](../quality-cycle/phase-2/status.md#未完成事项)单独跟踪                                                                                       |
 
 ## 当前交付边界
 
 第三阶段的业务模板仍可独立安装和升级。第四阶段允许采购人按授权引用工作台中已批的供应商和采购申请，也可以从销售发货单的库存缺口直接发起采购。单据、审批、库存和线下收付款记录按企业隔离。
 
-本阶段交付范围见[准入说明](../quality-cycle/phase-4/admission.md)。尚未接入银行和会计总账，未提供库存预占、批次追踪或自动退款。扩展兼容性与商业授权分别归第五、六阶段。每次交接以合入 `main` 的代码、对应 PR 的测试记录和未完成项为准。新阶段从已合并的主分支开始。
+第五阶段交付[声明式扩展和外部 TypeScript 接口](../quality-cycle/phase-5/admission.md)。升级前预检启用中的扩展和企业配置，旧版在审单据保留原审批路径。业务模块未接入银行和会计总账，未提供库存预占、批次追踪或自动退款。
+
+第六阶段仍需处理分发许可、正式发行和真实客户环境的交付验收。每次交接以合入 `main` 的代码、对应 PR 的测试记录和未完成项为准。新阶段从已合并的主分支开始。

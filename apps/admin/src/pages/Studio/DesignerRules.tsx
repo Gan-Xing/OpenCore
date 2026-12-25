@@ -18,7 +18,7 @@ function fieldOption(f: Row<StudioField>) {
   return { value: f.uid, label: f.label.trim() || f.key };
 }
 
-function ConditionValue({
+export function ConditionValue({
   field,
   value,
   onChange,

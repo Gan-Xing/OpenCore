@@ -1647,20 +1647,23 @@ model StudioTemplateVersion {
 
 // An install is tenant-local. Draft edits never change the published schema.
 model StudioModule {
-  id        String          @id @default(cuid())
-  tenantId  String
-  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  code      String
-  status    String          @default("draft")
-  revision  Int             @default(1)
-  version   Int             @default(0)
-  draft     Json?
-  published Json?
-  template  Json?
-  versions  StudioVersion[]
-  records   StudioRecord[]
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  id            String          @id @default(cuid())
+  tenantId      String
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code          String
+  status        String          @default("draft")
+  revision      Int             @default(1)
+  version       Int             @default(0)
+  draft         Json?
+  published     Json?
+  template      Json?
+  extension     Json?
+  features      Json?
+  eventSequence BigInt          @default(0)
+  versions      StudioVersion[]
+  records       StudioRecord[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
   @@unique([tenantId, code])
   @@unique([tenantId, id])
@@ -1675,34 +1678,56 @@ model StudioVersion {
   publishedAt DateTime       @default(now())
   publishedBy String
   template    Json?
+  extension   Json?
+  features    Json?
   records     StudioRecord[]
 
   @@id([tenantId, moduleId, version])
 }
 
 model StudioRecord {
-  id            String        @id @default(cuid())
+  id            String         @id @default(cuid())
   tenantId      String
   moduleId      String
-  module        StudioModule  @relation(fields: [tenantId, moduleId], references: [tenantId, id], onDelete: Cascade)
+  module        StudioModule   @relation(fields: [tenantId, moduleId], references: [tenantId, id], onDelete: Cascade)
   version       Int
-  schemaVersion StudioVersion @relation(fields: [tenantId, moduleId, version], references: [tenantId, moduleId, version], onDelete: Cascade)
-  revision      Int           @default(1)
+  schemaVersion StudioVersion  @relation(fields: [tenantId, moduleId, version], references: [tenantId, moduleId, version], onDelete: Cascade)
+  revision      Int            @default(1)
   values        Json
   searchText    String
-  status        String        @default("draft")
-  steps         Json          @default("[]")
-  stepIndex     Int           @default(0)
+  status        String         @default("draft")
+  steps         Json           @default("[]")
+  stepIndex     Int            @default(0)
   approverId    String?
-  history       Json          @default("[]")
+  coApprovers   String[]       @default([])
+  signals       StudioSignal[]
+  history       Json           @default("[]")
   createdBy     String
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@unique([tenantId, moduleId, id])
   @@index([tenantId, moduleId, status, createdAt])
   @@index([tenantId, moduleId, createdBy])
   @@index([tenantId, moduleId, approverId])
+  @@index([coApprovers], type: Gin)
+}
+
+// Tenant-local, ordered notifications for out-of-process extension handlers.
+// Consumers must re-read the live row under their own identity.
+model StudioSignal {
+  tenantId  String
+  moduleId  String
+  recordId  String
+  record    StudioRecord @relation(fields: [tenantId, moduleId, recordId], references: [tenantId, moduleId, id], onDelete: Cascade)
+  sequence  BigInt
+  kind      String
+  revision  Int
+  release   String
+  createdAt DateTime     @default(now())
+
+  @@id([tenantId, moduleId, sequence])
+  @@unique([tenantId, moduleId, recordId, revision])
 }
 
 // Phase 4. Every foreign key to a business entity includes the tenant.

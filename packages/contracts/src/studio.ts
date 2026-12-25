@@ -1,3 +1,10 @@
+import type {
+  ReviewBallot,
+  StudioFeatures,
+  PivotReport,
+  ExtensionIdentity,
+  ExtensionRule,
+} from './studio-extension';
 import type { StudioTemplateItem, StudioTemplateRef } from './studio-template';
 
 export type StudioValue = string | number | boolean;
@@ -36,6 +43,12 @@ export type StudioDefinition = {
 };
 export type StudioStatus = 'draft' | 'enabled' | 'disabled' | 'uninstalled';
 export type StudioModule = {
+  extension?: ExtensionIdentity;
+  features?: StudioFeatures;
+  advanced?: boolean;
+  customWorkflow?: boolean;
+  rules?: ExtensionRule[];
+  pivots?: PivotReport[];
   id: string;
   code: string;
   status: StudioStatus;
@@ -48,6 +61,8 @@ export type StudioModule = {
   template?: StudioTemplateItem;
 };
 export type StudioVersion = {
+  extension?: ExtensionIdentity;
+  features?: StudioFeatures;
   version: number;
   publishedAt: string;
   publishedBy: string;
@@ -67,7 +82,9 @@ export type StudioRecordStatus =
   | 'rejected'
   | 'returned';
 export type StudioEvent = {
-  action: StudioAction;
+  action: StudioAction | 'reassign';
+  from?: string;
+  to?: string;
   actorId: string;
   at: string;
   comment?: string;
@@ -84,7 +101,7 @@ export type StudioRecord = {
   createdAt: string;
   updatedAt: string;
   status: StudioRecordStatus;
-  steps: StudioStep[];
+  steps: (StudioStep & { ballot?: ReviewBallot })[];
   stepIndex: number;
   history: StudioEvent[];
 };
@@ -144,6 +161,7 @@ export type StudioSave = { definition: StudioDefinition; revision: number };
 export type StudioCreateRow = { values: StudioValues; version: number };
 export type StudioUpdateRow = StudioCreateRow & StudioRevision;
 export type StudioTransition = StudioRevision & {
+  moduleVersion?: number;
   action: StudioAction;
   comment?: string;
 };

@@ -224,6 +224,12 @@ export default [
         access: 'canReadStudio',
       },
       {
+        name: 'extensions',
+        path: '/tools/extensions',
+        component: './Studio/Extensions',
+        access: 'canInstallStudio',
+      },
+      {
         name: 'openforge',
         path: '/tools/openforge',
         component: './Tools/OpenForge',

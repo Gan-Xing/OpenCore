@@ -309,6 +309,7 @@ export function importSheet(
   def: StudioDefinition,
   contentBase64: string,
   existing: StudioValues[] | ReturnType<typeof createUniqueCheck>,
+  validate?: (values: StudioValues) => void,
 ): { rows: StudioValues[]; result: StudioImport } {
   const workbook = readWorkbook(contentBase64);
   const rows: StudioValues[] = [];
@@ -359,6 +360,7 @@ export function importSheet(
       }
       if (!Object.keys(input).length) continue;
       const values = parseValues(def, input);
+      validate?.(values);
       unique(values);
       for (const value of Object.values(values)) {
         remainingBytes -= Buffer.byteLength(String(value));
