@@ -1,6 +1,6 @@
 # OpenCore 扩展开发包
 
-使用 Node.js 22 或更新版本。在源仓库根目录执行 `pnpm extension:kit ../my-kit` 生成独立目录。已取得开发包时从此目录直接开始，CLI 没有外部运行时依赖。将下列示例中的目录改为自己的新目录。命令拒绝覆盖现有项目或文件。
+使用 Node.js 22 或更新版本。直接运行 TypeScript 示例需要 Node.js 22.6 或更新版本。在源仓库根目录执行 `pnpm extension:kit ../my-kit` 生成独立目录。已取得开发包时从此目录直接开始，CLI 没有外部运行时依赖。将下列示例中的目录改为自己的新目录。命令拒绝覆盖现有项目或文件。
 
 ```sh
 node cli.cjs init travel_claims ../travel

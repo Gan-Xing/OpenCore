@@ -223,9 +223,33 @@ describe('TenantFoundationService membership assignments', () => {
     await service.updateTenant(company.id, { planCode: 'system.full' });
     const [full] = await rbac.listTenantMembershipsForUser(owner.userId);
     expect(full.permissionCodes).toContain('core:role:create');
-    expect(full.permissionCodes).toContain('tool:studio:manage');
+    const extensionGrants = ['tool:studio:install', 'tool:studio:subscribe'];
+    expect(full.permissionCodes).toEqual(
+      expect.arrayContaining(['tool:studio:manage', ...extensionGrants]),
+    );
+    for (const code of extensionGrants) {
+      expect(membership.permissionCodes).not.toContain(code);
+      expect(upgraded.permissionCodes).not.toContain(code);
+    }
     expect(membership.permissionCodes).not.toContain('tool:studio:read');
     expect(full.permissionCodes).not.toContain('platform:tenant:create');
+
+    // Removing Studio must revoke both extension grants even on the protected owner role.
+    await service.updateTenant(company.id, { planCode });
+    const [reduced] = await rbac.listTenantMembershipsForUser(owner.userId);
+    expect(reduced.permissionCodes).toContain('core:user:create');
+    expect(
+      reduced.permissionCodes?.filter((code) =>
+        code.startsWith('tool:studio:'),
+      ),
+    ).toEqual([]);
+    await service.updateTenantPlan(plan.id, {
+      moduleCodes: ['core.dashboard', 'core.user', 'tool.studio'],
+    });
+    const [restored] = await rbac.listTenantMembershipsForUser(owner.userId);
+    expect(restored.permissionCodes).toEqual(
+      expect.arrayContaining(extensionGrants),
+    );
   });
 
   it('rolls back failed onboarding and accepts a corrected submission', async () => {
@@ -278,8 +302,10 @@ describe('TenantFoundationService membership assignments', () => {
         'delete',
         'export',
         'import',
+        'install',
         'manage',
         'read',
+        'subscribe',
         'update',
       ].map((action) => 'tool:studio:' + action),
     );
