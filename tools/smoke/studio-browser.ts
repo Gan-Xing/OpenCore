@@ -28,6 +28,32 @@ export async function option(page: Page, key: string, value: string) {
     .click();
   await menus.first().waitFor({ state: 'hidden' });
 }
+export async function selectAssignment(
+  page: Page,
+  key: string,
+  value: string,
+  mode: 'single' | 'multiple',
+) {
+  const field = by(page, key);
+  const search = field.getByRole('combobox');
+  const popup = page.locator('.ant-select-dropdown:visible');
+  await popup.first().waitFor({ state: 'hidden' });
+  await field.click();
+  await search.fill(value);
+  // A popup at the bottom of the modal may move while the approval rows
+  // settle. Choose the matching active result and verify the bound label.
+  await popup
+    .locator('.ant-select-item-option-active:visible')
+    .filter({ hasText: value })
+    .waitFor();
+  await search.press('Enter');
+  const selected = field.getByText(value, { exact: false });
+  await selected.waitFor();
+  if (mode === 'multiple') await search.press('Escape');
+  await popup.first().waitFor({ state: 'hidden' });
+  await selected.waitFor();
+}
+
 export async function confirm(page: Page, key: string) {
   await click(page, key);
   await page.locator('.ant-popconfirm:visible button.ant-btn-primary').click();

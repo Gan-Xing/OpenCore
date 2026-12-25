@@ -15635,6 +15635,348 @@
         "tags": ["Business Studio"]
       }
     },
+    "/api/tools/studio/extensions": {
+      "get": {
+        "operationId": "StudioController_extensions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionInventoryDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/extensions/preview": {
+      "post": {
+        "operationId": "StudioController_previewExtension",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExtensionInstallDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ExtensionPreviewDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/extensions/apply": {
+      "post": {
+        "operationId": "StudioController_installExtension",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExtensionInstallDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/bindings": {
+      "post": {
+        "operationId": "StudioController_rebindExtension",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExtensionRebindDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/features": {
+      "post": {
+        "operationId": "StudioController_setFeatures",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioFeatureUpdateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioModuleDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/records/{id}/review-plan": {
+      "get": {
+        "operationId": "StudioController_reviewPlan",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReviewPlanDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/records/{id}/reassign": {
+      "post": {
+        "operationId": "StudioController_reassign",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioReassignDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioRecordDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/signals": {
+      "post": {
+        "operationId": "StudioController_signals",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SignalQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SignalPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/pivot": {
+      "post": {
+        "operationId": "StudioController_pivot",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PivotInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PivotResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/pivot/drill": {
+      "post": {
+        "operationId": "StudioController_pivotDrill",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PivotDrillDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/pivot/export": {
+      "post": {
+        "operationId": "StudioController_pivotExport",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PivotInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
     "/api/business/supply/purchases/search": {
       "post": {
         "operationId": "SupplyController_listPurchases",
@@ -24891,6 +25233,110 @@
         },
         "required": ["code", "name"]
       },
+      "ExtensionIdentityDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "publisher": { "type": "string" },
+          "version": { "type": "string" }
+        },
+        "required": ["code", "publisher", "version"]
+      },
+      "StudioConditionDto": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "op": { "type": "string", "enum": ["eq", "gt", "gte", "lt", "lte"] },
+          "value": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ]
+          }
+        },
+        "required": ["field", "op", "value"]
+      },
+      "ReviewTriggerDto": {
+        "type": "object",
+        "properties": {
+          "match": { "type": "string", "enum": ["all", "any"] },
+          "conditions": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioConditionDto" }
+          }
+        },
+        "required": ["match", "conditions"]
+      },
+      "ReviewStageDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "mode": {
+            "type": "string",
+            "enum": ["all", "any", "quorum", "sequential"]
+          },
+          "reviewers": { "type": "array", "items": { "type": "string" } },
+          "required": { "type": "number" },
+          "when": { "$ref": "#/components/schemas/ReviewTriggerDto" }
+        },
+        "required": ["name", "mode", "reviewers"]
+      },
+      "StudioWorkflowDto": {
+        "type": "object",
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReviewStageDto" }
+          }
+        },
+        "required": ["stages"]
+      },
+      "PivotDimensionDto": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "period": {
+            "type": "string",
+            "enum": ["day", "month", "quarter", "year"]
+          }
+        },
+        "required": ["field"]
+      },
+      "PivotReportDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "row": { "$ref": "#/components/schemas/PivotDimensionDto" },
+          "column": { "$ref": "#/components/schemas/PivotDimensionDto" },
+          "metric": {
+            "type": "string",
+            "enum": ["count", "sum", "avg", "min", "max"]
+          },
+          "field": { "type": "string" }
+        },
+        "required": ["name", "row", "metric"]
+      },
+      "StudioFeaturesDto": {
+        "type": "object",
+        "properties": {
+          "workflow": { "$ref": "#/components/schemas/StudioWorkflowDto" },
+          "pivots": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotReportDto" }
+          }
+        },
+        "required": ["pivots"]
+      },
+      "ExtensionRuleDto": {
+        "type": "object",
+        "properties": {
+          "when": { "$ref": "#/components/schemas/StudioConditionDto" },
+          "require": { "type": "array", "items": { "type": "string" } },
+          "message": { "type": "string" }
+        },
+        "required": ["when", "require", "message"]
+      },
       "StudioFieldDto": {
         "type": "object",
         "properties": {
@@ -24907,21 +25353,6 @@
           "max": { "type": "number" }
         },
         "required": ["key", "label", "kind"]
-      },
-      "StudioConditionDto": {
-        "type": "object",
-        "properties": {
-          "field": { "type": "string" },
-          "op": { "type": "string", "enum": ["eq", "gt", "gte", "lt", "lte"] },
-          "value": {
-            "oneOf": [
-              { "type": "string" },
-              { "type": "number" },
-              { "type": "boolean" }
-            ]
-          }
-        },
-        "required": ["field", "op", "value"]
       },
       "StudioStepDto": {
         "type": "object",
@@ -25037,6 +25468,18 @@
       "StudioModuleDto": {
         "type": "object",
         "properties": {
+          "extension": { "$ref": "#/components/schemas/ExtensionIdentityDto" },
+          "features": { "$ref": "#/components/schemas/StudioFeaturesDto" },
+          "advanced": { "type": "boolean" },
+          "customWorkflow": { "type": "boolean" },
+          "rules": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionRuleDto" }
+          },
+          "pivots": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotReportDto" }
+          },
           "id": { "type": "string" },
           "code": { "type": "string" },
           "status": {
@@ -25162,6 +25605,8 @@
       "StudioVersionDto": {
         "type": "object",
         "properties": {
+          "extension": { "$ref": "#/components/schemas/ExtensionIdentityDto" },
+          "features": { "$ref": "#/components/schemas/StudioFeaturesDto" },
           "version": { "type": "number" },
           "publishedAt": { "type": "string" },
           "publishedBy": { "type": "string" },
@@ -25196,13 +25641,45 @@
           "assigned": { "type": "boolean" }
         }
       },
+      "ReviewBallotDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["all", "any", "quorum", "sequential"]
+          },
+          "reviewers": { "type": "array", "items": { "type": "string" } },
+          "approved": { "type": "array", "items": { "type": "string" } },
+          "required": { "type": "number" }
+        },
+        "required": ["mode", "reviewers", "approved", "required"]
+      },
+      "RunningStepDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "approverId": { "type": "string" },
+          "condition": { "$ref": "#/components/schemas/StudioConditionDto" },
+          "ballot": { "$ref": "#/components/schemas/ReviewBallotDto" }
+        },
+        "required": ["name", "approverId"]
+      },
       "StudioEventDto": {
         "type": "object",
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["submit", "withdraw", "approve", "reject", "return"]
+            "enum": [
+              "submit",
+              "withdraw",
+              "approve",
+              "reject",
+              "return",
+              "reassign"
+            ]
           },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
           "actorId": { "type": "string" },
           "at": { "type": "string" },
           "comment": { "type": "string" },
@@ -25240,7 +25717,7 @@
           },
           "steps": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/StudioStepDto" }
+            "items": { "$ref": "#/components/schemas/RunningStepDto" }
           },
           "stepIndex": { "type": "number" },
           "history": {
@@ -25319,6 +25796,7 @@
       "StudioTransitionDto": {
         "type": "object",
         "properties": {
+          "moduleVersion": { "type": "number" },
           "action": {
             "type": "string",
             "enum": ["submit", "withdraw", "approve", "reject", "return"]
@@ -25413,6 +25891,403 @@
           "sum": { "type": "number" }
         },
         "required": ["groups", "count"]
+      },
+      "ExtensionRangeDto": {
+        "type": "object",
+        "properties": {
+          "min": { "type": "string" },
+          "maxExclusive": { "type": "string" }
+        },
+        "required": ["min", "maxExclusive"]
+      },
+      "ExtensionDependencyDto": {
+        "type": "object",
+        "properties": {
+          "publisher": { "type": "string" },
+          "code": { "type": "string" },
+          "range": { "$ref": "#/components/schemas/ExtensionRangeDto" }
+        },
+        "required": ["publisher", "code", "range"]
+      },
+      "ExtensionManifestDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "publisher": { "type": "string" },
+          "version": { "type": "string" },
+          "format": { "type": "string", "enum": ["opencore.extension/v1"] },
+          "engine": { "$ref": "#/components/schemas/ExtensionRangeDto" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "requires": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionDependencyDto" }
+          },
+          "fields": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioFieldDto" }
+          },
+          "rules": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionRuleDto" }
+          },
+          "workflow": { "$ref": "#/components/schemas/StudioWorkflowDto" },
+          "pivots": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotReportDto" }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "submitted",
+                "reviewed",
+                "returned",
+                "rejected",
+                "approved",
+                "withdrawn",
+                "reassigned"
+              ]
+            }
+          }
+        },
+        "required": [
+          "code",
+          "publisher",
+          "version",
+          "format",
+          "engine",
+          "name",
+          "requires",
+          "fields",
+          "rules",
+          "pivots",
+          "events"
+        ]
+      },
+      "ExtensionBindingDto": {
+        "type": "object",
+        "properties": {
+          "slot": { "type": "string" },
+          "userId": { "type": "string" }
+        },
+        "required": ["slot", "userId"]
+      },
+      "ExtensionEntryDto": {
+        "type": "object",
+        "properties": {
+          "manifest": { "$ref": "#/components/schemas/ExtensionManifestDto" },
+          "bindings": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionBindingDto" }
+          },
+          "moduleId": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["draft", "enabled", "disabled", "uninstalled"]
+          },
+          "revision": { "type": "number" },
+          "issues": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": [
+          "manifest",
+          "bindings",
+          "moduleId",
+          "status",
+          "revision",
+          "issues"
+        ]
+      },
+      "ExtensionInventoryDto": {
+        "type": "object",
+        "properties": {
+          "starter": { "$ref": "#/components/schemas/ExtensionManifestDto" },
+          "engine": { "type": "string" },
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionEntryDto" }
+          }
+        },
+        "required": ["starter", "engine", "items"]
+      },
+      "ExtensionInstallDto": {
+        "type": "object",
+        "properties": {
+          "bindings": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionBindingDto" }
+          },
+          "readRoles": { "type": "array", "items": { "type": "string" } },
+          "writeRoles": { "type": "array", "items": { "type": "string" } },
+          "scope": { "type": "string", "enum": ["own", "all"] },
+          "revision": { "type": "number" },
+          "manifest": { "$ref": "#/components/schemas/ExtensionManifestDto" }
+        },
+        "required": [
+          "bindings",
+          "readRoles",
+          "writeRoles",
+          "scope",
+          "revision",
+          "manifest"
+        ]
+      },
+      "ExtensionPreviewDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "version": { "type": "string" },
+          "previous": { "type": "string" },
+          "added": { "type": "array", "items": { "type": "string" } },
+          "changed": { "type": "array", "items": { "type": "string" } },
+          "removed": { "type": "array", "items": { "type": "string" } },
+          "records": { "type": "number" },
+          "pending": { "type": "number" },
+          "localWorkflow": { "type": "boolean" }
+        },
+        "required": [
+          "code",
+          "version",
+          "added",
+          "changed",
+          "removed",
+          "records",
+          "pending",
+          "localWorkflow"
+        ]
+      },
+      "ExtensionRebindDto": {
+        "type": "object",
+        "properties": {
+          "bindings": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionBindingDto" }
+          },
+          "readRoles": { "type": "array", "items": { "type": "string" } },
+          "writeRoles": { "type": "array", "items": { "type": "string" } },
+          "scope": { "type": "string", "enum": ["own", "all"] },
+          "revision": { "type": "number" }
+        },
+        "required": ["bindings", "readRoles", "writeRoles", "scope", "revision"]
+      },
+      "StudioFeatureUpdateDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "features": { "$ref": "#/components/schemas/StudioFeaturesDto" }
+        },
+        "required": ["revision", "features"]
+      },
+      "ReviewPlanStageDto": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "mode": {
+            "type": "string",
+            "enum": ["all", "any", "sequential", "quorum"]
+          },
+          "required": { "type": "number" },
+          "reviewers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioPersonDto" }
+          }
+        },
+        "required": ["name", "mode", "required", "reviewers"]
+      },
+      "ReviewPlanDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "revision": { "type": "number" },
+          "stages": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReviewPlanStageDto" }
+          }
+        },
+        "required": ["version", "revision", "stages"]
+      },
+      "StudioReassignDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "required": ["revision", "from", "to", "reason"]
+      },
+      "SignalQueryDto": {
+        "type": "object",
+        "properties": {
+          "after": { "type": "string" },
+          "limit": { "type": "number" }
+        },
+        "required": ["after", "limit"]
+      },
+      "StudioSignalDto": {
+        "type": "object",
+        "properties": {
+          "sequence": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "created",
+              "updated",
+              "submitted",
+              "reviewed",
+              "returned",
+              "rejected",
+              "approved",
+              "withdrawn",
+              "reassigned"
+            ]
+          },
+          "recordId": { "type": "string" },
+          "release": { "type": "string" },
+          "revision": { "type": "number" },
+          "at": { "type": "string" }
+        },
+        "required": [
+          "sequence",
+          "kind",
+          "recordId",
+          "release",
+          "revision",
+          "at"
+        ]
+      },
+      "SignalPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioSignalDto" }
+          },
+          "cursor": { "type": "string" },
+          "more": { "type": "boolean" }
+        },
+        "required": ["items", "cursor", "more"]
+      },
+      "PivotRangeDto": {
+        "type": "object",
+        "properties": {
+          "field": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" }
+        },
+        "required": ["field", "from", "to"]
+      },
+      "PivotInputDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "report": { "$ref": "#/components/schemas/PivotReportDto" },
+          "query": { "$ref": "#/components/schemas/StudioQueryDto" },
+          "date": { "$ref": "#/components/schemas/PivotRangeDto" }
+        },
+        "required": ["version", "report", "query"]
+      },
+      "PivotCellDto": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "number" },
+          "samples": { "type": "number" },
+          "value": { "type": "string", "nullable": true }
+        },
+        "required": ["count", "samples", "value"]
+      },
+      "PivotRowDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ],
+            "nullable": true
+          },
+          "total": { "$ref": "#/components/schemas/PivotCellDto" },
+          "cells": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotCellDto" }
+          }
+        },
+        "required": ["label", "total", "cells"]
+      },
+      "PivotColumnDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ],
+            "nullable": true
+          },
+          "total": { "$ref": "#/components/schemas/PivotCellDto" }
+        },
+        "required": ["label", "total"]
+      },
+      "PivotResultDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotRowDto" }
+          },
+          "columns": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PivotColumnDto" }
+          },
+          "total": { "$ref": "#/components/schemas/PivotCellDto" }
+        },
+        "required": ["rows", "columns", "total"]
+      },
+      "PivotSelectionDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ],
+            "nullable": true
+          },
+          "column": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "PivotDrillDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "report": { "$ref": "#/components/schemas/PivotReportDto" },
+          "query": { "$ref": "#/components/schemas/StudioQueryDto" },
+          "date": { "$ref": "#/components/schemas/PivotRangeDto" },
+          "selection": { "$ref": "#/components/schemas/PivotSelectionDto" },
+          "page": { "type": "number" },
+          "pageSize": { "type": "number" }
+        },
+        "required": [
+          "version",
+          "report",
+          "query",
+          "selection",
+          "page",
+          "pageSize"
+        ]
       },
       "SupplyQueryDto": {
         "type": "object",

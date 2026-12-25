@@ -32,6 +32,7 @@ export default {
   'menu.tools': '工具',
   'menu.tools.openapi': 'OpenAPI',
   'menu.tools.export': '导出工具',
+  'menu.tools.extensions': '扩展中心',
   'menu.tools.studio': '业务工作台',
   'menu.tools.openforge': 'OpenForge',
   'menu.collaboration': '协作',

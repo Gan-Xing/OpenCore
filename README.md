@@ -8,9 +8,11 @@ OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**
 
 ## 当前阶段
 
-[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第四阶段操作手册](docs/development/business-supply.md) · [验收和未完成项](docs/quality-cycle/phase-4/acceptance.md)
+[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第五阶段操作手册](docs/development/business-extensions.md) · [开发包](tools/extension-kit/README.md) · [验收和未完成项](docs/quality-cycle/phase-5/acceptance.md)
 
-OpenCore 以 TypeScript 通用企业管理平台为交付目标。第四阶段把客户报价、签约、销售履约、按缺口采购、轻审批、仓库收发和财务对账接在一起。仓管可追溯每笔库存变动，财务可按实际收货和退货登记线下付款或退款。各企业分别开通模块并给岗位授权。
+第五阶段让开发者在仓库外制作可升级的业务扩展。管理员在「工具 → 扩展中心」安装费用报销等扩展，指定本企业的角色和审批人。原有工作台也可设置会签、条件审批及可下钻的透视报表。扩展包只声明数据和规则，TypeScript 集成在企业控制的独立进程中运行。当前交付物供内部验收，第六阶段负责商业授权和正式客户交付。
+
+[第四阶段成套业务模块](docs/development/business-supply.md)把客户报价、签约、销售履约、按缺口采购、轻审批、仓库收发和财务对账接在一起。仓管可追溯每笔库存变动，财务可按实际收货和退货登记线下付款或退款。各企业分别开通模块并给岗位授权。
 
 [第三阶段业务模板](docs/development/business-templates.md)支持跨企业复用。进入「工具 → 业务工作台 → 业务模板」，可安装设备管理、供应商管理和采购申请。管理员可把已发布的模块导出成配置模板，交给另一家企业独立安装、绑定权限和升级。
 

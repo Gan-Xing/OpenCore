@@ -1,10 +1,12 @@
 import {
   BarChartOutlined,
   TableOutlined,
+  DotChartOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
+import { pendingReviewers } from '@opencore/sdk';
 import type {
   StudioAction,
   StudioCatalog,
@@ -34,14 +36,17 @@ import { studio, token } from './client';
 import { type StudioText, useStudioText } from './messages';
 import {
   Detail,
+  Reassign,
   display,
   Editor,
   person,
   Review,
   ReviewStatus,
 } from './RecordDialogs';
-import { recordLayout } from './record-layout';
+import { queueFields, recordLayout } from './record-layout';
 import { Report } from './Report';
+import { Pivot } from './Pivot';
+import { useExtensionText } from './extension-text';
 import { LoadFailure, useResource } from './resource';
 import { Sheets } from './Sheets';
 import styles from './studio.less';
@@ -54,8 +59,14 @@ const statuses: StudioRecordStatus[] = [
   'returned',
   'rejected',
 ];
-type Props = { module: StudioModule; catalog: StudioCatalog };
+type Props = {
+  module: StudioModule;
+  catalog: StudioCatalog;
+  onChange: () => void;
+};
 type Dialog =
+  | { kind: 'pivot' }
+  | { kind: 'reassign'; row: StudioRecord }
   | { kind: 'edit'; row?: StudioRecord }
   | { kind: 'detail'; id: string }
   | { kind: 'review'; row: StudioRecord; action: StudioAction };
@@ -203,7 +214,8 @@ function Filters({
   );
 }
 
-export function Records({ module, catalog }: Props) {
+export function Records({ module, catalog, onChange }: Props) {
+  const { t: ext } = useExtensionText();
   const { locale } = useIntl();
   const access = useAccess();
   const t = useStudioText();
@@ -255,8 +267,9 @@ export function Records({ module, catalog }: Props) {
       reload();
     }
   };
+  const hasWorkflow = !!module.advanced || steps.length > 0;
   const hasApproval =
-    steps.length > 0 ||
+    hasWorkflow ||
     !!query.status ||
     query.assigned === true ||
     !!data?.items.some((r) => r.status !== 'draft');
@@ -269,7 +282,7 @@ export function Records({ module, catalog }: Props) {
     const decision =
       pending &&
       access.canApproveStudio &&
-      row.steps[row.stepIndex]?.approverId === catalog.userId;
+      pendingReviewers(row.steps[row.stepIndex]).includes(catalog.userId);
     const review = (action: StudioAction) => (
       <Button
         key={action}
@@ -302,13 +315,24 @@ export function Records({ module, catalog }: Props) {
         {editable &&
           access.canUpdateStudioRecord &&
           owner &&
-          steps.length > 0 &&
+          hasWorkflow &&
           review('submit')}
         {pending &&
           writable &&
           access.canUpdateStudioRecord &&
           owner &&
           review('withdraw')}
+        {pending &&
+          access.canManageStudio &&
+          row.steps[row.stepIndex]?.ballot && (
+            <Button
+              type="link"
+              data-testid="studio-reassign"
+              onClick={() => open({ kind: 'reassign', row })}
+            >
+              {t('reassign')}
+            </Button>
+          )}
         {decision && (['approve', 'return', 'reject'] as const).map(review)}
         {editable && access.canDeleteStudioRecord && (
           <Popconfirm
@@ -332,13 +356,19 @@ export function Records({ module, catalog }: Props) {
     );
   };
   // Keep the approval state beside the record identifier even on wide forms.
-  const layout = recordLayout(width, fields, hasApproval);
+  const compactFields = queueFields(fields, module.advanced);
+  const layout = recordLayout(width, compactFields, hasApproval);
   const view = allColumns ? 'all' : layout.mode;
-  const fieldColumns = fields.map((f, i) => ({
+  const ordered = view === 'all' ? fields : compactFields;
+  const sizes =
+    view === 'all'
+      ? recordLayout(width, fields, hasApproval).sizes
+      : layout.sizes;
+  const fieldColumns = ordered.map((f, i) => ({
     key: `field-${f.key}`,
     title: f.label,
     ellipsis: true,
-    width: layout.sizes[i],
+    width: sizes[i],
     render: (_: unknown, row: StudioRecord) =>
       i === 0 ? (
         <Button
@@ -361,7 +391,7 @@ export function Records({ module, catalog }: Props) {
             key: 'summary',
             render: (_, row) => (
               <Flex vertical gap="small" data-testid="studio-record-card">
-                {fields.slice(0, 2).map((f) => (
+                {ordered.slice(0, module.advanced ? 3 : 2).map((f) => (
                   <div key={f.key} className={styles.wrap}>
                     <Typography.Text type="secondary">
                       {f.label}{' '}
@@ -459,6 +489,13 @@ export function Records({ module, catalog }: Props) {
             >
               {t('report')}
             </Button>
+            <Button
+              data-testid="studio-pivot"
+              icon={<DotChartOutlined />}
+              onClick={() => open({ kind: 'pivot' })}
+            >
+              {ext('pivot')}
+            </Button>
             <Sheets
               module={module}
               query={query}
@@ -523,6 +560,24 @@ export function Records({ module, catalog }: Props) {
           />
         )}
       </Flex>
+      {dialog?.kind === 'pivot' && (
+        <Pivot
+          module={module}
+          catalog={catalog}
+          query={query}
+          onSaved={onChange}
+          onClose={() => open(undefined)}
+        />
+      )}
+      {dialog?.kind === 'reassign' && (
+        <Reassign
+          module={module}
+          catalog={catalog}
+          row={dialog.row}
+          onCancel={() => open(undefined)}
+          onChanged={() => reload()}
+        />
+      )}
       {dialog?.kind === 'detail' && (
         <Detail
           module={module}

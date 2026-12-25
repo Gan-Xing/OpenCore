@@ -1,7 +1,11 @@
 import type { PrismaTransactionClient as Tx } from '@opencore/database';
 import { bindStudioTemplate } from '@opencore/contracts';
 import { builtinTemplates } from './studio-builtins';
-import { checkReferences, studioDirectory } from './studio-directory';
+import {
+  checkReferences,
+  studioDirectory,
+  referenceDirectory,
+} from './studio-directory';
 
 function role(code: string, ...grants: string[]) {
   return {
@@ -95,6 +99,40 @@ describe('Studio installation directory', () => {
     ]);
   });
 
+  it('limits a reusable directory to its tenant and the current inventory snapshot', async () => {
+    const { tx, roleList, membershipList } = setup();
+    const directory = await referenceDirectory(tx, 'local');
+    for (let i = 0; i < 4; i++)
+      await checkReferences(
+        tx,
+        'local',
+        definition,
+        true,
+        undefined,
+        directory,
+      );
+    expect(roleList).toHaveBeenCalledTimes(1);
+    expect(membershipList).toHaveBeenCalledTimes(1);
+    await expect(
+      checkReferences(tx, 'other', definition, true, undefined, directory),
+    ).rejects.toThrow(/directory/);
+    await expect(
+      checkReferences(tx, 'local', definition, true, ['removed'], directory),
+    ).rejects.toThrow(/approver/);
+    await expect(
+      checkReferences(
+        tx,
+        'local',
+        { ...definition, writeRoles: ['missing'] },
+        true,
+        undefined,
+        directory,
+      ),
+    ).rejects.toThrow(/role/);
+    await checkReferences(tx, 'local', definition, true);
+    expect(roleList).toHaveBeenCalledTimes(2);
+    expect(membershipList).toHaveBeenCalledTimes(2);
+  });
   it('revalidates the selected identities on commit, deduplicating approvers used twice', async () => {
     const { tx, roleList, membershipList } = setup();
     const twice = {

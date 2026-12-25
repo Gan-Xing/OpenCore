@@ -79,17 +79,35 @@ export async function studioDirectory(
   };
 }
 
+// Used only for a single tenant inventory read. Mutations still read their
+// own role and membership grants inside the write transaction.
+export async function referenceDirectory(tx: Tx, tenantId: string) {
+  const roles = await activeRoles(tx, tenantId);
+  const { approvers } = await activePeople(tx, tenantId);
+  return {
+    tenantId,
+    roles: new Map(roles.map((r) => [r.code, r])),
+    approvers: new Map(approvers.map((p) => [p.id, p])),
+  };
+}
+
 export async function checkReferences(
   tx: Tx,
   tenantId: string,
   definition: StudioDefinition,
   installing = false,
+  reviewers?: string[],
+  directory?: Awaited<ReturnType<typeof referenceDirectory>>,
 ) {
+  if (directory && directory.tenantId !== tenantId)
+    invalid('Invalid company directory.', '企业成员目录不匹配。');
   const codes = [
     ...new Set([...definition.readRoles, ...definition.writeRoles]),
   ];
   if (codes.length) {
-    const roles = await activeRoles(tx, tenantId, codes);
+    const roles = directory
+      ? codes.flatMap((code) => directory.roles.get(code) ?? [])
+      : await activeRoles(tx, tenantId, codes);
     if (roles.length !== codes.length)
       invalid(
         'Choose active roles from this company.',
@@ -108,9 +126,13 @@ export async function checkReferences(
       );
     }
   }
-  const ids = [...new Set(definition.steps.map((s) => s.approverId))];
+  const ids = [
+    ...new Set(reviewers ?? definition.steps.map((s) => s.approverId)),
+  ];
   if (!ids.length) return;
-  const { approvers } = await activePeople(tx, tenantId, ids);
+  const approvers = directory
+    ? ids.flatMap((id) => directory.approvers.get(id) ?? [])
+    : (await activePeople(tx, tenantId, ids)).approvers;
   if (
     approvers.length !== ids.length ||
     approvers.some(

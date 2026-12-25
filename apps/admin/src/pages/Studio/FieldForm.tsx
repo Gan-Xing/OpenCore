@@ -1,9 +1,16 @@
-import { StudioRuleError, parseValues, type StudioField } from '@opencore/sdk';
+import {
+  activeExtensionRules,
+  StudioRuleError,
+  parseValues,
+  type StudioField,
+  type ExtensionRule,
+} from '@opencore/sdk';
 import { useIntl } from '@umijs/max';
-import { Form, Input, Select } from 'antd';
+import { Form, Input, Select, Typography } from 'antd';
+import { recordValues } from './workspace';
 import { useDesignText } from './design-messages';
 
-function Field({ field }: { field: StudioField }) {
+function Field({ field, hint }: { field: StudioField; hint?: string }) {
   const t = useDesignText();
   const { label, key, kind, required = false } = field;
   const name = ['values', key];
@@ -13,6 +20,14 @@ function Field({ field }: { field: StudioField }) {
     name,
     label,
     required,
+    extra: hint && (
+      <Typography.Text
+        type="secondary"
+        data-testid={'studio-condition-hint-' + key}
+      >
+        {hint}
+      </Typography.Text>
+    ),
     preserve: false,
     rules: [
       {
@@ -95,12 +110,45 @@ function Field({ field }: { field: StudioField }) {
   );
 }
 
-export function FieldForm({ fields }: { fields: StudioField[] }) {
+export function FieldForm({
+  fields,
+  rules,
+}: {
+  fields: StudioField[];
+  rules?: ExtensionRule[];
+}) {
+  if (rules?.length) return <ConditionalFields fields={fields} rules={rules} />;
   return (
     <>
       {fields.map((field) => (
         <Field key={field.key} field={field} />
       ))}
+    </>
+  );
+}
+
+function ConditionalFields({
+  fields,
+  rules,
+}: {
+  fields: StudioField[];
+  rules: ExtensionRule[];
+}) {
+  const form = Form.useFormInstance();
+  const input = Form.useWatch('values', form);
+  const active = activeExtensionRules(rules, recordValues(fields, input));
+  return (
+    <>
+      {fields.map((field) => {
+        const applicable = active.filter((r) => r.require.includes(field.key));
+        return (
+          <Field
+            key={field.key}
+            field={applicable.length ? { ...field, required: true } : field}
+            hint={applicable.map((r) => r.message).join(' ')}
+          />
+        );
+      })}
     </>
   );
 }

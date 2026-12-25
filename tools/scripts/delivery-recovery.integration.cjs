@@ -8,6 +8,7 @@ const { cpSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { resolve, join } = require('node:path');
 const { parseEnv } = require('node:util');
 const { Client } = require('pg');
+const { probeExtensions } = require('./distribution/extensions.cjs');
 const { postgres, preflightDelivery } = require('./delivery.cjs');
 
 const checkContent = Buffer.from('OpenCore restore check\n');
@@ -165,7 +166,14 @@ const emptySupply = {
 // Recreate the previous catalog in temporary tables. Run only this upgrade
 // twice and compare its visible menus/permissions with a clean seed. Nothing in
 // the exercise can change the installed accounts or the customer's plan data.
-async function verifySupplyCatalogUpgrade(env) {
+async function verifyCatalogUpgrades(env) {
+  const schema = readFileSync(
+    resolve('prisma/migrations/20261225220500_studio_extensions/migration.sql'),
+    'utf8',
+  );
+  const marker = schema.indexOf('INSERT INTO "Permission"');
+  assert.ok(marker > 0);
+  const extensions = schema.slice(marker);
   const upgrade = readFileSync(
     resolve(
       'prisma/migrations/20261225210000_business_supply_catalog/migration.sql',
@@ -196,7 +204,7 @@ async function verifySupplyCatalogUpgrade(env) {
         );
       }
       await db.query(`SET LOCAL search_path=pg_temp,pg_catalog;
-        INSERT INTO "Menu" SELECT * FROM public."Menu" WHERE key='business';
+        INSERT INTO "Menu" SELECT * FROM public."Menu" WHERE key IN ('business','tools');
         INSERT INTO "TenantPlan" (id,code,name,"updatedAt") VALUES ('f','system.full','Full',now()),('c','custom','Custom',now());
         INSERT INTO "Tenant" (id,code,slug,name,"planId","updatedAt") VALUES
           ('tenant_root','root','root','Platform','f',now()),('a','a','a','Company A','f',now()),('b','b','b','Company B','c',now());
@@ -234,6 +242,43 @@ async function verifySupplyCatalogUpgrade(env) {
           )
         ).rows,
         [{ status: 'disabled', title: 'Local name' }],
+      );
+      const entry = (prefix) =>
+        menuSql(prefix).replace(
+          "m.component LIKE 'Business/Supply/%'",
+          "m.key='tools.extensions'",
+        );
+      const seeded = (await db.query(entry('public.'))).rows;
+      assert.equal(seeded.length, 1);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await db.query(extensions);
+        assert.deepEqual((await db.query(entry('pg_temp.'))).rows, seeded);
+        const assignments = (
+          await db.query(`
+          SELECT "roleId", array_agg(p.code ORDER BY p.code) AS codes
+          FROM "RolePermission" rp JOIN "Permission" p ON p.id=rp."permissionId"
+          WHERE p.code LIKE 'tool:studio:%' GROUP BY 1 ORDER BY 1
+        `)
+        ).rows;
+        assert.deepEqual(
+          assignments,
+          ['manager', 'root'].map((roleId) => ({
+            roleId,
+            codes: ['tool:studio:install', 'tool:studio:subscribe'],
+          })),
+        );
+      }
+      await db.query(
+        `UPDATE "Menu" SET status='disabled',title='Local tools' WHERE key='tools.extensions'`,
+      );
+      await db.query(extensions);
+      assert.deepEqual(
+        (
+          await db.query(
+            `SELECT status,title FROM "Menu" WHERE key='tools.extensions'`,
+          )
+        ).rows,
+        [{ status: 'disabled', title: 'Local tools' }],
       );
     } finally {
       await db.query('ROLLBACK');
@@ -355,7 +400,179 @@ async function verifySupply(request, login, create) {
   assert.equal((await call('movements/search')).total, 1);
 }
 
-async function runWithApi(env, savedId) {
+// Exercise a real in-flight review, including a non-primary approver, and
+// continue from the old event cursor on the restored instance.
+const drillPassword = randomBytes(24).toString('hex');
+async function verifyExtension(request, login, create, finish) {
+  const slots = ['lead', 'finance', 'audit', 'risk'];
+  const role = 'drill-review';
+  const code = 'recovery_expenses';
+  const employees = {};
+  const call = (path, body, account = login) =>
+    request('/api/tools/studio/' + path, account.accessToken, body);
+  const events = ['created', 'submitted', 'reviewed', 'approved'];
+  const values = {
+    claim_no: 'RESTORE-01',
+    category: '差旅',
+    amount: 8150.6,
+    spent_on: '2026-12-02',
+    receipt: 'FP-123',
+    memo: 'Delivery rehearsal',
+  };
+  if (create) {
+    await request('/api/core/roles', login.accessToken, {
+      name: 'Reviewers',
+      code: role,
+      dataScope: 'all',
+      permissionCodes: ['tool:studio:read', 'tool:studio:assign'],
+    });
+  }
+  for (const slot of slots) {
+    const data = { username: 'drill' + slot, password: drillPassword };
+    if (create)
+      await request('/api/core/users', login.accessToken, {
+        ...data,
+        displayName: slot,
+        roleCodes: [role],
+      });
+    const employee = await request('/api/auth/login', null, data);
+    assert.equal(employee.status, 'authenticated');
+    employees[slot] = employee;
+  }
+  const bindings = slots.map((slot) => ({
+    slot,
+    userId: employees[slot].user.id,
+  }));
+  const install = (version, revision) => {
+    const base =
+      version === '1.0.0'
+        ? require('../../packages/contracts/src/extension-examples/expenses-1.0.0.json')
+        : require('../../packages/contracts/src/extension-examples/expenses-1.1.0.json');
+    const manifest = {
+      ...base,
+      code,
+      events,
+      workflow: {
+        stages: [
+          base.workflow.stages[0],
+          {
+            ...base.workflow.stages[1],
+            reviewers: ['finance', 'audit', 'risk'],
+          },
+        ],
+      },
+    };
+    return call('extensions/apply', {
+      manifest,
+      revision,
+      scope: 'own',
+      readRoles: ['admin', role],
+      writeRoles: ['admin'],
+      bindings,
+    });
+  };
+  const vote = (m, row, account, action = 'approve') =>
+    call(
+      'modules/' + m.id + '/records/' + row.id + '/transition',
+      { revision: row.revision, action },
+      account,
+    );
+  const companyView = {
+    name: 'By month',
+    metric: 'sum',
+    field: 'amount',
+    row: { field: 'spent_on', period: 'month' },
+  };
+  const workflow = {
+    stages: [
+      {
+        name: 'Replacement',
+        mode: 'any',
+        reviewers: [employees.lead.user.id, employees.audit.user.id],
+      },
+    ],
+  };
+  if (create) {
+    const m = await install('1.0.0', 0);
+    const row = await call('modules/' + m.id + '/records', {
+      values,
+      version: m.version,
+    });
+    const first = await vote(m, row, login, 'submit');
+    const next = await vote(m, first, employees.lead);
+    await vote(m, next, employees.audit);
+    const upgrade = await install('1.1.0', m.revision);
+    await call('modules/' + m.id + '/features', {
+      revision: upgrade.revision,
+      features: { workflow, pivots: [companyView] },
+    });
+  }
+  const ext = (await call('extensions')).items.find(
+    (i) => i.manifest.code === code,
+  );
+  assert.equal(ext.manifest.version, '1.1.0');
+  assert.deepEqual(ext.issues, []);
+  assert.deepEqual(ext.bindings, bindings);
+  const path = 'modules/' + ext.moduleId;
+  const m = (await call('catalog')).modules.find((i) => i.id === ext.moduleId);
+  assert.equal(m.version, 3);
+  assert.deepEqual(m.features, { workflow, pivots: [companyView] });
+  const history = await call(path + '/versions');
+  assert.deepEqual(
+    history.map((h) => h.extension.version),
+    ['1.1.0', '1.1.0', '1.0.0'],
+  );
+  const row = (await call(path + '/search', {})).items[0];
+  assert.deepEqual(row.values, values);
+  assert.equal(row.status, 'pending');
+  assert.equal(row.version, 1);
+  assert.equal(row.history.length, 3);
+  assert.equal(row.steps[1].ballot.required, 3);
+  assert.deepEqual(row.steps[1].ballot.approved, [employees.audit.user.id]);
+  for (const slot of slots) {
+    const page = await call(
+      path + '/search',
+      { assigned: true },
+      employees[slot],
+    );
+    assert.deepEqual(
+      page.items.map((r) => r.id),
+      ['finance', 'risk'].includes(slot) ? [row.id] : [],
+    );
+  }
+  const matrix = await call(path + '/pivot', {
+    version: m.version,
+    report: companyView,
+    query: {},
+  });
+  assert.equal(matrix.total.value, '8150.6');
+  const cursor = await call(path + '/signals', { after: '0', limit: 10 });
+  assert.deepEqual(
+    cursor.items.map((i) => i.kind),
+    ['created', 'submitted', 'reviewed', 'reviewed'],
+  );
+  assert.ok(cursor.items.every((i) => i.release === '1.0.0'));
+  assert.equal(cursor.cursor, '4');
+  if (finish) {
+    const one = await vote(m, row, employees.risk);
+    assert.equal(one.status, 'pending');
+    assert.equal((await vote(m, one, employees.finance)).status, 'approved');
+    const after = await call(path + '/signals', {
+      after: cursor.cursor,
+      limit: 10,
+    });
+    assert.deepEqual(
+      after.items.map((i) => [i.sequence, i.kind, i.release]),
+      [
+        ['5', 'reviewed', '1.1.0'],
+        ['6', 'approved', '1.1.0'],
+      ],
+    );
+    assert.equal(after.more, false);
+  }
+}
+
+async function runWithApi(env, savedId, finish = false) {
   const child = spawn(process.execPath, [api], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -406,6 +623,7 @@ async function runWithApi(env, savedId) {
     );
     await verifyStudio(request, login, !savedId);
     await verifySupply(request, login, !savedId);
+    await verifyExtension(request, login, !savedId, finish);
     const title = 'OpenCore delivery check';
     const logo =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -543,6 +761,13 @@ async function main() {
     receivables: 0,
     totals: null,
     supply: emptySupply,
+    extensions: {
+      installations: 0,
+      companySettings: 0,
+      activeBallots: 0,
+      signals: 0,
+      fingerprint: null,
+    },
     studio: {
       templateVersions: 0,
       modules: 0,
@@ -553,20 +778,54 @@ async function main() {
       events: 0,
     },
   });
-  await verifySupplyCatalogUpgrade(source);
+  await verifyCatalogUpgrades(source);
   const fileId = await runWithApi(source);
   await runWithApi(source, fileId);
+  await withDatabase(source, async (db) => {
+    const live = await probeExtensions(db);
+    assert.equal(live.active, 1);
+    assert.equal(live.inactive, 0);
+    // Isolate an incompatible host requirement in this connection. The
+    // live installation, its pending approval and the backup stay intact.
+    await db.query('BEGIN');
+    try {
+      const changed = await db.query(`UPDATE "StudioModule"
+        SET extension = jsonb_set(extension, '{manifest,engine}', '{"min":"999998.0.0","maxExclusive":"999999.0.0"}'::jsonb)
+        WHERE extension IS NOT NULL`);
+      assert.equal(changed.rowCount, 1);
+      await assert.rejects(probeExtensions(db), /incompatible/);
+      await db.query(
+        `UPDATE "StudioModule" SET status='disabled' WHERE extension IS NOT NULL`,
+      );
+      assert.deepEqual(await probeExtensions(db), {
+        ...live,
+        active: 0,
+        inactive: 1,
+      });
+    } finally {
+      await db.query('ROLLBACK');
+    }
+    assert.deepEqual(await probeExtensions(db), live);
+  });
   await addBalances(source);
   const original = snapshot('backup', source);
   assert.equal(original.objects, 1);
   assert.deepEqual(original.metrics.studio, {
     templateVersions: 1,
-    modules: 1,
-    enabled: 1,
-    versions: 1,
-    records: 1,
-    pending: 1,
-    events: 1,
+    modules: 2,
+    enabled: 2,
+    versions: 4,
+    records: 2,
+    pending: 2,
+    events: 4,
+  });
+  const { fingerprint, ...extensionCounts } = original.metrics.extensions;
+  assert.match(fingerprint, /^[a-f0-9]{64}$/);
+  assert.deepEqual(extensionCounts, {
+    installations: 1,
+    companySettings: 1,
+    activeBallots: 1,
+    signals: 4,
   });
   const { stockFingerprint, ...supply } = original.metrics.supply;
   assert.match(stockFingerprint, /^[a-f0-9]{64}$/);
@@ -592,6 +851,7 @@ async function main() {
   const recovered = snapshot('restore', target);
   assert.deepEqual(recovered.metrics, original.metrics);
   await withDatabase(target, async (db) => {
+    assert.equal((await probeExtensions(db)).active, 1);
     assert.equal(
       (
         await db.query(
@@ -613,7 +873,7 @@ async function main() {
       0,
     );
   });
-  await runWithApi(target, fileId);
+  await runWithApi(target, fileId, true);
   console.log(
     JSON.stringify({
       cleanInstall: baseline,
@@ -622,7 +882,11 @@ async function main() {
       login: true,
       brandingAfterRestartAndRestore: true,
       supplyAfterRestartAndRestore: true,
+      extensionAfterRestartAndRestore: true,
+      resumedApprovalAndCursor: true,
       supplyCatalogUpgrade: true,
+      extensionCatalogUpgrade: true,
+      extensionCompatibilityPreflight: true,
       swaggerDisabled: true,
       attachmentSha256: sha256(checkContent),
     }),

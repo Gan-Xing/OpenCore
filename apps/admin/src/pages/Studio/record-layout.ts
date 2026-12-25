@@ -25,3 +25,17 @@ export function recordLayout(
   const mode = !width || fits ? 'all' : width < 530 ? 'stacked' : 'summary';
   return { sizes, creator, updated, actions, status, mode, count };
 }
+
+// In a compact approval queue keep one numeric measure beside the identifier.
+// The editor, workbook, and full table keep the schema order.
+export function queueFields(fields: StudioField[], advanced?: boolean) {
+  const metric = advanced ? fields.findIndex((f) => f.kind === 'number') : -1;
+  return metric <= 1
+    ? fields
+    : [
+        fields[0],
+        fields[metric],
+        ...fields.slice(1, metric),
+        ...fields.slice(metric + 1),
+      ];
+}

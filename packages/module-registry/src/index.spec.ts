@@ -105,11 +105,21 @@ describe('@opencore/module-registry', () => {
         'delete',
         'export',
         'import',
+        'install',
         'manage',
         'read',
+        'subscribe',
         'update',
       ].map((a) => 'tool:studio:' + a),
     );
+    expect(
+      collectMenuTree().find((m) => m.key === 'tools.extensions'),
+    ).toMatchObject({
+      path: '/tools/extensions',
+      component: 'Tools/Extensions',
+      parentKey: 'tools',
+      permissionCode: 'tool:studio:install',
+    });
     expect(
       collectMenuTree().find((m) => m.key === 'tools.studio'),
     ).toMatchObject({

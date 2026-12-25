@@ -32,6 +32,7 @@ export default {
   'menu.tools': 'Tools',
   'menu.tools.openapi': 'OpenAPI',
   'menu.tools.export': 'Export Tools',
+  'menu.tools.extensions': 'Extension center',
   'menu.tools.studio': 'Business Studio',
   'menu.tools.openforge': 'OpenForge',
   'menu.collaboration': 'Collaboration',

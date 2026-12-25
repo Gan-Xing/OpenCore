@@ -1,3 +1,6 @@
+import { matches, parseCondition, parseCell } from './studio-condition';
+import { beginWorkflow, pendingReviewers, castVote } from './studio-workflow';
+import type { StudioWorkflow } from './studio-extension';
 import type {
   StudioAction,
   StudioDefinition,
@@ -15,7 +18,6 @@ import {
   shape,
   list,
   oneOf,
-  validCharacters,
   text,
   identifier,
   numeric,
@@ -89,62 +91,6 @@ function parseField(input: unknown, index: number): StudioField {
   return field;
 }
 
-function parseCell(
-  field: StudioField,
-  raw: unknown,
-  path: string,
-): StudioValue {
-  const value = typeof raw === 'string' ? raw.trim() : raw;
-  const en = 'Invalid value for ' + field.key + '.';
-  const zh = '字段「' + field.label + '」的值无效。';
-  switch (field.kind) {
-    case 'number':
-      check(numeric(value), path, en, zh + '请填写有效的数字。');
-      check(
-        (field.min === undefined || value >= field.min) &&
-          (field.max === undefined || value <= field.max),
-        path,
-        'Number outside permitted range for ' + field.key + '.',
-        zh + '数值超出允许范围。',
-      );
-      return value;
-    case 'boolean':
-      check(typeof value === 'boolean', path, en, zh + '请使用布尔值。');
-      return value;
-    case 'date':
-      check(
-        typeof value === 'string' &&
-          /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) &&
-          Number.isFinite(Date.parse(value)) &&
-          new Date(value).toISOString().slice(0, 10) === value,
-        path,
-        en,
-        zh + '请填写有效的 YYYY-MM-DD 日期。',
-      );
-      return value;
-    case 'select':
-      check(
-        typeof value === 'string' && field.options?.includes(value),
-        path,
-        en,
-        zh + '请选择已配置的选项。',
-      );
-      return value;
-    case 'text':
-    case 'textarea': {
-      const max = field.kind === 'text' ? 500 : 5000;
-      check(typeof value === 'string' && validCharacters(value), path, en, zh);
-      check(
-        !!value && value.length <= max,
-        path,
-        'Enter text up to ' + max + ' characters for ' + field.key + '.',
-        zh + '请填写不超过 ' + max + ' 个字符的文本。',
-      );
-      return value;
-    }
-  }
-}
-
 function parseStep(
   input: unknown,
   index: number,
@@ -157,31 +103,7 @@ function parseStep(
     approverId: text(s.approverId, path + '.approverId', 128),
   };
   if (s.condition === undefined) return step;
-  const base = path + '.condition';
-  const condition = shape(s.condition, base, ['field', 'op', 'value']);
-  const field = fields.find((f) => f.key === condition.field);
-  check(
-    field,
-    base + '.field',
-    'Unknown field in condition.',
-    '审批条件引用的字段不存在。',
-  );
-  const op = oneOf(
-    condition.op,
-    ['eq', 'gt', 'gte', 'lt', 'lte'],
-    base + '.op',
-  );
-  check(
-    field.kind === 'number' || op === 'eq',
-    base + '.op',
-    'Only numbers support range comparisons.',
-    '非数字字段只能按相等比较。',
-  );
-  step.condition = {
-    field: field.key,
-    op,
-    value: parseCell(field, condition.value, base + '.value'),
-  };
+  step.condition = parseCondition(s.condition, fields, path + '.condition');
   return step;
 }
 
@@ -385,30 +307,13 @@ export function assertCompatible(
   for (const row of rows) add(parseValues(after, row));
 }
 
-function matches(step: StudioStep, values: StudioValues): boolean {
-  if (!step.condition) return true;
-  const { field, op, value } = step.condition;
-  const actual = values[field];
-  if (op === 'eq') return actual === value;
-  if (typeof actual !== 'number' || typeof value !== 'number') return false;
-  switch (op) {
-    case 'gt':
-      return actual > value;
-    case 'gte':
-      return actual >= value;
-    case 'lt':
-      return actual < value;
-    case 'lte':
-      return actual <= value;
-  }
-}
-
 export function transition(
   record: StudioRecord,
   definition: StudioDefinition,
   action: StudioAction,
   actorId: string,
   comment?: string,
+  workflow?: StudioWorkflow,
 ): StudioRecord {
   oneOf(
     action,
@@ -445,20 +350,22 @@ export function transition(
       '当前状态不能提交审批。',
     );
     check(
-      definition.steps.length,
+      workflow || definition.steps.length,
       'steps',
       'No approval workflow configured.',
       '尚未配置审批流程。',
     );
     const data = parseValues(definition, record.values);
     // Pending approvals follow this snapshot even after publishing a new version.
-    next.steps = definition.steps
-      .filter((s) => matches(s, data))
-      .map(({ name, approverId, condition }) => ({
-        name,
-        approverId,
-        ...(condition ? { condition: { ...condition } } : {}),
-      }));
+    next.steps = workflow
+      ? beginWorkflow(workflow, data, actorId)
+      : definition.steps
+          .filter((s) => matches(s, data))
+          .map(({ name, approverId, condition }) => ({
+            name,
+            approverId,
+            ...(condition ? { condition: { ...condition } } : {}),
+          }));
     next.status = next.steps.length ? 'pending' : 'approved';
     next.stepIndex = 0;
   } else {
@@ -471,11 +378,18 @@ export function transition(
     );
     event.step = current.name;
     check(
-      action === 'withdraw' || actorId === current.approverId,
+      action === 'withdraw' || pendingReviewers(current).includes(actorId),
       'actorId',
       'Only the assigned approver may decide.',
       '仅当前审批人可处理。',
     );
+    if (current.ballot && (action === 'reject' || action === 'return'))
+      check(
+        note,
+        'comment',
+        'Provide a reason for returning or rejecting.',
+        '退回或拒绝时需要填写原因。',
+      );
     switch (action) {
       case 'withdraw':
         next.status = 'draft';
@@ -487,6 +401,13 @@ export function transition(
         next.status = 'rejected';
         break;
       case 'approve':
+        if (current.ballot) {
+          const vote = castVote(current, actorId);
+          next.steps = record.steps.map((s, i) =>
+            i === record.stepIndex ? vote.step : s,
+          );
+          if (!vote.complete) break;
+        }
         next.stepIndex++;
         if (next.stepIndex === next.steps.length) next.status = 'approved';
         break;

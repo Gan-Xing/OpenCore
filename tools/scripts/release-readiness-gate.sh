@@ -42,6 +42,7 @@ TENANT_PLATFORM_GUARDS=(
   guard:tenant-collaboration-approval-scope
   guard:tenant-business-platform-scope
   guard:tenant-supply-scope
+  guard:tenant-extension-scope
   guard:tenant-report-definition-scope
   guard:tenant-legacy-user-org
   guard:tenant-business-domain-admission

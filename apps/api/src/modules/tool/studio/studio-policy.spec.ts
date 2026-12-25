@@ -45,6 +45,25 @@ describe('Studio tenant policy', () => {
       ),
     ).toThrow();
   });
+  it('keeps Studio data and installations unavailable to a platform visitor', () => {
+    expect(() =>
+      runWithRequestContext(
+        {
+          requestId: 'v',
+          traceId: 'trace',
+          tenantId: 't1',
+          accessMode: 'platform-visit',
+          actorUserId: 'admin',
+          actorPermissionCodes: [
+            'tool:studio:read',
+            'tool:studio:manage',
+            'tool:studio:install',
+          ],
+        },
+        actor,
+      ),
+    ).toThrow();
+  });
   it('requires both role lists to write and never invents a membership', () => {
     expect(canRead(user, def)).toBe(true);
     expect(canEdit(user, def)).toBe(false);
@@ -71,7 +90,23 @@ describe('Studio tenant policy', () => {
         def,
         {},
       ),
-    ).toMatchObject({ OR: [{ createdBy: 'u1' }, { approverId: 'u1' }] });
+    ).toMatchObject({
+      OR: [
+        { createdBy: 'u1' },
+        { approverId: 'u1' },
+        { coApprovers: { has: 'u1' } },
+      ],
+    });
+    const assigned = filterFor(
+      { ...user, permissions: [...user.permissions, 'tool:studio:assign'] },
+      'm',
+      def,
+      { assigned: true },
+    );
+    expect(assigned.AND).toEqual([
+      { OR: [{ approverId: 'u1' }, { coApprovers: { has: 'u1' } }] },
+    ]);
+    expect(() => filterFor(user, 'm', def, { assigned: true })).toThrow();
   });
   it('rejects malformed requests and filters', () => {
     for (const query of [

@@ -34,7 +34,7 @@ async function* batches(tx: Tx, where: Prisma.StudioRecordWhereInput) {
       ...(cursor && { cursor, skip: 1 }),
     });
     if (!rows.length) return;
-    yield rows.map((r) => r.values as StudioValues);
+    yield rows.map((r) => ({ id: r.id, values: r.values as StudioValues }));
     if (rows.length < batchSize) return;
     cursor = {
       tenantId_moduleId_id: {
@@ -50,7 +50,14 @@ export async function recordsFor(
   tx: Tx,
   where: Prisma.StudioRecordWhereInput,
 ): Promise<StudioValues[]> {
-  const result: StudioValues[] = [];
+  return (await recordsWithIds(tx, where)).map((r) => r.values);
+}
+
+export async function recordsWithIds(
+  tx: Tx,
+  where: Prisma.StudioRecordWhereInput,
+) {
+  const result: { id: string; values: StudioValues }[] = [];
   let remaining = 16 * 1024 * 1024;
   for await (const rows of batches(tx, where)) {
     if (result.length + rows.length > 10000) {
@@ -60,7 +67,7 @@ export async function recordsFor(
       );
     }
     for (const row of rows) {
-      remaining -= Buffer.byteLength(JSON.stringify(row));
+      remaining -= Buffer.byteLength(JSON.stringify(row.values));
       if (remaining < 0) {
         throw new StudioRuleError(
           'Narrow your filter to at most 16 MiB of data.',
@@ -85,6 +92,7 @@ export async function assertUpgrade(
   mod: StudioModule,
   before: StudioDefinition,
   after: StudioDefinition,
+  validate?: (values: StudioValues) => void,
 ): Promise<void> {
   assertCompatible(before, after, []);
   const where = { tenantId: mod.tenantId, moduleId: mod.id };
@@ -108,8 +116,15 @@ export async function assertUpgrade(
   // the entire module so adding a unique field cannot miss an older record.
   const check = createUniqueCheck(after);
   for await (const rows of batches(tx, where)) {
-    assertCompatible(before, after, rows);
-    for (const row of rows) check(row);
+    assertCompatible(
+      before,
+      after,
+      rows.map((r) => r.values),
+    );
+    for (const { values } of rows) {
+      check(values);
+      validate?.(values);
+    }
   }
 }
 
@@ -122,7 +137,7 @@ export async function existingCheck(
   if (!def.fields.some((field) => field.unique)) return check;
   const where = { tenantId: mod.tenantId, moduleId: mod.id };
   for await (const rows of batches(tx, where)) {
-    for (const row of rows) check(row);
+    for (const row of rows) check(row.values);
   }
   return check;
 }
