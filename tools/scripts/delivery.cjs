@@ -27,6 +27,7 @@ const { Client } = createRequire(
 
 const metricsSql = `
 SELECT json_build_object(
+  'supplySchema', to_regclass('public."BusinessOrder"') IS NOT NULL,
   'studioSchema', CASE
     WHEN to_regclass('public."StudioTemplateVersion"') IS NOT NULL THEN 2
     WHEN to_regclass('public."StudioModule"') IS NOT NULL THEN 1
@@ -46,11 +47,39 @@ SELECT json_build_object(
   ) balances)
 )`;
 
-// The same tool backs up pre-Studio, Studio-only and template-aware instances.
+// Compare posting and stock state without storing warehouse, customer, SKU or
+// voucher identifiers in the manifest. Use text for money to keep every cent.
+// Hash each balance with its company and location so offsetting discrepancies
+// in different warehouses cannot be hidden by a matching total.
+const supplySql = `
+SELECT json_build_object(
+  'suppliers', (SELECT count(*) FROM public."BusinessSupplier"),
+  'warehouses', (SELECT count(*) FROM public."BusinessWarehouse"),
+  'stocks', (SELECT count(*) FROM public."BusinessStock"),
+  'stockFingerprint', (SELECT encode(sha256(convert_to(string_agg(
+      json_build_array("tenantId","warehouseId","productId","onHand"::text,"minimum"::text,revision)::text,
+      E'\\n' ORDER BY id COLLATE "C"),'UTF8')),'hex') FROM public."BusinessStock"),
+  'movements', (SELECT count(*) FROM public."BusinessMovement"),
+  'events', (SELECT count(*) FROM public."BusinessOrderEvent"),
+  'lines', (SELECT count(*) FROM public."BusinessOrderLine"),
+  'reviews', (SELECT count(*) FROM public."CollaborationApprovalLite" WHERE "supplyOrderId" IS NOT NULL),
+  'pending', (SELECT count(*) FROM public."CollaborationApprovalLite" WHERE "supplyOrderId" IS NOT NULL AND status='pending'),
+  'sales', count(*) FILTER (WHERE kind='sale'),
+  'purchases', count(*) FILTER (WHERE kind='purchase'),
+  'receivedCny', coalesce(sum("receivedValue"),0)::numeric(38,2)::text,
+  'paidCny', coalesce(sum(paid),0)::numeric(38,2)::text,
+  'outstandingCny', coalesce(sum(greatest("receivedValue"-paid,0)),0)::numeric(38,2)::text,
+  'refundCny', coalesce(sum(greatest(paid-"receivedValue",0)),0)::numeric(38,2)::text
+) FROM public."BusinessOrder"`;
+
+// The same tool backs up pre-Studio, template-aware and supply instances.
 // PostgreSQL resolves relation names even in an unreachable CASE arm, so
 // reference the optional tables only after checking which schema is present.
 function readMetrics(query) {
-  const { studioSchema, ...metrics } = JSON.parse(query(metricsSql));
+  const { studioSchema, supplySchema, ...metrics } = JSON.parse(
+    query(metricsSql),
+  );
+  if (supplySchema) metrics.supply = JSON.parse(query(supplySql));
   if (studioSchema === 0) return metrics;
   const templates =
     studioSchema === 2
@@ -261,7 +290,8 @@ async function requireFreshRedis(url) {
     connectTimeout: 5000,
     retryStrategy: () => null,
   });
-  redis.on('error', () => {});
+  // Connection errors are reported by the awaited connect/dbsize calls.
+  redis.on('error', () => undefined);
   try {
     await redis.connect();
     if (await redis.dbsize())
@@ -425,6 +455,7 @@ async function restore(dir, db, files, prefix, checkRedis) {
   // Original v1 archives predate Studio counters, even when the database
   // already included those tables. Check every counter recorded at backup.
   if (!Object.hasOwn(manifest.metrics, 'studio')) delete actual.studio;
+  if (!Object.hasOwn(manifest.metrics, 'supply')) delete actual.supply;
   if (!isDeepStrictEqual(manifest.metrics, actual)) {
     throw new Error(
       'Restored row counts or balances differ. Keep the destination offline.',

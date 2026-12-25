@@ -7,6 +7,7 @@ import {
 import { DatabaseModule } from '@opencore/database';
 import { CollaborationModule } from '../modules/collaboration/collaboration/collaboration.module';
 import { TicketModule } from '../modules/collaboration/ticket/ticket.module';
+import { BusinessSupplyModule } from '../modules/business/supply/supply.module';
 import { BusinessCommerceModule } from '../modules/business/commerce/commerce.module';
 import { BusinessCoreModule } from '../modules/business/core/business-core.module';
 import { BusinessLifecycleModule } from '../modules/business/lifecycle/lifecycle.module';
@@ -39,6 +40,7 @@ import { HealthController } from './health.controller';
     OperationsModule,
     ToolingModule,
     StudioModule,
+    BusinessSupplyModule,
   ],
   controllers: [HealthController],
   providers: [

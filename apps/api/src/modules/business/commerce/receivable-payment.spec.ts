@@ -111,7 +111,10 @@ describe('receivable payments', () => {
 });
 
 it('records the session identity for ordinary commerce actions as well as payments', async () => {
-  const prisma = {
+  const tx = {
+    $queryRaw: jest.fn(),
+    businessStock: { findFirst: jest.fn().mockResolvedValue(null) },
+    businessOrderLine: { findFirst: jest.fn().mockResolvedValue(null) },
     businessProduct: {
       findUnique: jest
         .fn()
@@ -120,9 +123,10 @@ it('records the session identity for ordinary commerce actions as well as paymen
     },
     businessAuditEvent: { create: jest.fn() },
   };
-  const repository = new PrismaCommerceRepository(
-    prisma as unknown as PrismaService,
-  );
+  const transaction = jest.fn().mockImplementation((work) => work(tx));
+  const repository = new PrismaCommerceRepository({
+    $transaction: transaction,
+  } as unknown as PrismaService);
   await runWithRequestContext(
     {
       tenantId: 'company-a',
@@ -133,7 +137,26 @@ it('records the session identity for ordinary commerce actions as well as paymen
     },
     () => repository.archiveProduct('product-a'),
   );
-  expect(prisma.businessAuditEvent.create).toHaveBeenCalledWith({
+  expect(transaction).toHaveBeenCalledTimes(1);
+  expect(tx.$queryRaw).toHaveBeenCalledWith(expect.anything(), 'company-a');
+  expect(tx.businessStock.findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: {
+        tenantId: 'company-a',
+        productId: 'product-a',
+        onHand: { gt: 0 },
+      },
+    }),
+  );
+  expect(tx.businessOrderLine.findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        tenantId: 'company-a',
+        productId: 'product-a',
+      }),
+    }),
+  );
+  expect(tx.businessAuditEvent.create).toHaveBeenCalledWith({
     data: expect.objectContaining({
       action: 'archive-product',
       actor: 'sales',

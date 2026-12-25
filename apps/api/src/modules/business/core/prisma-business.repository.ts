@@ -1,3 +1,4 @@
+import { lockBusinessWrites, protectCustomer } from '../trading-constraints';
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { createApiErrorBody } from '@opencore/common';
@@ -877,6 +878,8 @@ export class PrismaBusinessRepository extends BusinessRepository {
   async archiveCustomer(id: string): Promise<{ deleted: true }> {
     const tenantId = resolveCurrentTenantId();
     await this.prisma.$transaction(async (tx) => {
+      await lockBusinessWrites(tx, tenantId);
+      await protectCustomer(tx, tenantId, id);
       const existing = await tx.businessCustomer.findUnique({
         where: { tenantId_id: { tenantId, id } },
       });

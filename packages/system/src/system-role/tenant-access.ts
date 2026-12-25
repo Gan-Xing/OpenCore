@@ -25,6 +25,7 @@ const tenantOwnerModules = new Set([
   'business.core',
   'business.sales',
   'business.commerce',
+  'business.supply',
   'business.lifecycle',
 ]);
 

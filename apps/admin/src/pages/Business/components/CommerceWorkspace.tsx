@@ -21,7 +21,7 @@ import type {
   BusinessQuoteSummary,
   BusinessReceivableSummary,
 } from '@opencore/sdk';
-import { useAccess, useIntl, useModel } from '@umijs/max';
+import { history, useLocation, useAccess, useIntl, useModel } from '@umijs/max';
 import {
   Alert,
   Button,
@@ -57,6 +57,7 @@ import {
   createOpenCoreBusinessQuote,
   createOpenCoreBusinessReceivable,
   getOpenCoreBusinessCommerceSummary,
+  getOpenCoreBusinessContract,
   pageOpenCoreBusinessContracts,
   pageOpenCoreBusinessCustomers,
   pageOpenCoreBusinessProducts,
@@ -74,6 +75,19 @@ import {
   type CurrentPageExportColumn,
 } from '../../shared/CurrentPageExportButton';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
+
+type DirectoryName = 'customers' | 'products' | 'contracts' | 'quotes';
+type Lookup = (directory: DirectoryName, keyword: string) => void;
+function includeMatches<T extends { id: string }>(
+  items: readonly T[],
+  additional: readonly T[],
+) {
+  return [
+    ...new Map(
+      [...items, ...additional].map((item) => [item.id, item]),
+    ).values(),
+  ];
+}
 
 type CommerceResourceKey = 'contracts' | 'products' | 'quotes' | 'receivables';
 type CommerceRow = Record<string, unknown> & {
@@ -383,12 +397,12 @@ export default function CommerceWorkspace({
     },
     [intl],
   );
-  const access = useAccess() as {
-    canCreateBusiness?: boolean;
-    canDeleteBusiness?: boolean;
-    canExportBusiness?: boolean;
-    canUpdateBusiness?: boolean;
-  };
+  const access = useAccess();
+  const { search, pathname } = useLocation();
+  const contractId =
+    activeResource === 'receivables'
+      ? new URLSearchParams(search).get('contractId') || undefined
+      : undefined;
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [entityForm] = Form.useForm<Record<string, unknown>>();
   const [paymentForm] = Form.useForm<Record<string, unknown>>();
@@ -411,6 +425,51 @@ export default function CommerceWorkspace({
   const [entityResource, setEntityResource] = useState<CommerceResourceKey>();
   const [paymentTarget, setPaymentTarget] = useState<CommerceRow>();
   const paymentPending = useRef(false);
+  const entityPending = useRef(false);
+  const [term, setTerm] = useState<{
+    directory: DirectoryName;
+    keyword: string;
+  }>();
+  const lookup: Lookup = (directory, keyword) =>
+    setTerm({ directory, keyword: keyword.trim() });
+  useEffect(() => {
+    if (!term?.keyword || !entityResource) return;
+    const { directory, keyword } = term;
+    const q = { page: 1, pageSize: 100, keyword };
+    let active = true;
+    const fetchOptions = async () => {
+      if (directory === 'products') {
+        const result = await pageOpenCoreBusinessProducts({
+          ...q,
+          status: 'active',
+        });
+        if (active) setProducts((old) => includeMatches(old, result.items));
+      } else if (directory === 'contracts' && !contractId) {
+        const result = await pageOpenCoreBusinessContracts(q);
+        if (active) setContracts((old) => includeMatches(old, result.items));
+      } else if (directory === 'customers' && access.canReadBusinessCore) {
+        const result = await pageOpenCoreBusinessCustomers(q);
+        if (active) setCustomers((old) => includeMatches(old, result.items));
+      } else if (directory === 'quotes') {
+        const result = await pageOpenCoreBusinessQuotes({
+          ...q,
+          status: 'accepted',
+        });
+        if (active) setQuotes((old) => includeMatches(old, result.items));
+      }
+    };
+    const timeout = window.setTimeout(
+      () =>
+        void fetchOptions().catch((e) => {
+          if (active) message.error(formatRequestErrorMessage(e));
+        }),
+      250,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+    };
+  }, [term, entityResource, contractId, access.canReadBusinessCore]);
   const [submitting, setSubmitting] = useState(false);
 
   const loadCommerce = async () => {
@@ -425,9 +484,15 @@ export default function CommerceWorkspace({
       ] = await Promise.all([
         getOpenCoreBusinessCommerceSummary(),
         pageOpenCoreBusinessProducts({ page: 1, pageSize: 100 }),
-        pageOpenCoreBusinessCustomers({ page: 1, pageSize: 100 }),
+        access.canReadBusinessCore
+          ? pageOpenCoreBusinessCustomers({ page: 1, pageSize: 100 })
+          : { items: [] },
         pageOpenCoreBusinessQuotes({ page: 1, pageSize: 100 }),
-        pageOpenCoreBusinessContracts({ page: 1, pageSize: 100 }),
+        contractId
+          ? getOpenCoreBusinessContract(contractId).then((item) => ({
+              items: [item],
+            }))
+          : pageOpenCoreBusinessContracts({ page: 1, pageSize: 100 }),
       ]);
       setSummary(summaryResult);
       setProducts([...productPage.items]);
@@ -451,7 +516,7 @@ export default function CommerceWorkspace({
 
   useEffect(() => {
     void loadCommerce();
-  }, []);
+  }, [contractId]);
 
   useEffect(() => {
     setSelected(undefined);
@@ -465,6 +530,7 @@ export default function CommerceWorkspace({
   };
 
   const closeEntityModal = () => {
+    setTerm(undefined);
     setEntityResource(undefined);
     setEditing(undefined);
     entityForm.resetFields();
@@ -472,20 +538,28 @@ export default function CommerceWorkspace({
 
   const openCreate = (resource: CommerceResourceKey) => {
     entityForm.resetFields();
+    const product = products.find((item) => item.status === 'active');
+    const linked = contracts.find((item) => item.id === contractId);
     entityForm.setFieldsValue({
-      amount: '0',
-      currency: 'USD',
+      amount:
+        linked && linked.receivableCount === 0
+          ? linked.amount
+          : resource === 'receivables'
+            ? undefined
+            : '0',
+      contractId,
+      currency: resource === 'quotes' ? (product?.currency ?? 'CNY') : 'CNY',
       customerId: customers[0]?.id,
       discountRate: '0',
       dueAt: dayjs().add(14, 'day'),
       lines: [
         {
           discountRate: '0',
-          productName: products[0]?.name,
+          productId: product?.id,
           quantity: '1',
-          taxRate: products[0]?.taxRate ?? '0',
-          unit: products[0]?.unit ?? 'unit',
-          unitPrice: products[0]?.listPrice ?? '0',
+          taxRate: product?.taxRate ?? '0',
+          unit: product?.unit ?? 'unit',
+          unitPrice: product?.listPrice ?? '0',
         },
       ],
       listPrice: '0',
@@ -500,7 +574,14 @@ export default function CommerceWorkspace({
 
   const openEdit = (row: CommerceRow) => {
     entityForm.resetFields();
-    entityForm.setFieldsValue(editableValues(row));
+    const fields = editableValues(row);
+    if (row.resource === 'quotes' && Array.isArray(row.lines)) {
+      fields.lines = row.lines.map((line) => ({
+        ...line,
+        productId: matchQuoteProduct(line, products)?.id,
+      }));
+    }
+    entityForm.setFieldsValue(fields);
     setEditing(row);
     setEntityResource(row.resource);
   };
@@ -517,10 +598,11 @@ export default function CommerceWorkspace({
   };
 
   const submitEntity = async () => {
-    if (!entityResource) return;
-    const values = await entityForm.validateFields();
+    if (!entityResource || entityPending.current) return;
+    entityPending.current = true;
     setSubmitting(true);
     try {
+      const values = await entityForm.validateFields();
       if (entityResource === 'products') {
         const body = {
           category: nullableText(values, 'category') ?? undefined,
@@ -539,7 +621,7 @@ export default function CommerceWorkspace({
         const body = {
           currency: optionalText(values, 'currency'),
           customerId: textValue(values, 'customerId'),
-          lines: normalizeQuoteLines(values.lines),
+          lines: normalizeQuoteLines(values.lines, products),
           name: textValue(values, 'name'),
           opportunityId: optionalText(values, 'opportunityId'),
           owner: textValue(values, 'owner'),
@@ -584,15 +666,10 @@ export default function CommerceWorkspace({
       closeEntityModal();
       await reloadCommerce();
     } catch (error: unknown) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : formatMessage(
-              commerceMessageId('messages.saveFailed'),
-              'Commerce save failed.',
-            ),
-      );
+      if (error && typeof error === 'object' && 'errorFields' in error) return;
+      message.error(formatRequestErrorMessage(error));
     } finally {
+      entityPending.current = false;
       setSubmitting(false);
     }
   };
@@ -643,25 +720,29 @@ export default function CommerceWorkspace({
   };
 
   const runStateAction = async (row: CommerceRow, action: string) => {
-    if (row.resource === 'quotes' && action === 'submit') {
-      await submitOpenCoreBusinessQuote(row.id);
+    try {
+      if (row.resource === 'quotes' && action === 'submit') {
+        await submitOpenCoreBusinessQuote(row.id);
+      }
+      if (row.resource === 'quotes' && action === 'accept') {
+        await acceptOpenCoreBusinessQuote(row.id);
+      }
+      if (row.resource === 'contracts' && action === 'activate') {
+        await activateOpenCoreBusinessContract(row.id);
+      }
+      if (row.resource === 'contracts' && action === 'complete') {
+        await completeOpenCoreBusinessContract(row.id);
+      }
+      message.success(
+        formatMessage(
+          commerceMessageId('messages.actionCompleted'),
+          'Commerce action completed.',
+        ),
+      );
+      await reloadCommerce();
+    } catch (error) {
+      message.error(formatRequestErrorMessage(error));
     }
-    if (row.resource === 'quotes' && action === 'accept') {
-      await acceptOpenCoreBusinessQuote(row.id);
-    }
-    if (row.resource === 'contracts' && action === 'activate') {
-      await activateOpenCoreBusinessContract(row.id);
-    }
-    if (row.resource === 'contracts' && action === 'complete') {
-      await completeOpenCoreBusinessContract(row.id);
-    }
-    message.success(
-      formatMessage(
-        commerceMessageId('messages.actionCompleted'),
-        'Commerce action completed.',
-      ),
-    );
-    await reloadCommerce();
   };
 
   const requestTable = async (params: Record<string, unknown>) => {
@@ -713,6 +794,7 @@ export default function CommerceWorkspace({
     }
 
     const result = await pageOpenCoreBusinessReceivables({
+      contractId,
       customerId,
       keyword,
       page,
@@ -875,7 +957,7 @@ export default function CommerceWorkspace({
               type="link"
             />
           </Tooltip>,
-          access.canUpdateBusiness && canEdit(record) ? (
+          access.canUpdateCommerce && canEdit(record) ? (
             <Tooltip
               key="edit"
               title={formatMessage(commerceMessageId('actions.edit'), 'Edit')}
@@ -888,12 +970,13 @@ export default function CommerceWorkspace({
               />
             </Tooltip>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canUpdateCommerce &&
           record.resource === 'quotes' &&
           getString(record, 'status') === 'draft' ? (
             <Button
               icon={<SendOutlined />}
               key="submit"
+              data-testid="supply-crm-submit"
               onClick={() => void runStateAction(record, 'submit')}
               size="small"
               type="link"
@@ -901,12 +984,13 @@ export default function CommerceWorkspace({
               {formatMessage(commerceMessageId('actions.submit'), 'Submit')}
             </Button>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canUpdateCommerce &&
           record.resource === 'quotes' &&
           ['draft', 'sent'].includes(getString(record, 'status') ?? '') ? (
             <Button
               icon={<CheckCircleOutlined />}
               key="accept"
+              data-testid="supply-crm-accept"
               onClick={() => void runStateAction(record, 'accept')}
               size="small"
               type="link"
@@ -914,11 +998,12 @@ export default function CommerceWorkspace({
               {formatMessage(commerceMessageId('actions.accept'), 'Accept')}
             </Button>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canUpdateCommerce &&
           record.resource === 'contracts' &&
           getString(record, 'status') === 'draft' ? (
             <Button
               key="activate"
+              data-testid="supply-crm-activate"
               onClick={() => void runStateAction(record, 'activate')}
               size="small"
               type="link"
@@ -926,11 +1011,35 @@ export default function CommerceWorkspace({
               {formatMessage(commerceMessageId('actions.activate'), 'Activate')}
             </Button>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canReadFulfillment &&
+          record.resource === 'contracts' &&
+          ['active', 'completed'].includes(
+            getString(record, 'status') ?? '',
+          ) ? (
+            <Button
+              key="fulfillment"
+              data-testid="supply-crm-order"
+              onClick={() =>
+                history.push(
+                  '/business/fulfillment?contractId=' +
+                    encodeURIComponent(record.id),
+                )
+              }
+              size="small"
+              type="link"
+            >
+              {formatMessage(
+                commerceMessageId('actions.fulfillment'),
+                'Fulfill',
+              )}
+            </Button>
+          ) : null,
+          access.canUpdateCommerce &&
           record.resource === 'contracts' &&
           getString(record, 'status') === 'active' ? (
             <Button
               key="complete"
+              data-testid="supply-crm-complete"
               onClick={() => void runStateAction(record, 'complete')}
               size="small"
               type="link"
@@ -938,11 +1047,12 @@ export default function CommerceWorkspace({
               {formatMessage(commerceMessageId('actions.complete'), 'Complete')}
             </Button>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canUpdateCommerce &&
           record.resource === 'receivables' &&
           !['canceled', 'paid'].includes(getString(record, 'status') ?? '') ? (
             <Button
               key="payment"
+              data-testid="supply-crm-payment"
               onClick={() => openPayment(record)}
               size="small"
               type="link"
@@ -950,7 +1060,7 @@ export default function CommerceWorkspace({
               {formatMessage(commerceMessageId('actions.payment'), 'Payment')}
             </Button>
           ) : null,
-          access.canDeleteBusiness &&
+          access.canDeleteCommerce &&
           !['archived', 'canceled', 'paid'].includes(
             getString(record, 'status') ?? '',
           ) ? (
@@ -1058,10 +1168,21 @@ export default function CommerceWorkspace({
         </Col>
       </Row>
 
+      {contractId && (
+        <Tag
+          color="blue"
+          closable
+          onClose={() => history.replace(pathname)}
+          data-testid="supply-receivable-filter"
+        >
+          {formatMessage(commerceMessageId('fields.contract'), 'Contract')} ·{' '}
+          {contracts.find((c) => c.id === contractId)?.number ?? '…'}
+        </Tag>
+      )}
       <ProTable<CommerceRow>
         actionRef={actionRef}
         columns={columns}
-        params={{ activeResource }}
+        params={{ activeResource, contractId }}
         pagination={{ pageSize: 10, showSizeChanger: true }}
         request={requestTable}
         rowKey="id"
@@ -1076,17 +1197,19 @@ export default function CommerceWorkspace({
             >
               {formatMessage(commerceMessageId('actions.reload'), 'Reload')}
             </Button>,
-            access.canCreateBusiness ? (
+            access.canCreateCommerce ? (
               <Button
                 icon={<PlusOutlined />}
                 key="create"
+                data-testid="supply-crm-new"
+                disabled={loading || Boolean(loadError)}
                 onClick={() => openCreate(activeResource)}
                 type="primary"
               >
                 {formatMessage(commerceMessageId('actions.create'), 'Create')}
               </Button>
             ) : null,
-            access.canExportBusiness ? (
+            access.canExportCommerce ? (
               <CurrentPageExportButton<CommerceRow>
                 columns={exportColumns}
                 filename={`opencore-business-${activeResource}.csv`}
@@ -1177,7 +1300,10 @@ export default function CommerceWorkspace({
       <Modal
         destroyOnHidden
         okButtonProps={{ loading: submitting }}
-        onCancel={closeEntityModal}
+        cancelButtonProps={{ disabled: submitting }}
+        onCancel={() => {
+          if (!entityPending.current) closeEntityModal();
+        }}
         onOk={() => void submitEntity()}
         open={Boolean(entityResource)}
         title={formatMessage(
@@ -1195,6 +1321,8 @@ export default function CommerceWorkspace({
       >
         <Form form={entityForm} layout="vertical">
           <CommerceFields
+            lookup={lookup}
+            linkedContract={Boolean(contractId)}
             contracts={contracts}
             customers={customers}
             editing={editing}
@@ -1253,6 +1381,8 @@ export default function CommerceWorkspace({
 }
 
 function CommerceFields({
+  lookup,
+  linkedContract,
   contracts,
   customers,
   editing,
@@ -1261,6 +1391,8 @@ function CommerceFields({
   quotes,
   resource,
 }: {
+  lookup: Lookup;
+  linkedContract: boolean;
   contracts: readonly BusinessContractSummary[];
   customers: readonly BusinessCustomerSummary[];
   editing?: CommerceRow;
@@ -1269,6 +1401,7 @@ function CommerceFields({
   quotes: readonly BusinessQuoteSummary[];
   resource?: CommerceResourceKey;
 }) {
+  const form = Form.useFormInstance();
   if (!resource) return null;
 
   if (resource === 'products') {
@@ -1369,7 +1502,11 @@ function CommerceFields({
   if (resource === 'quotes') {
     return (
       <>
-        <CustomerSelect customers={customers} formatMessage={formatMessage} />
+        <CustomerSelect
+          customers={customers}
+          lookup={lookup}
+          formatMessage={formatMessage}
+        />
         <Form.Item
           label={formatMessage(commerceMessageId('fields.name'), 'Name')}
           name="name"
@@ -1428,28 +1565,43 @@ function CommerceFields({
             <>
               {fields.map((field) => (
                 <Row gutter={8} key={field.key}>
-                  <Col span={6}>
+                  <Col xs={24} md={6}>
                     <Form.Item
-                      {...field}
                       label={formatMessage(
                         commerceMessageId('fields.productName'),
                         'Product',
                       )}
-                      name={[field.name, 'productName']}
+                      name={[field.name, 'productId']}
                       rules={[{ required: true }]}
                     >
                       <Select
-                        showSearch
-                        options={products.map((product) => ({
-                          label: product.name,
-                          value: product.name,
-                        }))}
+                        showSearch={{
+                          optionFilterProp: 'label',
+                          onSearch: (keyword) => lookup('products', keyword),
+                        }}
+                        onChange={(id) => {
+                          const product = products.find((p) => p.id === id);
+                          if (!product) return;
+                          form.setFieldValue(
+                            ['lines', field.name, 'unitPrice'],
+                            product.listPrice,
+                          );
+                          form.setFieldValue(
+                            ['lines', field.name, 'taxRate'],
+                            product.taxRate,
+                          );
+                        }}
+                        options={products
+                          .filter((p) => p.status === 'active')
+                          .map((product) => ({
+                            label: `${product.sku} · ${product.name} (${product.unit})`,
+                            value: product.id,
+                          }))}
                       />
                     </Form.Item>
                   </Col>
-                  <Col span={4}>
+                  <Col xs={12} md={4}>
                     <Form.Item
-                      {...field}
                       label={formatMessage(
                         commerceMessageId('fields.quantity'),
                         'Quantity',
@@ -1459,9 +1611,8 @@ function CommerceFields({
                       <Input />
                     </Form.Item>
                   </Col>
-                  <Col span={4}>
+                  <Col xs={12} md={4}>
                     <Form.Item
-                      {...field}
                       label={formatMessage(
                         commerceMessageId('fields.unitPrice'),
                         'Unit Price',
@@ -1471,9 +1622,8 @@ function CommerceFields({
                       <Input />
                     </Form.Item>
                   </Col>
-                  <Col span={4}>
+                  <Col xs={12} md={4}>
                     <Form.Item
-                      {...field}
                       label={formatMessage(
                         commerceMessageId('fields.discountRate'),
                         'Discount',
@@ -1483,9 +1633,8 @@ function CommerceFields({
                       <Input />
                     </Form.Item>
                   </Col>
-                  <Col span={4}>
+                  <Col xs={12} md={4}>
                     <Form.Item
-                      {...field}
                       label={formatMessage(
                         commerceMessageId('fields.taxRate'),
                         'Tax',
@@ -1505,7 +1654,10 @@ function CommerceFields({
                   </Col>
                 </Row>
               ))}
-              <Button onClick={() => add()} type="dashed">
+              <Button
+                onClick={() => add({ quantity: '1', discountRate: '0' })}
+                type="dashed"
+              >
                 {formatMessage(
                   commerceMessageId('actions.addLine'),
                   'Add line',
@@ -1528,18 +1680,38 @@ function CommerceFields({
   if (resource === 'contracts') {
     return (
       <>
-        <CustomerSelect customers={customers} formatMessage={formatMessage} />
+        <CustomerSelect
+          customers={customers}
+          lookup={lookup}
+          formatMessage={formatMessage}
+        />
         <Form.Item
           label={formatMessage(commerceMessageId('fields.quote'), 'Quote')}
           name="quoteId"
         >
           <Select
             allowClear
-            showSearch
-            options={quotes.map((quote) => ({
-              label: `${quote.number} ${quote.name}`,
-              value: quote.id,
-            }))}
+            showSearch={{
+              optionFilterProp: 'label',
+              onSearch: (keyword) => lookup('quotes', keyword),
+            }}
+            onChange={(id) => {
+              const quote = quotes.find((q) => q.id === id);
+              if (quote)
+                form.setFieldsValue({
+                  customerId: quote.customerId,
+                  amount: quote.totalAmount,
+                  currency: quote.currency,
+                });
+            }}
+            options={quotes
+              .filter(
+                (q) => q.status === 'accepted' || q.id === editing?.quoteId,
+              )
+              .map((quote) => ({
+                label: `${quote.number} ${quote.name}`,
+                value: quote.id,
+              }))}
           />
         </Form.Item>
         <Form.Item
@@ -1644,7 +1816,18 @@ function CommerceFields({
         rules={[{ required: true }]}
       >
         <Select
-          showSearch
+          showSearch={{
+            optionFilterProp: 'label',
+            onSearch: (keyword) => lookup('contracts', keyword),
+          }}
+          disabled={Boolean(editing) || linkedContract}
+          onChange={(id) => {
+            const contract = contracts.find((c) => c.id === id);
+            form.setFieldValue(
+              'amount',
+              contract?.receivableCount === 0 ? contract.amount : undefined,
+            );
+          }}
           options={contracts.map((contract) => ({
             label: `${contract.number} ${contract.name}`,
             value: contract.id,
@@ -1690,7 +1873,9 @@ function CommerceFields({
 function CustomerSelect({
   customers,
   formatMessage,
+  lookup,
 }: {
+  lookup: Lookup;
   customers: readonly BusinessCustomerSummary[];
   formatMessage: FormatMessage;
 }) {
@@ -1701,7 +1886,10 @@ function CustomerSelect({
       rules={[{ required: true }]}
     >
       <Select
-        showSearch
+        showSearch={{
+          optionFilterProp: 'label',
+          onSearch: (keyword) => lookup('customers', keyword),
+        }}
         options={customers.map((customer) => ({
           label: customer.name,
           value: customer.id,
@@ -1711,18 +1899,45 @@ function CustomerSelect({
   );
 }
 
-function normalizeQuoteLines(value: unknown) {
+export function matchQuoteProduct(
+  line: Record<string, unknown>,
+  products: readonly BusinessProductSummary[],
+) {
+  const matches = products.filter(
+    (p) =>
+      p.status === 'active' &&
+      (line.productId
+        ? p.id === line.productId
+        : p.unit === line.unit &&
+          (line.productSku
+            ? p.sku === line.productSku
+            : p.name === line.productName)),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function normalizeQuoteLines(
+  value: unknown,
+  products: readonly BusinessProductSummary[],
+) {
   const rows = Array.isArray(value) ? value : [];
   return rows
     .map((row) => (typeof row === 'object' && row !== null ? row : {}))
     .map((row) => {
       const values = row as Record<string, unknown>;
+      const product = matchQuoteProduct(values, products);
+      if (!product)
+        throw new Error(
+          'Select an active catalog product for each quote line.',
+        );
       return {
+        productId: product.id,
+        productSku: product.sku,
         discountRate: optionalText(values, 'discountRate'),
-        productName: textValue(values, 'productName'),
+        productName: product.name,
         quantity: optionalText(values, 'quantity'),
         taxRate: optionalText(values, 'taxRate'),
-        unit: optionalText(values, 'unit'),
+        unit: product.unit,
         unitPrice: optionalText(values, 'unitPrice'),
       };
     })

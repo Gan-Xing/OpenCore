@@ -348,6 +348,9 @@ export class CollaborationTodoSummaryDto {
 }
 
 export class ApprovalLiteDto {
+  @ApiProperty({ required: false }) supplyOrderId?: string;
+  @ApiProperty({ required: false }) supplyStage?: string;
+
   @ApiProperty()
   id!: string;
 
@@ -369,8 +372,8 @@ export class ApprovalLiteDto {
   @ApiProperty({ required: false })
   businessId?: string;
 
-  @ApiProperty({ enum: ['pending', 'approved', 'rejected'] })
-  status!: 'pending' | 'approved' | 'rejected';
+  @ApiProperty({ enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
+  status!: 'pending' | 'approved' | 'rejected' | 'withdrawn';
 
   @ApiProperty({ required: false })
   comment?: string;
@@ -404,10 +407,10 @@ export class ApprovalLitePageDto {
 
 export class ApprovalLiteQueryDto extends PageQueryDto {
   @ApiProperty({
-    enum: ['pending', 'approved', 'rejected'],
+    enum: ['pending', 'approved', 'rejected', 'withdrawn'],
     required: false,
   })
-  status?: 'pending' | 'approved' | 'rejected';
+  status?: 'pending' | 'approved' | 'rejected' | 'withdrawn';
 
   @ApiProperty({ required: false })
   requester?: string;

@@ -1,3 +1,4 @@
+import { AuditOperation } from '@opencore/audit';
 import {
   Body,
   Controller,
@@ -230,6 +231,12 @@ export class CollaborationController {
   }
 
   @Patch('approvals/:id/approve')
+  @AuditOperation({
+    action: 'approve',
+    resource: 'collaboration.approval-lite',
+    resourceIdField: 'id',
+    redactBody: true,
+  })
   @ApiTags('Collaboration Approval Lite')
   @RequirePermission('collaboration:approval-lite:update')
   @ApiOkResponse({ type: ApprovalLiteDto })
@@ -241,6 +248,12 @@ export class CollaborationController {
   }
 
   @Patch('approvals/:id/reject')
+  @AuditOperation({
+    action: 'reject',
+    resource: 'collaboration.approval-lite',
+    resourceIdField: 'id',
+    redactBody: true,
+  })
   @ApiTags('Collaboration Approval Lite')
   @RequirePermission('collaboration:approval-lite:update')
   @ApiOkResponse({ type: ApprovalLiteDto })

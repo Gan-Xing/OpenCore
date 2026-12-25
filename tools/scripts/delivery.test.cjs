@@ -68,6 +68,8 @@ test('deployment reports the final failed smoke check exit status', () => {
   assert.equal(result.status, 42);
 });
 
+const emptyDestination = async () => undefined;
+
 async function snapshot(t, extra = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'opencore-delivery-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
@@ -81,7 +83,7 @@ async function snapshot(t, extra = {}) {
     metrics: () => data,
     dump: (file) =>
       require('node:fs').writeFileSync(file, Buffer.from('database archive')),
-    async assertEmpty() {},
+    assertEmpty: emptyDestination,
     restore() {
       this.restored = true;
     },
@@ -115,7 +117,7 @@ async function snapshot(t, extra = {}) {
 
 test('snapshot restores binary data, avatars, and exact decimal values', async (t) => {
   const { path, db, files, source, target } = await snapshot(t);
-  const result = await restore(path, db, files, 'runtime/', async () => {});
+  const result = await restore(path, db, files, 'runtime/', emptyDestination);
   assert.equal(db.restored, true);
   assert.deepEqual(target, source);
   assert.deepEqual(result.metrics, db.metrics());
@@ -134,7 +136,7 @@ for (const file of ['database.dump', 'objects/1']) {
     const { path, db, files, target } = await snapshot(t);
     await writeFile(join(path, file), 'truncated');
     await assert.rejects(
-      restore(path, db, files, 'runtime/', async () => {}),
+      restore(path, db, files, 'runtime/', emptyDestination),
       /checksum mismatch/,
     );
     assert.equal(db.restored, undefined);
@@ -144,16 +146,21 @@ for (const file of ['database.dump', 'objects/1']) {
 
 test('a non-empty destination or different object prefix cannot be overwritten', async (t) => {
   const { path, db, files, target } = await snapshot(t);
-  const empty = async () => {};
   const occupied = async () => {
     throw new Error('occupied');
   };
   await assert.rejects(
-    restore(path, db, files, 'elsewhere/', empty),
+    restore(path, db, files, 'elsewhere/', emptyDestination),
     /S3_PREFIX/,
   );
   await assert.rejects(
-    restore(path, { ...db, assertEmpty: occupied }, files, 'runtime/', empty),
+    restore(
+      path,
+      { ...db, assertEmpty: occupied },
+      files,
+      'runtime/',
+      emptyDestination,
+    ),
     /occupied/,
   );
   await assert.rejects(
@@ -162,7 +169,7 @@ test('a non-empty destination or different object prefix cannot be overwritten',
   );
   target.set('existing', Buffer.from('keep'));
   await assert.rejects(
-    restore(path, db, files, 'runtime/', empty),
+    restore(path, db, files, 'runtime/', emptyDestination),
     /empty bucket/,
   );
   assert.equal(db.restored, undefined);
@@ -174,7 +181,7 @@ test('failed remote object verification cleans up staged files before database i
   const { path, db, files, target } = await snapshot(t);
   files.checksum = async () => 'incorrect';
   await assert.rejects(
-    restore(path, db, files, 'runtime/', async () => {}),
+    restore(path, db, files, 'runtime/', emptyDestination),
     /checksum mismatch/,
   );
   assert.equal(db.restored, undefined);
@@ -185,7 +192,7 @@ test('post-restore balance drift prevents the installation being marked ready', 
   const { path, db, files } = await snapshot(t);
   db.metrics = () => ({ users: 2, totals: { USD: ['100.85', '25.26'] } });
   await assert.rejects(
-    restore(path, db, files, 'runtime/', async () => {}),
+    restore(path, db, files, 'runtime/', emptyDestination),
     /balances differ/,
   );
 });
@@ -232,7 +239,7 @@ test('original archives still restore on a version that collects Studio counters
   const { path, db, files } = await snapshot(t);
   const baseline = db.metrics();
   db.metrics = () => ({ ...baseline, studio });
-  const result = await restore(path, db, files, 'runtime/', async () => {});
+  const result = await restore(path, db, files, 'runtime/', emptyDestination);
   assert.deepEqual(result.metrics, baseline);
   assert.equal(db.restored, true);
 });
@@ -247,10 +254,67 @@ for (const key of Object.keys(studio)) {
         studio: { ...studio, [key]: studio[key] - 1 },
       });
       await assert.rejects(
-        restore(path, db, files, 'runtime/', async () => {}),
+        restore(path, db, files, 'runtime/', emptyDestination),
         /balances differ/,
       );
       assert.equal(db.restored, true);
     },
   );
+}
+
+const supply = {
+  suppliers: 2,
+  warehouses: 3,
+  stocks: 2,
+  stockFingerprint: 'd'.repeat(64),
+  movements: 6,
+  events: 12,
+  lines: 4,
+  reviews: 3,
+  pending: 1,
+  sales: 1,
+  purchases: 2,
+  receivedCny: '1000000000000000.03',
+  paidCny: '1000000000000000.02',
+  outstandingCny: '1.01',
+  refundCny: '1.00',
+};
+test('supply metrics include the warehouse, product, safety threshold and exact per-order balances', () => {
+  const calls = [];
+  const result = readMetrics((sql) => {
+    calls.push(sql);
+    if (calls.length === 1)
+      return JSON.stringify({ users: 2, studioSchema: 2, supplySchema: true });
+    if (sql.includes('FROM public."BusinessOrder"'))
+      return JSON.stringify(supply);
+    return JSON.stringify(studio);
+  });
+  assert.deepEqual(result, { users: 2, studio, supply });
+  assert.match(
+    calls[1],
+    /"tenantId","warehouseId","productId","onHand"::text,"minimum"::text,revision/,
+  );
+  assert.match(calls[1], /sum\(greatest\(paid-"receivedValue",0\)\)/);
+  assert.match(calls[1], /sum\(greatest\("receivedValue"-paid,0\)\)/);
+  assert.equal(calls.length, 3);
+});
+test('a pre-supply archive still compares Studio, files and account totals', async (t) => {
+  const { path, db, files } = await snapshot(t, { studio });
+  const baseline = db.metrics();
+  db.metrics = () => ({ ...baseline, supply });
+  assert.deepEqual(
+    (await restore(path, db, files, 'runtime/', emptyDestination)).metrics,
+    baseline,
+  );
+});
+for (const key of Object.keys(supply)) {
+  test('restore detects drift in supply ' + key, async (t) => {
+    const { path, db, files } = await snapshot(t, { studio, supply });
+    const base = db.metrics();
+    db.metrics = () => ({ ...base, supply: { ...supply, [key]: null } });
+    await assert.rejects(
+      restore(path, db, files, 'runtime/', emptyDestination),
+      /balances differ/,
+    );
+  });
 }

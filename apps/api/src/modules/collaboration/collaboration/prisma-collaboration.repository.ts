@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createApiErrorBody } from '@opencore/common';
+import { purchaseApprovalType } from '@opencore/contracts';
+import { decidePurchase } from '../../business/supply/supply-approval';
 import { getRequestContext } from '@opencore/core';
 import { PrismaService } from '@opencore/database';
 import type {
@@ -118,8 +120,34 @@ function visibleTodos({
 function visibleApprovals({
   tenantId,
   username,
+  userId,
+  permissions,
 }: Viewer): Prisma.CollaborationApprovalLiteWhereInput {
-  return { tenantId, OR: [{ approver: username }, { requester: username }] };
+  const manual = {
+    tenantId,
+    OR: [{ approver: username }, { requester: username }],
+  };
+  const ordinary = { ...manual, supplyOrderId: null };
+  if (!permissions.includes('business:procurement:read')) return ordinary;
+  // Supply approvals use immutable user ids, even if a login name changes.
+  return {
+    tenantId,
+    OR: [
+      ordinary,
+      {
+        supplyOrder: {
+          tenantId,
+          tenant: {
+            plan: {
+              enabled: true,
+              modules: { some: { moduleCode: 'business.supply' } },
+            },
+          },
+        },
+        OR: [{ supplyReviewerId: userId }, { supplyRequesterId: userId }],
+      },
+    ],
+  };
 }
 
 function handleConflict(error: unknown): never {
@@ -168,6 +196,8 @@ type TodoRow = {
 };
 
 type ApprovalRow = {
+  supplyOrderId?: string | null;
+  supplyStage?: string | null;
   id: string;
   tenantId: string;
   title: string;
@@ -626,6 +656,12 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
   ): Promise<ApprovalLiteRecord> {
     const viewer = await this.viewer();
     const { tenantId, username } = viewer;
+    if (
+      body.businessType === purchaseApprovalType ||
+      'supplyOrderId' in body ||
+      'supplyStage' in body
+    )
+      throw collaborationForbidden();
     const [approver] = await this.members(tenantId, [body.approver]);
     const approval = await this.prisma.collaborationApprovalLite.create({
       data: {
@@ -667,6 +703,11 @@ export class PrismaCollaborationRepository extends CollaborationRepository {
   ): Promise<ApprovalLiteRecord> {
     const viewer = await this.viewer();
     const existing = await this.findApproval(id, viewer);
+    if (existing.supplyOrderId) {
+      return toApprovalRecord(
+        await decidePurchase(this.prisma, id, status, body.comment),
+      );
+    }
     if (existing.approver !== viewer.username) throw collaborationForbidden();
     assertPending(existing.status, 'Approval Lite request');
     const approval = await this.prisma.collaborationApprovalLite
@@ -814,6 +855,8 @@ function toApprovalRecord(row: ApprovalRow): ApprovalLiteRecord {
     approver: row.approver,
     businessType: row.businessType ?? undefined,
     businessId: row.businessId ?? undefined,
+    supplyOrderId: row.supplyOrderId ?? undefined,
+    supplyStage: row.supplyStage ?? undefined,
     status: normalizeApprovalStatus(row.status),
     comment: row.comment ?? undefined,
     timeline: normalizeTimeline(row.timeline),
@@ -880,7 +923,7 @@ function normalizeTodoStatus(value: string): TodoRecord['status'] {
 }
 
 function normalizeApprovalStatus(value: string): ApprovalLiteRecord['status'] {
-  return ['pending', 'approved', 'rejected'].includes(value)
+  return ['pending', 'approved', 'rejected', 'withdrawn'].includes(value)
     ? (value as ApprovalLiteRecord['status'])
     : 'pending';
 }
