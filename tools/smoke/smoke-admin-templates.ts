@@ -159,7 +159,29 @@ async function verifyCompanies(a: TemplateActors, session: BrowserSession) {
   await record(staff, equipmentValues);
   const supervisor = (await session(a.reviewer)).page;
   await openApp(supervisor, 'equipment');
+  await supervisor.setViewportSize({ width: 390, height: 844 });
+  const card = by(supervisor, 'record-card');
+  await card.getByText(equipmentValues.serial, { exact: true }).waitFor();
+  await card.evaluate((element) =>
+    element.scrollIntoView({ block: 'center', behavior: 'instant' }),
+  );
+  assert.ok((await card.innerText()).includes(equipmentValues.name));
+  assert.ok(
+    await card.evaluate((record) => {
+      const box = record.getBoundingClientRect();
+      return (
+        record.scrollWidth <= record.clientWidth + 1 &&
+        box.left >= 0 &&
+        box.right <= window.innerWidth &&
+        box.top >= 0 &&
+        box.bottom <= window.innerHeight
+      );
+    }),
+    'A phone must show record identity, status and review actions without lateral scrolling',
+  );
+  await picture(supervisor, 'templates-phone-approval');
   await action(supervisor, 'approve', '甲厂验收通过');
+  await supervisor.setViewportSize({ width: 1440, height: 990 });
   await staff.reload();
   await by(staff, 'records')
     .getByText('已通过', { exact: true })
@@ -226,7 +248,26 @@ async function verifyCompanies(a: TemplateActors, session: BrowserSession) {
     .getByText('已通过', { exact: true })
     .first()
     .waitFor();
+  await by(target, 'show-columns').waitFor();
+  const summary = by(target, 'records');
+  assert.equal(await summary.getAttribute('data-view'), 'summary');
+  assert.ok(
+    await summary.evaluate((table) =>
+      Array.from(table.querySelectorAll('.ant-table-content')).every(
+        (el) => el.scrollWidth <= el.clientWidth + 1,
+      ),
+    ),
+    'Default columns fit the record panel',
+  );
   await picture(target, 'templates-second-company');
+  await click(target, 'show-columns');
+  await summary.getByText('试产三线', { exact: true }).waitFor();
+  assert.equal(await summary.getAttribute('data-view'), 'all');
+  await click(target, 'show-columns');
+  await summary
+    .getByText('试产三线', { exact: true })
+    .waitFor({ state: 'hidden' });
+  assert.equal(await summary.getAttribute('data-view'), 'summary');
   const installed = (await studio.catalog(second.token)).modules[0];
   assert.equal(installed.definition.scope, 'own');
   assert.equal(installed.definition.steps[0].approverId, a.lead.id);

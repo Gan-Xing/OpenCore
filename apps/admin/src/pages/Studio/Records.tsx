@@ -1,5 +1,6 @@
 import {
   BarChartOutlined,
+  TableOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -25,9 +26,10 @@ import {
   Popconfirm,
   Select,
   Table,
+  type TableColumnsType,
   Typography,
 } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { studio, token } from './client';
 import { type StudioText, useStudioText } from './messages';
 import {
@@ -38,6 +40,7 @@ import {
   Review,
   ReviewStatus,
 } from './RecordDialogs';
+import { recordLayout } from './record-layout';
 import { Report } from './Report';
 import { LoadFailure, useResource } from './resource';
 import { Sheets } from './Sheets';
@@ -207,6 +210,17 @@ export function Records({ module, catalog }: Props) {
   const { lg } = Grid.useBreakpoint();
   const [dialog, open] = useState<Dialog>();
   const [showReport, setReport] = useState(false);
+  const [allColumns, expand] = useState(false);
+  const [width, measure] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!panel.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) measure(Math.floor(entry.contentRect.width));
+    });
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
   const [removing, setRemoving] = useState<string>();
   const [query, search] = useState<StudioQuery>({ page: 1, pageSize: 20 });
   const { fields, steps, scope } = module.definition;
@@ -318,11 +332,13 @@ export function Records({ module, catalog }: Props) {
     );
   };
   // Keep the approval state beside the record identifier even on wide forms.
+  const layout = recordLayout(width, fields, hasApproval);
+  const view = allColumns ? 'all' : layout.mode;
   const fieldColumns = fields.map((f, i) => ({
     key: `field-${f.key}`,
     title: f.label,
     ellipsis: true,
-    width: i === 0 ? 158 : f.kind === 'number' ? 120 : 140,
+    width: layout.sizes[i],
     render: (_: unknown, row: StudioRecord) =>
       i === 0 ? (
         <Button
@@ -338,9 +354,75 @@ export function Records({ module, catalog }: Props) {
         display(row.values[f.key], t)
       ),
   }));
+  const columns: TableColumnsType<StudioRecord> =
+    view === 'stacked'
+      ? [
+          {
+            key: 'summary',
+            render: (_, row) => (
+              <Flex vertical gap="small" data-testid="studio-record-card">
+                {fields.slice(0, 2).map((f) => (
+                  <div key={f.key} className={styles.wrap}>
+                    <Typography.Text type="secondary">
+                      {f.label}{' '}
+                    </Typography.Text>
+                    <strong>{display(row.values[f.key], t)}</strong>
+                  </div>
+                ))}
+                {hasApproval && <ReviewStatus row={row} catalog={catalog} />}
+                <Typography.Text type="secondary" className={styles.wrap}>
+                  {t('createdBy')} {person(catalog, row, row.createdBy, t)}
+                </Typography.Text>
+                {operations(row)}
+              </Flex>
+            ),
+          },
+        ]
+      : [
+          fieldColumns[0],
+          ...(hasApproval
+            ? [
+                {
+                  key: 'status',
+                  title: t('status'),
+                  width: layout.status,
+                  render: (_: unknown, row: StudioRecord) => (
+                    <ReviewStatus row={row} catalog={catalog} />
+                  ),
+                },
+              ]
+            : []),
+          ...fieldColumns.slice(1, view === 'all' ? undefined : layout.count),
+          ...(view === 'all'
+            ? [
+                {
+                  key: 'creator',
+                  title: t('createdBy'),
+                  width: layout.creator,
+                  ellipsis: true,
+                  render: (_: unknown, row: StudioRecord) =>
+                    person(catalog, row, row.createdBy, t),
+                },
+                {
+                  key: 'updated',
+                  title: t('updatedAt'),
+                  width: layout.updated,
+                  render: (_: unknown, row: StudioRecord) =>
+                    new Date(row.updatedAt).toLocaleString(locale),
+                },
+              ]
+            : []),
+          {
+            key: 'actions',
+            title: t('actions'),
+            width: layout.actions,
+            fixed: view === 'all' && lg ? 'right' : undefined,
+            render: (_, row) => operations(row),
+          },
+        ];
   return (
     <>
-      <Flex vertical gap="middle">
+      <Flex vertical ref={panel} gap="middle">
         <Flex wrap justify="space-between" align="center" gap="small">
           <Flex wrap align="center" gap="small">
             <Typography.Text strong>
@@ -354,6 +436,18 @@ export function Records({ module, catalog }: Props) {
               icon={<ReloadOutlined />}
               onClick={() => reload()}
             />
+            {layout.mode !== 'all' && (
+              <Button
+                type="text"
+                size="small"
+                icon={<TableOutlined />}
+                data-testid="studio-show-columns"
+                aria-pressed={allColumns}
+                onClick={() => expand((value) => !value)}
+              >
+                {t(allColumns ? 'compactList' : 'allColumns')}
+              </Button>
+            )}
           </Flex>
           <Flex wrap align="center" gap="small">
             <Button
@@ -399,7 +493,8 @@ export function Records({ module, catalog }: Props) {
             loading={loading}
             rowKey="id"
             dataSource={data?.items ?? []}
-            scroll={{ x: 'max-content' }}
+            scroll={view === 'all' ? { x: 'max-content' } : undefined}
+            tableLayout={view === 'all' ? undefined : 'fixed'}
             locale={{
               emptyText: (
                 <Empty
@@ -422,43 +517,9 @@ export function Records({ module, catalog }: Props) {
                   pageSize,
                 }),
             }}
-            columns={[
-              ...fieldColumns.slice(0, 1),
-              ...(hasApproval
-                ? [
-                    {
-                      key: 'status',
-                      title: t('status'),
-                      width: 155,
-                      render: (_: unknown, row: StudioRecord) => (
-                        <ReviewStatus row={row} catalog={catalog} />
-                      ),
-                    },
-                  ]
-                : []),
-              ...fieldColumns.slice(1),
-              {
-                key: 'creator',
-                title: t('createdBy'),
-                width: 145,
-                ellipsis: true,
-                render: (_, row) => person(catalog, row, row.createdBy, t),
-              },
-              {
-                key: 'updated',
-                title: t('updatedAt'),
-                width: 190,
-                render: (_, row) =>
-                  new Date(row.updatedAt).toLocaleString(locale),
-              },
-              {
-                key: 'actions',
-                title: t('actions'),
-                width: hasApproval ? 186 : 162,
-                fixed: lg ? 'right' : undefined,
-                render: (_, row) => operations(row),
-              },
-            ]}
+            columns={columns}
+            showHeader={view !== 'stacked'}
+            data-view={view}
           />
         )}
       </Flex>

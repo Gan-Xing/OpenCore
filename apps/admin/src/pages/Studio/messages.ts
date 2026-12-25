@@ -104,6 +104,8 @@ const labels = {
   dataScope: ['可访问的记录', 'Visible records'],
   own: ['本人创建及指派给我的审批', 'My records and assigned reviews'],
   all: ['本公司的授权记录', 'Authorized records in this company'],
+  allColumns: ['显示全部列', 'All columns'],
+  compactList: ['精简列表', 'Compact list'],
   newRow: ['新增记录', 'Add record'],
   createdBy: ['创建人', 'Created by'],
   me: ['我', 'Me'],
