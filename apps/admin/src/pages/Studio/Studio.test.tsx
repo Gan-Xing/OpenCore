@@ -14,7 +14,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, message } from 'antd';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioPageView from './index';
@@ -54,6 +54,14 @@ const mocks = vi.hoisted(() => ({
   search: '',
   locale: 'en-US',
 }));
+// Static notifications create a separate React root that outlives cleanup().
+vi.mock('antd', async (importOriginal) => {
+  const antd = await importOriginal<typeof import('antd')>();
+  return {
+    ...antd,
+    message: { ...antd.message, success: vi.fn(), error: vi.fn() },
+  };
+});
 vi.mock('@umijs/max', () => ({
   useIntl: () => ({ locale: mocks.locale }),
   useAccess: () => mocks.access,
@@ -649,5 +657,8 @@ describe('Business studio', { timeout: 30000 }, () => {
         commit: true,
       }),
     );
+    await waitFor(() => expect(query('import-confirm')).toBeNull());
+    expect(message.success).toHaveBeenCalledWith('Imported records · 1');
+    expect(studio.list).toHaveBeenCalledTimes(2);
   });
 });
