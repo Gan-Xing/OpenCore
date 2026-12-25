@@ -5,8 +5,8 @@ const labels = {
   catalog: ['业务模块', 'Modules'],
   newModule: ['新建模块', 'New module'],
   design: ['设计模块', 'Design'],
-  importModule: ['导入定义', 'Import definition'],
-  exportModule: ['导出定义', 'Export definition'],
+  importModule: ['导入本地定义', 'Import local definition'],
+  exportModule: ['导出本地定义', 'Export local definition'],
   invalidJson: [
     '请上传有效的模块定义 JSON 文件（不超过 1 MiB）。',
     'Upload a valid module definition JSON file up to 1 MiB.',

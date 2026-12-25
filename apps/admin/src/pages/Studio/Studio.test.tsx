@@ -1,3 +1,4 @@
+import { createStudioTemplate } from '@opencore/sdk';
 import type {
   StudioCatalog,
   StudioDefinition,
@@ -22,6 +23,11 @@ import { blankDefinition } from './workspace';
 const mocks = vi.hoisted(() => ({
   studio: {
     catalog: vi.fn(),
+    templates: vi.fn(),
+    installTemplate: vi.fn(),
+    importTemplate: vi.fn(),
+    publishTemplate: vi.fn(),
+    upgradeTemplate: vi.fn(),
     list: vi.fn(),
     lifecycle: vi.fn(),
     versions: vi.fn(),
@@ -174,6 +180,8 @@ describe('Business studio', { timeout: 30000 }, () => {
     });
     for (const button of [
       'new',
+      'templates',
+      'template-create',
       'edit',
       'row-new',
       'row-edit',
@@ -185,6 +193,170 @@ describe('Business studio', { timeout: 30000 }, () => {
     ])
       expect(query(button)).toBeNull();
     expect(id('report')).toBeEnabled();
+  });
+  it('publishes the selected module as a new private template edition after review', async () => {
+    const template = createStudioTemplate(definition, asset.code, 2);
+    studio.templates.mockResolvedValue([
+      { source: 'company', template, versions: [2, 1] },
+    ]);
+    studio.publishTemplate.mockResolvedValue({
+      source: 'company',
+      template: { ...template, version: 3 },
+    });
+    render(<StudioPageView />);
+    fireEvent.click(await shown('template-create'));
+    const save = await shown('template-publish-confirm');
+    expect(studio.publishTemplate).not.toHaveBeenCalled();
+    expect(id('template-publish-code')).toHaveValue('asset');
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(studio.publishTemplate).toHaveBeenCalledWith('test-token', 'm', {
+        revision: 7,
+        code: 'asset',
+        previousVersion: 2,
+      }),
+    );
+    expect(studio.save).not.toHaveBeenCalled();
+    expect(studio.lifecycle).not.toHaveBeenCalled();
+  });
+  it('retries library loading and requires explicit local bindings before installation', async () => {
+    const template = createStudioTemplate(definition, asset.code, 1);
+    studio.templates
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue([{ source: 'builtin', template, versions: [1] }]);
+    render(<StudioPageView />);
+    fireEvent.click(await shown('templates'));
+    fireEvent.click(await shownText('Retry'));
+    fireEvent.click(await shown('template-install-builtin-asset'));
+    expect(await shown('template-apply')).toBeDisabled();
+    expect(id('template-code')).toHaveValue('asset_2');
+    expect(
+      await shownText(
+        'First grant a company role Studio read, create and update permissions.',
+      ),
+    ).toBeDefined();
+    expect(studio.installTemplate).not.toHaveBeenCalled();
+  });
+  it('rejects duplicate imported editions before submitting the file', async () => {
+    const template = createStudioTemplate(definition, asset.code, 1);
+    studio.templates.mockResolvedValue([
+      { source: 'company', template, versions: [1] },
+    ]);
+    render(<StudioPageView />);
+    fireEvent.click(await shown('templates'));
+    const file = await shown('template-file');
+    fireEvent.change(file, {
+      target: {
+        files: [{ size: 128, text: async () => JSON.stringify(template) }],
+      },
+    });
+    expect(await shown('template-import-confirm')).toBeDisabled();
+    expect(studio.importTemplate).not.toHaveBeenCalled();
+  });
+  it('shows constraints and aggregation details when reviewing a file without importing it', async () => {
+    const template = createStudioTemplate(
+      {
+        ...definition,
+        fields: [
+          { ...definition.fields[0], unique: true },
+          { ...definition.fields[1], min: 0, max: 200 },
+          {
+            kind: 'select',
+            label: 'Area',
+            key: 'area',
+            options: ['East', 'West'],
+          },
+        ],
+      },
+      'review_asset',
+      1,
+    );
+    studio.templates.mockResolvedValue([]);
+    render(<StudioPageView />);
+    fireEvent.click(await shown('templates'));
+    fireEvent.change(await shown('template-file'), {
+      target: {
+        files: [{ size: 1024, text: async () => JSON.stringify(template) }],
+      },
+    });
+    expect(await shown('template-import-confirm')).toBeEnabled();
+    expect(screen.getByText('Short text · Required · Unique')).toBeDefined();
+    expect(screen.getByText('Number · ≥ 0 · ≤ 200')).toBeDefined();
+    expect(screen.getByText('Dropdown · East / West')).toBeDefined();
+    expect(
+      screen.getByText('Group by Equipment code · Sum field Cost'),
+    ).toBeDefined();
+    expect(studio.importTemplate).not.toHaveBeenCalled();
+  });
+  it('blocks an upgrade when a previously authorized contributor has lost write permission', async () => {
+    const template = createStudioTemplate(definition, asset.code, 1);
+    const local = {
+      ...definition,
+      readRoles: ['staff'],
+      writeRoles: ['staff'],
+    };
+    studio.templates.mockResolvedValue([
+      {
+        source: 'company',
+        template: { ...template, version: 2 },
+        versions: [2, 1],
+      },
+    ]);
+    studio.catalog.mockResolvedValue({
+      ...catalog,
+      modules: [
+        {
+          ...asset,
+          template: { source: 'company', template },
+          definition: local,
+        },
+      ],
+      roles: [{ code: 'staff', name: 'Staff', canRead: true, canWrite: false }],
+      approvers: [{ id: 'lead', name: 'Sam', manager: true, roles: [] }],
+    });
+    render(<StudioPageView />);
+    expect(await shownText('Module v3')).toBeDefined();
+    fireEvent.click(await shown('templates'));
+    fireEvent.click(await shown('template-upgrade-asset'));
+    expect(await shown('template-apply')).toBeDisabled();
+    expect(
+      await shownText(
+        'Check the module’s reader and contributor roles in the designer first.',
+      ),
+    ).toBeDefined();
+    expect(studio.upgradeTemplate).not.toHaveBeenCalled();
+  });
+  it('shows an upgrade conflict before submitting any mutation', async () => {
+    const template = createStudioTemplate(definition, asset.code, 1);
+    const changed = (label: string) => ({
+      ...definition,
+      fields: [{ ...definition.fields[0], label }, definition.fields[1]],
+    });
+    studio.templates.mockResolvedValue([
+      {
+        source: 'company',
+        template: createStudioTemplate(changed('Vendor number'), asset.code, 2),
+        versions: [2, 1],
+      },
+    ]);
+    studio.catalog.mockResolvedValue({
+      ...catalog,
+      modules: [
+        {
+          ...asset,
+          template: { source: 'company', template },
+          definition: changed('Local number'),
+        },
+      ],
+    });
+    render(<StudioPageView />);
+    fireEvent.click(await shown('templates'));
+    fireEvent.click(await shown('template-upgrade-asset'));
+    expect(
+      await screen.findByText(/changes conflict at fields.serial/),
+    ).toBeDefined();
+    expect(query('template-apply')).toBeNull();
+    expect(studio.upgradeTemplate).not.toHaveBeenCalled();
   });
   it('leaves inactive data offline and requires confirmation with the current revision before publication', async () => {
     studio.catalog.mockResolvedValueOnce({

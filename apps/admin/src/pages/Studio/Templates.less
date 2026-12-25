@@ -1,0 +1,105 @@
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 316px), 1fr));
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  :global(.ant-card-body) {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: 1;
+    min-width: 0;
+  }
+}
+.title {
+  min-width: 0;
+  flex: 1;
+  strong {
+    font-weight: 600;
+    font-size: 16px;
+  }
+  small {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+  }
+}
+.summary {
+  min-height: 44px;
+}
+.icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+  border-radius: 12px;
+}
+.tools {
+  margin-top: auto;
+}
+.local {
+  display: grid;
+  padding-top: 12px;
+  gap: 8px;
+  border-top: 1px solid var(--tpl-divider);
+}
+.columns {
+  display: grid;
+  gap: 0 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.heading {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  display: block;
+}
+.detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  :global(.ant-form-item) {
+    margin-bottom: 16px;
+  }
+  :global(.ant-descriptions-item-content) {
+    min-width: 0;
+  }
+  :global(.ant-form-item-label) > label {
+    white-space: normal;
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+  :global(.ant-tag) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+@media (max-width: 620px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tile :global(.ant-card-body) {
+    padding: 16px;
+  }
+  .detail :global(.ant-radio-wrapper) {
+    display: flex;
+  }
+  .summary {
+    min-height: auto;
+  }
+}

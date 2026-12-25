@@ -31,6 +31,25 @@ type Route = [
 ];
 const matrix: Route[] = [
   ['catalog', 'GET', 'catalog'],
+  ['navigation', 'GET', 'navigation'],
+  ['templates', 'GET', 'templates', 'manage'],
+  [
+    'publishTemplate',
+    'POST',
+    'modules/:moduleId/templates',
+    'manage',
+    'moduleId',
+  ],
+  ['importTemplate', 'POST', 'templates/import', 'manage'],
+  ['exportTemplate', 'POST', 'templates/export', 'manage'],
+  ['installTemplate', 'POST', 'templates/install', 'manage'],
+  [
+    'upgradeTemplate',
+    'POST',
+    'modules/:moduleId/upgrade',
+    'manage',
+    'moduleId',
+  ],
   ['save', 'POST', 'modules', 'manage'],
   ['versions', 'GET', modulePath + '/versions', 'manage'],
   ['lifecycle', 'POST', modulePath + '/lifecycle', 'manage', 'moduleId'],

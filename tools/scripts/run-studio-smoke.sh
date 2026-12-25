@@ -14,8 +14,12 @@ if [[ "${NODE_ENV:-development}" == production || "${OPENCORE_STUDIO_DISPOSABLE:
   exit 2
 fi
 pnpm smoke:typed:check
-for suite in studio openforge-studio admin-studio; do
+suites=(studio openforge-studio admin-studio studio-templates admin-templates)
+if [[ "${1:-}" == templates ]]; then
+  suites=(studio-templates admin-templates)
+fi
+for suite in "${suites[@]}"; do
   echo "==> smoke:$suite"
   TS_NODE_TRANSPILE_ONLY=true pnpm "smoke:$suite"
 done
-echo 'Business Studio acceptance passed (API, generated modules, browser).'
+echo "Business Studio acceptance passed: ${suites[*]}"

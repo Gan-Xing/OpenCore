@@ -1,5 +1,9 @@
 import type { SdkRequest } from './rbac-client';
-import { createStudioClient, type StudioDefinition } from './index';
+import {
+  createStudioClient,
+  createStudioTemplate,
+  type StudioDefinition,
+} from './index';
 
 const definition: StudioDefinition = {
   code: 'assets',
@@ -28,6 +32,43 @@ function setup() {
 }
 
 describe('Studio SDK', () => {
+  it('uses authenticated endpoints for library editions, navigation and template operations', async () => {
+    const { client, calls } = setup();
+    const ref = { source: 'company' as const, code: 'equipment', version: 2 };
+    const publish = { revision: 4, code: ref.code, previousVersion: 1 };
+    const file = createStudioTemplate(definition, ref.code, ref.version);
+    const bindings = {
+      readRoles: ['maker'],
+      writeRoles: ['maker'],
+      approverIds: [],
+      dependencies: [],
+    };
+    const install = {
+      ref,
+      bindings,
+      code: 'local',
+      name: 'Local assets',
+      scope: 'own' as const,
+    };
+    const upgrade = { revision: 3, ref, approverIds: [], dependencies: [] };
+    await client.templates(token);
+    await client.navigation(token);
+    await client.publishTemplate(token, moduleId, publish);
+    await client.importTemplate(token, file);
+    await client.exportTemplate(token, ref);
+    await client.installTemplate(token, install);
+    await client.upgradeTemplate(token, moduleId, upgrade);
+    const post = (body: unknown) => ({ token, method: 'POST', body });
+    expect(calls).toEqual([
+      ['/tools/studio/templates', { token }],
+      ['/tools/studio/navigation', { token }],
+      [modulePath + '/templates', post(publish)],
+      ['/tools/studio/templates/import', post(file)],
+      ['/tools/studio/templates/export', post(ref)],
+      ['/tools/studio/templates/install', post(install)],
+      [modulePath + '/upgrade', post(upgrade)],
+    ]);
+  });
   it('sends the catalog, draft and versions through authenticated module endpoints', async () => {
     const { client, calls } = setup();
     await client.catalog(token);

@@ -72,6 +72,103 @@ export class StudioDefinitionDto {
   scope!: 'all' | 'own';
 }
 
+export class StudioTemplateStepDto {
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ required: false, type: StudioConditionDto })
+  condition?: StudioConditionDto;
+}
+export class StudioTemplateDefinitionDto {
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ type: String, required: false })
+  description?: string;
+  @ApiProperty({ type: StudioFieldDto, isArray: true })
+  fields!: StudioFieldDto[];
+  @ApiProperty({ type: StudioTemplateStepDto, isArray: true })
+  steps!: StudioTemplateStepDto[];
+  @ApiProperty({ type: StudioReportDto, isArray: true })
+  reports!: StudioReportDto[];
+  @ApiProperty({ type: String, isArray: true })
+  dependencies!: string[];
+  @ApiProperty({ enum: ['own', 'all'] })
+  scope!: 'own' | 'all';
+}
+export class StudioTemplateFileDto {
+  @ApiProperty({ enum: ['opencore.studio/v1'] })
+  format!: 'opencore.studio/v1';
+  @ApiProperty({ type: Number, minimum: 1 })
+  version!: number;
+  @ApiProperty({ type: StudioTemplateDefinitionDto })
+  definition!: StudioTemplateDefinitionDto;
+}
+export class StudioTemplateRefDto {
+  @ApiProperty({ enum: ['company', 'builtin'] })
+  source!: 'company' | 'builtin';
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: Number, minimum: 1 })
+  version!: number;
+}
+export class StudioTemplateItemDto {
+  @ApiProperty({ enum: ['company', 'builtin'] })
+  source!: 'company' | 'builtin';
+  @ApiProperty({ type: StudioTemplateFileDto })
+  template!: StudioTemplateFileDto;
+}
+export class StudioTemplateListingDto extends StudioTemplateItemDto {
+  @ApiProperty({ type: Number, isArray: true })
+  versions!: number[];
+}
+export class StudioPublishTemplateDto {
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: Number, minimum: 0 })
+  previousVersion!: number;
+}
+export class StudioBindingsDto {
+  @ApiProperty({ type: String, isArray: true })
+  readRoles!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  writeRoles!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  approverIds!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  dependencies!: string[];
+}
+export class StudioInstallTemplateDto {
+  @ApiProperty({ type: StudioTemplateRefDto })
+  ref!: StudioTemplateRefDto;
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ enum: ['own', 'all'] })
+  scope!: 'own' | 'all';
+  @ApiProperty({ type: StudioBindingsDto })
+  bindings!: StudioBindingsDto;
+}
+export class StudioUpgradeTemplateDto {
+  @ApiProperty({ type: Number })
+  revision!: number;
+  @ApiProperty({ type: StudioTemplateRefDto })
+  ref!: StudioTemplateRefDto;
+  @ApiProperty({ type: String, isArray: true })
+  approverIds!: string[];
+  @ApiProperty({ type: String, isArray: true })
+  dependencies!: string[];
+}
+export class StudioNavigationItemDto {
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  name!: string;
+}
+
 export class StudioModuleDto {
   @ApiProperty({ type: String })
   id!: string;
@@ -91,6 +188,8 @@ export class StudioModuleDto {
   draft?: StudioDefinitionDto;
   @ApiProperty({ type: Boolean })
   canWrite!: boolean;
+  @ApiProperty({ type: StudioTemplateItemDto, required: false })
+  template?: StudioTemplateItemDto;
 }
 
 export class StudioVersionDto {
@@ -100,6 +199,8 @@ export class StudioVersionDto {
   publishedAt!: string;
   @ApiProperty({ type: String })
   publishedBy!: string;
+  @ApiProperty({ type: StudioTemplateRefDto, required: false })
+  template?: StudioTemplateRefDto;
   @ApiProperty({ type: StudioDefinitionDto })
   definition!: StudioDefinitionDto;
 }
@@ -111,7 +212,18 @@ export class StudioPersonDto {
   name!: string;
 }
 
+export class StudioApproverDto extends StudioPersonDto {
+  @ApiProperty({ type: String, isArray: true })
+  roles!: string[];
+  @ApiProperty({ type: Boolean })
+  manager!: boolean;
+}
+
 export class StudioRoleDto {
+  @ApiProperty({ type: Boolean, required: false })
+  canRead?: boolean;
+  @ApiProperty({ type: Boolean, required: false })
+  canWrite?: boolean;
   @ApiProperty({ type: String })
   code!: string;
   @ApiProperty({ type: String })
@@ -119,6 +231,8 @@ export class StudioRoleDto {
 }
 
 export class StudioCatalogDto {
+  @ApiProperty({ type: StudioApproverDto, required: false, isArray: true })
+  approvers?: StudioApproverDto[];
   @ApiProperty({ type: String })
   userId!: string;
   @ApiProperty({ type: StudioPersonDto, isArray: true })

@@ -28,6 +28,13 @@ import type {
   StudioUpdateRow,
   StudioValues,
   StudioVersion,
+  StudioInstallTemplate,
+  StudioTemplateFile,
+  StudioTemplateItem,
+  StudioTemplateRef,
+  StudioUpgradeTemplate,
+  StudioPublishTemplate,
+  StudioNavigationItem,
 } from '@opencore/contracts';
 import {
   actor,
@@ -53,6 +60,9 @@ import {
 } from './studio-rules';
 import { importSheet, exportSheet, summarize } from './studio-sheets';
 
+import { studioTemplateRef, parseStudioTemplateRef } from '@opencore/contracts';
+import { studioDirectory, checkReferences } from './studio-directory';
+import * as templates from './studio-library';
 import { recordsFor, assertUpgrade, existingCheck } from './studio-scan';
 function json(value: object): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
@@ -72,6 +82,9 @@ function moduleView(row: ModuleRow, user: Actor): StudioModule {
     version: row.version,
     updatedAt: row.updatedAt.toISOString(),
     definition,
+    ...(user.manager && row.template
+      ? { template: row.template as unknown as StudioTemplateItem }
+      : {}),
     canWrite: row.status === 'enabled' && canEdit(user, definition),
     ...(user.manager && row.draft ? { draft: parseDefinition(row.draft) } : {}),
   };
@@ -170,73 +183,6 @@ async function checkUnique(
     invalid('A unique field has a duplicate value.', '唯一字段存在重复值。');
 }
 
-async function checkReferences(
-  tx: Tx,
-  tenantId: string,
-  definition: StudioDefinition,
-) {
-  const roles = [
-    ...new Set([...definition.readRoles, ...definition.writeRoles]),
-  ];
-  if (
-    roles.length &&
-    (await tx.role.count({
-      where: { tenantId, enabled: true, code: { in: roles } },
-    })) !== roles.length
-  )
-    invalid(
-      'Choose active roles from this company.',
-      '请选择当前企业的有效角色。',
-    );
-  const ids = [...new Set(definition.steps.map((step) => step.approverId))];
-  if (ids.length) {
-    const members = await tx.tenantMembership.findMany({
-      where: {
-        tenantId,
-        status: 'active',
-        user: { enabled: true },
-        userId: { in: ids },
-      },
-      select: {
-        roles: {
-          where: { tenantId, role: { tenantId, enabled: true } },
-          select: {
-            role: {
-              select: {
-                code: true,
-                permissions: {
-                  select: { permission: { select: { code: true } } },
-                },
-              },
-            },
-          },
-        },
-      },
-    });
-    if (
-      members.length !== ids.length ||
-      members.some((m) => {
-        const perms = new Set(
-          m.roles.flatMap((r) =>
-            r.role.permissions.map((p) => p.permission.code),
-          ),
-        );
-        return (
-          !perms.has('tool:studio:read') ||
-          !perms.has('tool:studio:assign') ||
-          (!perms.has('tool:studio:manage') &&
-            definition.readRoles.length > 0 &&
-            !m.roles.some((r) => definition.readRoles.includes(r.role.code)))
-        );
-      })
-    )
-      invalid(
-        'Choose active company approvers with read and approval access.',
-        '审批人须为本企业在职成员，并拥有当前模块读取和审批权限。',
-      );
-  }
-}
-
 @Injectable()
 export class StudioService {
   constructor(private readonly prisma: PrismaService) {}
@@ -286,37 +232,90 @@ export class StudioService {
         },
         orderBy: { code: 'asc' },
       });
-      const people = u.manager
-        ? await tx.tenantMembership.findMany({
-            where: {
-              tenantId: u.tenantId,
-              status: 'active',
-              user: { enabled: true },
-            },
-            select: {
-              user: { select: { id: true, displayName: true, username: true } },
-            },
-            orderBy: { user: { displayName: 'asc' } },
-          })
-        : [];
-      const roles = u.manager
-        ? await tx.role.findMany({
-            where: { tenantId: u.tenantId, enabled: true },
-            select: { code: true, name: true },
-            orderBy: { code: 'asc' },
-          })
-        : [];
+      const directory = u.manager
+        ? await studioDirectory(tx, u.tenantId)
+        : { people: [], roles: [] };
       return {
         userId: u.id,
-        roles,
-        people: people.map(({ user }) => ({
-          id: user.id,
-          name: user.displayName + ' (' + user.username + ')',
-        })),
+        ...directory,
         modules: modules
           .filter((m) => canRead(u, definitionOf(m)))
           .map((m) => moduleView(m, u)),
       };
+    });
+  }
+
+  navigation(): Promise<StudioNavigationItem[]> {
+    return this.run(false, async (tx, u) => {
+      const rows = await tx.studioModule.findMany({
+        where: {
+          tenantId: u.tenantId,
+          status: 'enabled',
+          template: { not: Prisma.DbNull },
+        },
+        select: { published: true },
+        orderBy: { code: 'asc' },
+      });
+      return rows.flatMap((row) => {
+        const def = parseDefinition(row.published);
+        return canRead(u, def) ? [{ code: def.code, name: def.name }] : [];
+      });
+    });
+  }
+
+  templates() {
+    return this.run(false, async (tx, u) => {
+      if (!u.manager) forbidden();
+      return templates.library(tx, u.tenantId);
+    });
+  }
+
+  publishTemplate(moduleId: string, body: StudioPublishTemplate) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      const row = await this.findModule(tx, u, moduleId, true);
+      return templates.publishTemplate(tx, u, row, body);
+    });
+  }
+
+  importTemplate(body: StudioTemplateFile) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      return templates.importTemplate(tx, u, body);
+    });
+  }
+
+  exportTemplate(ref: StudioTemplateRef) {
+    return this.run(false, async (tx, u) => {
+      if (!u.manager) forbidden();
+      return (await templates.resolveTemplate(tx, u.tenantId, ref, true))
+        .template;
+    });
+  }
+
+  installTemplate(body: StudioInstallTemplate) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      const { row, definition, item } = await templates.prepareInstall(
+        tx,
+        u,
+        body,
+      );
+      return this.applyLifecycle(tx, u, row, 'publish', definition, item);
+    });
+  }
+
+  upgradeTemplate(moduleId: string, body: StudioUpgradeTemplate) {
+    return this.run(true, async (tx, u) => {
+      if (!u.manager) forbidden();
+      const module = await this.findModule(tx, u, moduleId, true);
+      const { row, definition, item } = await templates.prepareUpgrade(
+        tx,
+        u,
+        module,
+        body,
+      );
+      return this.applyLifecycle(tx, u, row, 'publish', definition, item);
     });
   }
 
@@ -357,6 +356,7 @@ export class StudioService {
         version: v.version,
         publishedAt: v.publishedAt.toISOString(),
         publishedBy: v.publishedBy,
+        ...(v.template && { template: parseStudioTemplateRef(v.template) }),
         definition: parseDefinition(v.definition),
       }));
     });
@@ -372,50 +372,67 @@ export class StudioService {
       if (publishing && !row.draft)
         invalid('Save a draft before publishing.', '请先保存草稿。');
       const def = publishing ? parseDefinition(row.draft) : definitionOf(row);
-      const others = await tx.studioModule.findMany({
-        where: { tenantId: u.tenantId, id: { not: id }, version: { gt: 0 } },
-      });
-      const status = assertLifecycle(
-        row.status as StudioModule['status'],
-        body.action,
-        def,
-        others.map((m) => ({
-          status: m.status as StudioModule['status'],
-          definition: definitionOf(m),
-        })),
-      );
-      if (status === 'enabled' || publishing)
-        await checkReferences(tx, u.tenantId, def);
-      if (publishing) {
-        if (row.published) {
-          await assertUpgrade(tx, row, definitionOf(row), def);
-        }
-        await tx.studioVersion.create({
-          data: {
-            tenantId: u.tenantId,
-            moduleId: id,
-            version: row.version + 1,
-            definition: json(def),
-            publishedBy: u.id,
-          },
-        });
+      return this.applyLifecycle(tx, u, row, body.action, def);
+    });
+  }
+
+  // Template install and upgrade share the normal publication path, including
+  // the tenant lock, live reference checks, compatibility scan and history.
+  private async applyLifecycle(
+    tx: Tx,
+    u: Actor,
+    row: ModuleRow,
+    action: StudioLifecycle,
+    def: StudioDefinition,
+    item?: StudioTemplateItem,
+  ) {
+    const id = row.id;
+    const publishing = action === 'publish';
+    const others = await tx.studioModule.findMany({
+      where: { tenantId: u.tenantId, id: { not: id }, version: { gt: 0 } },
+    });
+    const status = assertLifecycle(
+      row.status as StudioModule['status'],
+      action,
+      def,
+      others.map((m) => ({
+        status: m.status as StudioModule['status'],
+        definition: definitionOf(m),
+      })),
+    );
+    if (status === 'enabled' || publishing)
+      await checkReferences(tx, u.tenantId, def, !!item);
+    if (publishing) {
+      if (row.published) {
+        await assertUpgrade(tx, row, definitionOf(row), def);
       }
-      const saved = await tx.studioModule.update({
-        where: { tenantId_id: { tenantId: u.tenantId, id } },
+      await tx.studioVersion.create({
         data: {
-          status,
-          revision: { increment: 1 },
-          ...(publishing
-            ? {
-                draft: Prisma.DbNull,
-                published: json(def),
-                version: row.version + 1,
-              }
-            : {}),
+          tenantId: u.tenantId,
+          moduleId: id,
+          version: row.version + 1,
+          definition: json(def),
+          publishedBy: u.id,
+          ...(item && { template: json(studioTemplateRef(item)) }),
         },
       });
-      return moduleView(saved, u);
+    }
+    const saved = await tx.studioModule.update({
+      where: { tenantId_id: { tenantId: u.tenantId, id } },
+      data: {
+        status,
+        ...(item && { template: json(item) }),
+        revision: { increment: 1 },
+        ...(publishing
+          ? {
+              draft: Prisma.DbNull,
+              published: json(def),
+              version: row.version + 1,
+            }
+          : {}),
+      },
     });
+    return moduleView(saved, u);
   }
 
   private async findModule(

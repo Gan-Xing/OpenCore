@@ -18,6 +18,7 @@ import { NoticeBell } from './RightContent/NoticeBell';
 /**
  * 业务组件
  */
+export { StudioMenu } from './RightContent/StudioMenu';
 export { default as ArticleListContent } from './ArticleListContent';
 export { default as AvatarList } from './AvatarList';
 export {

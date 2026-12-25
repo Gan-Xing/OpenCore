@@ -29,6 +29,93 @@ export class StudioController {
     return this.service.catalog();
   }
 
+  @Get('navigation')
+  @RequirePermission('tool:studio:read')
+  @ApiOkResponse({ type: dto.StudioNavigationItemDto, isArray: true })
+  navigation() {
+    return this.service.navigation();
+  }
+
+  @Get('templates')
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @ApiOkResponse({ type: dto.StudioTemplateListingDto, isArray: true })
+  templates() {
+    return this.service.templates();
+  }
+
+  @Post('modules/:moduleId/templates')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'publishTemplate',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioTemplateItemDto })
+  publishTemplate(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.StudioPublishTemplateDto,
+  ) {
+    return this.service.publishTemplate(moduleId, body);
+  }
+
+  @Post('templates/import')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'importTemplate',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: dto.StudioTemplateItemDto })
+  importTemplate(@Body() body: dto.StudioTemplateFileDto) {
+    return this.service.importTemplate(body);
+  }
+
+  @Post('templates/export')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'exportTemplate',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: dto.StudioTemplateFileDto })
+  exportTemplate(@Body() body: dto.StudioTemplateRefDto) {
+    return this.service.exportTemplate(body);
+  }
+
+  @Post('templates/install')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'installTemplate',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: dto.StudioModuleDto })
+  installTemplate(@Body() body: dto.StudioInstallTemplateDto) {
+    return this.service.installTemplate(body);
+  }
+
+  @Post('modules/:moduleId/upgrade')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'upgradeTemplate',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: dto.StudioModuleDto })
+  upgradeTemplate(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.StudioUpgradeTemplateDto,
+  ) {
+    return this.service.upgradeTemplate(moduleId, body);
+  }
+
   @Post('modules')
   @HttpCode(200)
   @RequirePermission('tool:studio:read', 'tool:studio:manage')

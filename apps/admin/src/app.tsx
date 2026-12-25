@@ -16,6 +16,7 @@ import {
   NoticeBell,
   OfflineBanner,
   TenantSwitcher,
+  StudioMenu,
   VersionDropdown,
 } from '@/components';
 import { DemoBanner } from '@/components/DemoBanner';
@@ -154,6 +155,17 @@ export const layout: RunTimeLayoutConfig = ({
         initialState?.permissions.includes('core:dashboard:read') && (
           <DocLink key="doc" />
         ),
+        initialState?.currentUser &&
+          initialState.permissions.includes('tool:studio:read') && (
+            <StudioMenu
+              key={JSON.stringify([
+                'studio',
+                initialState.currentUser.id,
+                initialState.currentUser.activeTenant?.id,
+                initialState.currentUser.activeMembership?.id,
+              ])}
+            />
+          ),
         <NoticeBell key="notice" />,
         <TenantSwitcher key="tenant" />,
         <VersionDropdown key="version" />,
