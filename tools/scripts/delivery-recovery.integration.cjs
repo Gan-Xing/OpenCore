@@ -5,23 +5,29 @@ const { spawn, execFileSync } = require('node:child_process');
 const { createHash, randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const { cpSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { resolve, join } = require('node:path');
+const { basename, isAbsolute, resolve, join } = require('node:path');
 const { parseEnv } = require('node:util');
 const { Client } = require('pg');
 const { probeExtensions } = require('./distribution/extensions.cjs');
 const { postgres, preflightDelivery } = require('./delivery.cjs');
+const { assertHealthResponse } = require('../../packages/sdk/src/health.cjs');
 
-const checkContent = Buffer.from('OpenCore restore check\n');
+const checkContent = Buffer.from([0, 255, 128, 0, 1, 2, 3, 10, 13]);
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 const api = resolve('dist/apps/api/main.js');
 const tool = join(__dirname, 'delivery.cjs');
 
 function testEnv(file, index) {
   const settings = parseEnv(readFileSync(file, 'utf8'));
-  for (const key of ['DATABASE_URL', 'S3_ENDPOINT', 'REDIS_URL']) {
+  const local = settings.FILE_STORAGE_DRIVER === 'local';
+  assert.ok(local || settings.FILE_STORAGE_DRIVER === 's3');
+  const targets = ['DATABASE_URL', 'REDIS_URL'];
+  if (!local || settings.S3_ENDPOINT) targets.push('S3_ENDPOINT');
+  for (const key of targets) {
     const url = new URL(settings[key]);
     assert.ok(
-      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname),
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+        !url.searchParams.has('host'),
       'Use isolated local services.',
     );
   }
@@ -29,7 +35,11 @@ function testEnv(file, index) {
     new URL(settings.DATABASE_URL).pathname,
     /^\/opencore_rehearsal_[a-z0-9_]+$/,
   );
-  assert.match(settings.S3_BUCKET, /^opencore-rehearsal-[a-z0-9-]+$/);
+  if (local) {
+    const root = settings.FILE_STORAGE_LOCAL_ROOT;
+    assert.ok(root && isAbsolute(root) && resolve(root) === root);
+    assert.match(basename(root), /^opencore-rehearsal-[a-z0-9-]+$/);
+  } else assert.match(settings.S3_BUCKET, /^opencore-rehearsal-[a-z0-9-]+$/);
   return {
     ...process.env,
     ...settings,
@@ -711,6 +721,8 @@ async function runWithApi(env, savedId, finish = false) {
         signal: AbortSignal.timeout(20000),
       });
       assert.ok(response.ok, path + ' returned ' + response.status);
+      if (path === '/health/ready')
+        return assertHealthResponse(response, 'ready');
       if (path.endsWith('/download'))
         return Buffer.from(await response.arrayBuffer());
       const document = await response.json();
@@ -755,8 +767,8 @@ async function runWithApi(env, savedId, finish = false) {
       savedId ||
       (
         await request('/api/core/files/upload', login.accessToken, {
-          originalName: 'delivery.txt',
-          mimeType: 'text/plain',
+          originalName: 'delivery.bin',
+          mimeType: 'application/octet-stream',
           uploadedBy: login.user.username,
           contentBase64: checkContent.toString('base64'),
           checksum: sha256(checkContent),
@@ -824,7 +836,13 @@ async function main() {
   const source = testEnv(sourceFile, 0);
   const target = testEnv(targetFile, 1);
   assert.notEqual(source.DATABASE_URL, target.DATABASE_URL);
-  assert.notEqual(source.S3_BUCKET, target.S3_BUCKET);
+  assert.equal(source.FILE_STORAGE_DRIVER, target.FILE_STORAGE_DRIVER);
+  if (source.FILE_STORAGE_DRIVER === 'local') {
+    assert.notEqual(
+      source.FILE_STORAGE_LOCAL_ROOT,
+      target.FILE_STORAGE_LOCAL_ROOT,
+    );
+  } else assert.notEqual(source.S3_BUCKET, target.S3_BUCKET);
   assert.notEqual(source.REDIS_URL, target.REDIS_URL);
   const auth = {
     BOOTSTRAP_ADMIN_USERNAME: 'deliveryowner',
@@ -918,6 +936,11 @@ async function main() {
   await addBalances(source);
   const original = snapshot('backup', source);
   assert.equal(original.objects, 1);
+  assert.equal(original.driver, source.FILE_STORAGE_DRIVER);
+  if (original.driver === 'local') {
+    assert.equal(original.references.matched, 1);
+    assert.equal(original.references.unresolved, 0);
+  }
   assert.deepEqual(original.metrics.studio, {
     templateVersions: 1,
     modules: 2,
@@ -964,6 +987,7 @@ async function main() {
   assert.deepEqual(snapshot('verify', source).metrics, original.metrics);
   injectMigrationFailure(source, directory);
   const recovered = snapshot('restore', target);
+  assert.deepEqual(recovered.references, original.references);
   assert.deepEqual(recovered.metrics, original.metrics);
   await withDatabase(target, async (db) => {
     assert.equal((await probeExtensions(db)).active, 1);

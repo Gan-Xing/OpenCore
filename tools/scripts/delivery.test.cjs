@@ -2,7 +2,18 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { spawnSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
-const { mkdtemp, readFile, writeFile, rm } = require('node:fs/promises');
+const {
+  mkdtemp,
+  mkdir,
+  stat,
+  readFile,
+  readdir,
+  writeFile,
+  rm,
+  symlink,
+  link,
+  unlink,
+} = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { Readable } = require('node:stream');
@@ -12,6 +23,7 @@ const {
   verify,
   digest,
   readMetrics,
+  storage,
 } = require('./delivery.cjs');
 
 test('Prisma CLI ignores local demo settings in delivery and production', async (t) => {
@@ -421,4 +433,210 @@ test('older backups without subscription or archive counters remain recoverable'
     (await restore(path, db, files, 'runtime/', emptyDestination)).metrics,
     baseline,
   );
+});
+
+async function localFixture(t) {
+  const folder = await mkdtemp(join(tmpdir(), 'opencore-local-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const dir = join(folder, 'snapshot');
+  const source = join(folder, 'data');
+  const target = join(folder, 'restored');
+  const key = 'site/tenant/t/file-assets/report.bin';
+  const avatar = 'runtime/user-avatars/owner/image.png';
+  const bytes = Buffer.from([0, 9, 245, 128, 255]);
+  await mkdir(join(source, 'site/tenant/t/file-assets'), { recursive: true });
+  await mkdir(join(source, 'runtime/user-avatars/owner'), { recursive: true });
+  await mkdir(target);
+  await writeFile(join(source, key), bytes);
+  await writeFile(join(source, avatar), Buffer.from([2, 4, 8]));
+  const hash = await digest(Readable.from([bytes]));
+  const references = [
+    [avatar, 3, null, 'avatar'],
+    [key, bytes.length, 'sha256:' + hash, 'file'],
+    ['site/metadata.txt', 12, null, 'file'],
+  ];
+  const db = {
+    metrics: () => ({ files: 2 }),
+    localReferences: () => references,
+    assertEmpty: emptyDestination,
+    dump: (file) =>
+      require('node:fs').writeFileSync(file, 'dump', { mode: 0o600 }),
+    restore() {
+      this.restored = true;
+    },
+  };
+  const forRoot = (root) =>
+    storage({ FILE_STORAGE_DRIVER: 'local', FILE_STORAGE_LOCAL_ROOT: root });
+  const input = forRoot(source);
+  const output = forRoot(target);
+  return {
+    dir,
+    source,
+    target,
+    folder,
+    key,
+    avatar,
+    bytes,
+    db,
+    references,
+    forRoot,
+    input,
+    output,
+    save: () => backup(dir, db, input, 'site/'),
+    recover: () => restore(dir, db, output, 'site/', emptyDestination),
+  };
+}
+
+test('local archives include binary files and avatars, flag metadata-only rows and restore privately', async (t) => {
+  const s = await localFixture(t);
+  const saved = await s.save();
+  assert.equal(saved.version, 2);
+  assert.equal(saved.driver, 'local');
+  assert.equal(saved.references.matched, 2);
+  assert.equal(saved.references.unresolved, 1);
+  assert.deepEqual((await verify(s.dir)).references, saved.references);
+  assert.equal((await stat(s.dir)).mode & 0o077, 0);
+  assert.equal((await stat(join(s.dir, 'manifest.json'))).mode & 0o077, 0);
+  await s.recover();
+  assert.ok(s.db.restored);
+  for (const key of [s.key, s.avatar]) {
+    const file = join(s.target, key);
+    assert.deepEqual(await readFile(file), await readFile(join(s.source, key)));
+    assert.equal((await stat(file)).mode & 0o077, 0);
+  }
+  await assert.rejects(s.recover(), /empty local/);
+});
+test('local storage rejects broad, overlapping, linked and occupied paths before import', async (t) => {
+  const s = await localFixture(t);
+  assert.throws(() => s.forRoot('/'), /dedicated/);
+  await assert.rejects(
+    backup(join(s.source, 'copy'), s.db, s.input, 'site/'),
+    /separate/,
+  );
+  await symlink(s.source, join(s.folder, 'alias'));
+  await assert.rejects(
+    backup(join(s.folder, 'alias', 'copy'), s.db, s.input, 'site/'),
+    /without links/,
+  );
+  await s.save();
+  await assert.rejects(
+    restore(s.dir, s.db, {}, 'site/', emptyDestination),
+    /FILE_STORAGE_DRIVER/,
+  );
+  await assert.rejects(
+    restore(
+      s.dir,
+      s.db,
+      s.forRoot(join(s.dir, 'objects')),
+      'site/',
+      emptyDestination,
+    ),
+    /separate/,
+  );
+  const outside = join(s.folder, 'outside');
+  await mkdir(outside);
+  await symlink(outside, join(s.target, 'site'));
+  await assert.rejects(s.recover(), /empty local/);
+  assert.equal(s.db.restored, undefined);
+  assert.deepEqual(await readdir(outside), []);
+});
+test('a v1 S3 snapshot cannot be restored to a local directory', async (t) => {
+  const s = await localFixture(t);
+  const { path } = await snapshot(t);
+  await assert.rejects(
+    restore(path, s.db, s.output, 'runtime/', emptyDestination),
+    /FILE_STORAGE_DRIVER/,
+  );
+  assert.deepEqual(await readdir(s.target), []);
+});
+for (const [name, linkFile] of [
+  ['symlink', symlink],
+  ['hard link', link],
+]) {
+  test('snapshot rejects ' + name + ' instead of following it', async (t) => {
+    const s = await localFixture(t);
+    const outside = join(s.folder, 'outside');
+    await writeFile(outside, 'unrelated');
+    await linkFile(outside, join(s.source, 'copy'));
+    await assert.rejects(s.save(), /without links/);
+    await assert.rejects(stat(join(s.dir, 'manifest.json')), {
+      code: 'ENOENT',
+    });
+  });
+}
+test('local key and inventory validation finishes before any file or database write', async (t) => {
+  const s = await localFixture(t);
+  const manifest = await s.save();
+  const file = join(s.dir, 'manifest.json');
+  for (const key of [
+    '../escape',
+    '/absolute',
+    'c:\\windows',
+    'a/./b',
+    'a//b',
+    'a/..',
+    s.avatar,
+    s.avatar + '/nested',
+  ]) {
+    const bad = structuredClone(manifest);
+    bad.objects[1].key = key;
+    await writeFile(file, JSON.stringify(bad));
+    await assert.rejects(s.recover(), /Unsafe|duplicate|Conflicting/);
+  }
+  await writeFile(
+    file,
+    JSON.stringify({ ...manifest, objects: manifest.objects.slice(1) }),
+  );
+  await assert.rejects(s.recover(), /inventory/);
+  const renamed = structuredClone(manifest);
+  renamed.objects[1].key = 'site/different.bin';
+  await writeFile(file, JSON.stringify(renamed));
+  await assert.rejects(s.recover(), /inventory checksum/);
+  assert.equal(s.db.restored, undefined);
+  assert.deepEqual(await readdir(s.target), []);
+});
+for (const scenario of [
+  'missing file',
+  'missing avatar',
+  'size mismatch',
+  'wrong digest',
+  'in-flight change',
+]) {
+  test('local archive refuses ' + scenario, async (t) => {
+    const s = await localFixture(t);
+    if (scenario === 'missing file') await unlink(join(s.source, s.key));
+    if (scenario === 'missing avatar') await unlink(join(s.source, s.avatar));
+    if (scenario === 'size mismatch') s.references[1][1]++;
+    if (scenario === 'wrong digest') s.references[1][2] = 'a'.repeat(64);
+    if (scenario === 'in-flight change') {
+      const download = s.input.download;
+      s.input.download = async (key, file) => {
+        await download(key, file);
+        if (key === s.key)
+          await writeFile(join(s.source, s.key), Buffer.alloc(s.bytes.length));
+      };
+    }
+    await assert.rejects(s.save(), /missing|mismatch|changed/);
+    await assert.rejects(stat(join(s.dir, 'manifest.json')), {
+      code: 'ENOENT',
+    });
+  });
+}
+test('local recovery verifies every byte and removes staged files on failure before database import', async (t) => {
+  const s = await localFixture(t);
+  await s.save();
+  const checksum = s.output.checksum;
+  s.output.checksum = (key) =>
+    key === s.key ? 'not the source checksum' : checksum(key);
+  await assert.rejects(s.recover(), /checksum mismatch/);
+  assert.deepEqual(await readdir(s.target), []);
+  assert.equal(s.db.restored, undefined);
+});
+test('changed local references after import keep the target offline and retain its files', async (t) => {
+  const s = await localFixture(t);
+  await s.save();
+  s.references[2][0] = 'changed.txt';
+  await assert.rejects(s.recover(), /references differ/);
+  assert.equal(s.db.restored, true);
+  assert.deepEqual(await readFile(join(s.target, s.key)), s.bytes);
 });

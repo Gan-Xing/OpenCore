@@ -11,6 +11,7 @@ const {
 const {
   lstat,
   mkdir,
+  readdir,
   readFile,
   rename,
   writeFile,
@@ -21,6 +22,11 @@ const { pipeline } = require('node:stream/promises');
 const { isDeepStrictEqual } = require('node:util');
 const Redis = require('ioredis');
 const { Client: PgClient } = require('pg');
+const {
+  localStorage,
+  assertLocalKey,
+  auditLocalReferences,
+} = require('./delivery-local.cjs');
 const { Client } = createRequire(
   resolve(__dirname, '../../packages/file/package.json'),
 )('minio');
@@ -193,6 +199,7 @@ function postgres(env) {
     try {
       return execFileSync(executable, options, {
         env: { ...env, ...settings },
+        maxBuffer: 64 * 1024 * 1024,
         encoding: 'utf8',
         stdio: [input, output, 'pipe'],
       });
@@ -216,6 +223,19 @@ function postgres(env) {
   }
   return {
     metrics: () => readMetrics(query),
+    // File registration can be metadata-only. Avatars always have a body.
+    // Neither names nor identifiers are printed to the operator log.
+    localReferences() {
+      const rows = query(`
+        SELECT json_build_array(key, size, checksum, kind)::text FROM (
+          SELECT "storageKey" AS key, "sizeBytes" AS size, checksum, 'file' AS kind
+          FROM public."FileAsset"
+          UNION ALL
+          SELECT "avatarStorageKey", "avatarSizeBytes", NULL, 'avatar'
+          FROM public."User" WHERE "avatarStorageKey" IS NOT NULL
+        ) AS objects ORDER BY key COLLATE "C", kind COLLATE "C", size, checksum COLLATE "C"`);
+      return rows ? rows.split('\n').map((row) => JSON.parse(row)) : [];
+    },
     async assertEmpty() {
       if (
         query(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
@@ -276,8 +296,9 @@ function postgres(env) {
 }
 
 function storage(env) {
+  if (env.FILE_STORAGE_DRIVER === 'local') return localStorage(env);
   if (env.FILE_STORAGE_DRIVER !== 's3') {
-    throw new Error('This snapshot command requires FILE_STORAGE_DRIVER=s3.');
+    throw new Error('Set FILE_STORAGE_DRIVER to local or s3 for a snapshot.');
   }
   const endpoint = new URL(required(env, 'S3_ENDPOINT'));
   if (
@@ -396,11 +417,12 @@ async function preflightDelivery(env, mode) {
   }
   if (installing) {
     await requireFreshRedis(redis);
-    await requireEmptyBucket(files);
+    await requireEmptyStorage(files);
   }
 }
 
-async function requireEmptyBucket(files) {
+async function requireEmptyStorage(files) {
+  if (files.driver === 'local') return files.assertEmpty();
   for await (const key of files.list()) {
     if (key) throw new Error('Use a dedicated empty bucket.');
   }
@@ -411,25 +433,69 @@ function objectPath(dir, index) {
   return join(dir, 'objects', String(index));
 }
 
+// Per-file checksums alone would miss a renamed key or reordered references.
+function inventoryDigest(objects) {
+  const hash = createHash('sha256');
+  for (const { key, size, sha256 } of objects) {
+    hash.update(JSON.stringify([key, size, sha256]) + '\n');
+  }
+  return hash.digest('hex');
+}
+
 async function backup(dir, db, files, prefix) {
+  const local = files.driver === 'local';
+  if (local) await files.separate(dir);
   await mkdir(dir, { mode: 0o700 });
   await mkdir(join(dir, 'objects'), { mode: 0o700 });
   const metrics = db.metrics();
+  const references = local ? db.localReferences() : undefined;
   const dump = join(dir, 'database.dump');
   db.dump(dump);
   const objects = [];
   for await (const key of files.list()) {
     const path = objectPath(dir, objects.length);
     const metadata = await files.download(key, path);
-    objects.push({ key, metadata, sha256: await fileDigest(path) });
+    objects.push({
+      key,
+      metadata,
+      sha256: await fileDigest(path),
+      ...(local ? { size: (await lstat(path)).size } : {}),
+    });
   }
-  if (!isDeepStrictEqual(metrics, db.metrics())) {
+  if (local) {
+    // A metadata-only or same-length rewrite need not change SQL counts.
+    let index = 0;
+    for await (const key of files.list()) {
+      const entry = objects[index++];
+      if (key !== entry?.key || (await files.checksum(key)) !== entry.sha256)
+        throw new Error(
+          'Local attachments changed during backup. Stop writers and retry.',
+        );
+    }
+    if (index !== objects.length)
+      throw new Error(
+        'Local attachments changed during backup. Stop writers and retry.',
+      );
+  }
+  if (
+    !isDeepStrictEqual(metrics, db.metrics()) ||
+    (local && !isDeepStrictEqual(references, db.localReferences()))
+  ) {
     throw new Error(
       'The data changed during backup. Stop writers and retry with a new path.',
     );
   }
   const manifest = {
-    version: 1,
+    // Older restore tools only understand dedicated S3 buckets. Do not let
+    // them mistake a local filesystem archive for a v1 bucket snapshot.
+    ...(local
+      ? {
+          version: 2,
+          driver: 'local',
+          inventorySha256: inventoryDigest(objects),
+          references: auditLocalReferences(references, objects),
+        }
+      : { version: 1 }),
     created: new Date().toISOString(),
     prefix,
     databaseSha256: await fileDigest(dump),
@@ -446,11 +512,13 @@ async function backup(dir, db, files, prefix) {
 }
 
 async function verify(dir) {
-  const manifest = JSON.parse(
-    await readFile(join(dir, 'manifest.json'), 'utf8'),
-  );
+  const file = join(dir, 'manifest.json');
+  if (!(await lstat(dir)).isDirectory() || !(await lstat(file)).isFile())
+    throw new Error('Expected a real snapshot directory and manifest file.');
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  const local = manifest.version === 2 && manifest.driver === 'local';
   if (
-    manifest.version !== 1 ||
+    (!local && !(manifest.version === 1 && manifest.driver === undefined)) ||
     typeof manifest.prefix !== 'string' ||
     !manifest.metrics ||
     !Array.isArray(manifest.objects) ||
@@ -459,30 +527,59 @@ async function verify(dir) {
     throw new Error('Invalid or unsupported snapshot.');
   }
   if (
+    local &&
+    (![manifest.references?.matched, manifest.references?.unresolved].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+      !/^[a-f0-9]{64}$/.test(manifest.references?.fingerprint) ||
+      (await readdir(join(dir, 'objects'))).length !== manifest.objects.length)
+  )
+    throw new Error('Incomplete local attachment inventory.');
+  if (
     (await fileDigest(join(dir, 'database.dump'))) !== manifest.databaseSha256
   ) {
     throw new Error('Database checksum mismatch.');
   }
   const seen = new Set();
   for (const [index, entry] of manifest.objects.entries()) {
-    if (typeof entry.key !== 'string' || !entry.key || seen.has(entry.key)) {
+    if (typeof entry?.key !== 'string' || !entry.key || seen.has(entry.key)) {
       throw new Error('Invalid or duplicate object key.');
+    }
+    if (local) {
+      assertLocalKey(entry.key);
+      if ((await lstat(objectPath(dir, index))).size !== entry.size)
+        throw new Error(`Attachment ${index} size or checksum mismatch.`);
     }
     seen.add(entry.key);
     if ((await fileDigest(objectPath(dir, index))) !== entry.sha256) {
       throw new Error(`Attachment ${index} checksum mismatch.`);
     }
   }
+  if (local) {
+    for (const key of seen) {
+      const parts = key.split('/');
+      while (parts.length > 1) {
+        parts.pop();
+        if (seen.has(parts.join('/')))
+          throw new Error('Conflicting local object paths.');
+      }
+    }
+    if (inventoryDigest(manifest.objects) !== manifest.inventorySha256)
+      throw new Error('Local attachment inventory checksum mismatch.');
+  }
   return manifest;
 }
 
 async function restore(dir, db, files, prefix, checkRedis) {
   const manifest = await verify(dir);
+  if ((manifest.driver ?? 's3') !== (files.driver ?? 's3'))
+    throw new Error('FILE_STORAGE_DRIVER must match the source installation.');
+  if (files.driver === 'local') await files.separate(dir);
   if (manifest.prefix !== prefix)
     throw new Error('S3_PREFIX must match the source installation.');
   await db.assertEmpty();
   await checkRedis();
-  await requireEmptyBucket(files);
+  await requireEmptyStorage(files);
 
   const uploaded = [];
   try {
@@ -502,6 +599,16 @@ async function restore(dir, db, files, prefix, checkRedis) {
   // connection can leave its outcome unknown; never delete objects after this point.
   db.restore(join(dir, 'database.dump'));
   const actual = { ...db.metrics() };
+  if (
+    files.driver === 'local' &&
+    !isDeepStrictEqual(
+      manifest.references,
+      auditLocalReferences(db.localReferences(), manifest.objects),
+    )
+  )
+    throw new Error(
+      'Restored local file references differ. Keep the destination offline.',
+    );
   // Original v1 archives predate Studio counters, even when the database
   // already included those tables. Check every counter recorded at backup.
   if (!Object.hasOwn(manifest.metrics, 'studio')) delete actual.studio;
@@ -540,9 +647,18 @@ async function main() {
       );
     }
   }
+  if (manifest.references?.unresolved) {
+    console.error(
+      'Warning: file registrations without local content (metadata-only or missing): ' +
+        manifest.references.unresolved +
+        '. Review these before use.',
+    );
+  }
   console.log(
     JSON.stringify({
       action,
+      driver: manifest.driver ?? 's3',
+      references: manifest.references,
       objects: manifest.objects.length,
       metrics: manifest.metrics,
     }),
