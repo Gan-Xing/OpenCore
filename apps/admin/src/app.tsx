@@ -5,6 +5,7 @@ import type { RequestConfig, RunTimeLayoutConfig } from '@umijs/max';
 import { getIntl, Helmet, history, Link } from '@umijs/max';
 import { ConfigProvider } from 'antd';
 import dayjs from 'dayjs';
+import duration from 'dayjs/plugin/duration';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import React from 'react';
 import {
@@ -37,6 +38,7 @@ import useShadcnTheme from '@/theme/shadcnTheme';
 import defaultSettings from '../config/defaultSettings';
 import { errorConfig } from './requestErrorConfig';
 
+dayjs.extend(duration);
 dayjs.extend(relativeTime);
 
 const isDev = process.env.NODE_ENV === 'development';
