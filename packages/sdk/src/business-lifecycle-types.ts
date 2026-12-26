@@ -188,9 +188,10 @@ export type BusinessLifecycleEventQueryRequest = PageRequest & {
   actor?: string;
 };
 
-export type BusinessLifecycleExportQueryRequest = PageRequest & {
-  resource: 'customers' | 'events' | 'pool';
-};
+export type BusinessLifecycleExportQueryRequest =
+  | ({ resource: 'customers' } & BusinessLifecycleCustomerQueryRequest)
+  | ({ resource: 'pool' } & BusinessPoolEntryQueryRequest)
+  | ({ resource: 'events' } & BusinessLifecycleEventQueryRequest);
 
 export type EnterBusinessPoolRequest = {
   targetType: BusinessPoolTargetType;

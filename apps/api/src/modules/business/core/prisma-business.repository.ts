@@ -1,4 +1,5 @@
 import { lockBusinessWrites, protectCustomer } from '../trading-constraints';
+import { BUSINESS_EXPORT_RESOURCES } from './business.dto';
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { createApiErrorBody } from '@opencore/common';
@@ -132,46 +133,23 @@ export class PrismaBusinessRepository extends BusinessRepository {
       archivedAt: null,
       status: { not: 'archived' },
     };
-    const activeCustomerWhere = {
-      tenantId,
-      archivedAt: null,
-      status: { not: 'archived' },
-    };
-    const activeCustomerRelationWhere = {
-      archivedAt: null,
-      status: { not: 'archived' },
-    };
     const activeOpportunityWhere = {
       tenantId,
       archivedAt: null,
-      customer: activeCustomerRelationWhere,
+      customer: { archivedAt: null, status: { not: 'archived' } },
     };
+    const canReadCore =
+      getRequestContext()?.actorPermissionCodes?.includes('business:core:read');
     const [
       leads,
-      customers,
-      contacts,
       opportunities,
-      openTasks,
-      overdueTasks,
       openPipeline,
       leadsByStatus,
-      customersByLevel,
       opportunitiesByStage,
+      core,
     ] = await Promise.all([
       this.prisma.salesLead.count({ where: activeLeadWhere }),
-      this.prisma.businessCustomer.count({ where: activeCustomerWhere }),
-      this.prisma.businessContact.count({
-        where: {
-          tenantId,
-          archivedAt: null,
-          customer: activeCustomerRelationWhere,
-        },
-      }),
       this.prisma.salesOpportunity.count({ where: activeOpportunityWhere }),
-      this.prisma.businessTask.count({ where: { tenantId, status: 'open' } }),
-      this.prisma.businessTask.count({
-        where: { tenantId, status: 'open', dueAt: { lt: new Date() } },
-      }),
       this.prisma.salesOpportunity.aggregate({
         _sum: { amount: true },
         where: {
@@ -184,34 +162,23 @@ export class PrismaBusinessRepository extends BusinessRepository {
         _count: { _all: true },
         where: activeLeadWhere,
       }),
-      this.prisma.businessCustomer.groupBy({
-        by: ['level'],
-        _count: { _all: true },
-        where: activeCustomerWhere,
-      }),
       this.prisma.salesOpportunity.groupBy({
         by: ['stage'],
         _count: { _all: true },
         where: activeOpportunityWhere,
       }),
+      canReadCore ? this.coreSummary(tenantId) : undefined,
     ]);
 
     return {
+      ...core,
       leads,
-      customers,
-      contacts,
       opportunities,
-      openTasks,
-      overdueTasks,
       openPipelineAmount: (
         openPipeline._sum.amount ?? new Prisma.Decimal(0)
       ).toFixed(2),
       leadsByStatus: leadsByStatus.map((row) => ({
         key: row.status,
-        count: row._count._all,
-      })),
-      customersByLevel: customersByLevel.map((row) => ({
-        key: row.level,
         count: row._count._all,
       })),
       opportunitiesByStage: opportunitiesByStage.map((row) => ({
@@ -221,14 +188,93 @@ export class PrismaBusinessRepository extends BusinessRepository {
     };
   }
 
+  private async coreSummary(tenantId: string) {
+    const active = { archivedAt: null, status: { not: 'archived' } };
+    const customer = { tenantId, ...active };
+    const tasks = { tenantId, status: 'open' };
+    const [customers, contacts, openTasks, overdueTasks, customersByLevel] =
+      await Promise.all([
+        this.prisma.businessCustomer.count({ where: customer }),
+        this.prisma.businessContact.count({
+          where: { tenantId, archivedAt: null, customer: active },
+        }),
+        this.prisma.businessTask.count({ where: tasks }),
+        this.prisma.businessTask.count({
+          where: { ...tasks, dueAt: { lt: new Date() } },
+        }),
+        this.prisma.businessCustomer.groupBy({
+          by: ['level'],
+          _count: { _all: true },
+          where: customer,
+        }),
+      ]);
+    return {
+      customers,
+      contacts,
+      openTasks,
+      overdueTasks,
+      customersByLevel: customersByLevel.map((row) => ({
+        key: row.level,
+        count: row._count._all,
+      })),
+    };
+  }
+
   async exportBusiness(
     query: BusinessExportQueryDto,
+    domain: 'core' | 'sales',
   ): Promise<BusinessExportPreviewDto> {
     const resource = normalizeOptionalText(query.resource);
     if (!resource) {
       throw businessBadRequest(
         'BUSINESS_PLATFORM_EXPORT_RESOURCE_REQUIRED',
         'business export resource is required.',
+      );
+    }
+
+    // Controllers share a repository, never their authorization scope.
+    if (!BUSINESS_EXPORT_RESOURCES[domain].some((name) => name === resource)) {
+      throw businessBadRequest(
+        'BUSINESS_PLATFORM_EXPORT_RESOURCE_INVALID',
+        'business export resource is invalid.',
+        { resource },
+      );
+    }
+
+    if (resource === 'tags') {
+      const page = await this.listTags(query);
+      return createCsvExportPreview(
+        'opencore-business-tags.csv',
+        ['code', 'name', 'enabled', 'color'],
+        page.items.map((row) => [
+          row.code,
+          row.name,
+          String(row.enabled),
+          row.color ?? '',
+        ]),
+      );
+    }
+
+    if (resource === 'activity') {
+      const page = await this.listActivities(query);
+      return createCsvExportPreview(
+        'opencore-business-activity.csv',
+        [
+          'activityType',
+          'targetType',
+          'targetId',
+          'title',
+          'actor',
+          'createdAt',
+        ],
+        page.items.map((row) => [
+          row.activityType,
+          row.targetType,
+          row.targetId,
+          row.title ?? '',
+          row.actor ?? '',
+          row.createdAt,
+        ]),
       );
     }
 
@@ -311,7 +357,15 @@ export class PrismaBusinessRepository extends BusinessRepository {
       const page = await this.listTasks(query);
       return createCsvExportPreview(
         'opencore-business-tasks.csv',
-        ['title', 'targetType', 'targetId', 'assignee', 'status', 'dueAt'],
+        [
+          'title',
+          'targetType',
+          'targetId',
+          'assignee',
+          'status',
+          'dueAt',
+          'priority',
+        ],
         page.items.map((row) => [
           row.title,
           row.targetType,
@@ -319,6 +373,7 @@ export class PrismaBusinessRepository extends BusinessRepository {
           row.assignee,
           row.status,
           row.dueAt ?? '',
+          row.priority,
         ]),
       );
     }

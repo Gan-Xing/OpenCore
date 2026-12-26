@@ -28,6 +28,7 @@ vi.mock('@umijs/max', () => ({
   }),
 }));
 vi.mock('@/services/opencore/platform', () => ({
+  exportOpenCoreBusinessCommerce: vi.fn(),
   getOpenCoreBusinessCommerceSummary: async () => ({}),
   pageOpenCoreBusinessProducts: async () => ({ items: [] }),
   pageOpenCoreBusinessCustomers: async () => ({ items: [] }),
@@ -58,9 +59,6 @@ vi.mock('@ant-design/pro-components', () => ({
 }));
 vi.mock('../../shared/ReadOnlyDetailDrawer', () => ({
   ReadOnlyDetailDrawer: () => null,
-}));
-vi.mock('../../shared/CurrentPageExportButton', () => ({
-  CurrentPageExportButton: () => null,
 }));
 
 describe('receivable payment form', () => {

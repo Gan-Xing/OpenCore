@@ -1,5 +1,5 @@
 import { BusinessCurrencyAmountDto } from '../commerce/commerce.dto';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType } from '@nestjs/swagger';
 import { PageQueryDto } from '../../core/system-management/system-management.dto';
 
 export const BUSINESS_POOL_TARGET_TYPES = ['lead', 'customer'] as const;
@@ -440,9 +440,13 @@ export class BusinessLifecycleEventQueryDto extends PageQueryDto {
   actor?: string;
 }
 
-export class BusinessLifecycleExportQueryDto extends PageQueryDto {
-  @ApiProperty({ required: false })
-  resource?: string;
+export class BusinessLifecycleExportQueryDto extends IntersectionType(
+  BusinessPoolEntryQueryDto,
+  BusinessLifecycleCustomerQueryDto,
+  BusinessLifecycleEventQueryDto,
+) {
+  @ApiProperty({ enum: ['customers', 'pool', 'events'] })
+  resource!: string;
 }
 
 export class EnterBusinessPoolDto {

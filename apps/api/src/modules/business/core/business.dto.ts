@@ -1,4 +1,9 @@
-import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
+import {
+  ApiHideProperty,
+  ApiProperty,
+  IntersectionType,
+  OmitType,
+} from '@nestjs/swagger';
 import { PageQueryDto } from '../../core/system-management/system-management.dto';
 
 export const BUSINESS_TARGET_TYPES = [
@@ -678,20 +683,20 @@ export class BusinessSummaryDto {
   @ApiProperty()
   leads!: number;
 
-  @ApiProperty()
-  customers!: number;
+  @ApiProperty({ required: false, description: 'Requires business:core:read.' })
+  customers?: number;
 
-  @ApiProperty()
-  contacts!: number;
+  @ApiProperty({ required: false, description: 'Requires business:core:read.' })
+  contacts?: number;
 
   @ApiProperty()
   opportunities!: number;
 
-  @ApiProperty()
-  openTasks!: number;
+  @ApiProperty({ required: false, description: 'Requires business:core:read.' })
+  openTasks?: number;
 
-  @ApiProperty()
-  overdueTasks!: number;
+  @ApiProperty({ required: false, description: 'Requires business:core:read.' })
+  overdueTasks?: number;
 
   @ApiProperty()
   openPipelineAmount!: string;
@@ -699,8 +704,12 @@ export class BusinessSummaryDto {
   @ApiProperty({ type: [BusinessSummaryBucketDto] })
   leadsByStatus!: readonly BusinessSummaryBucketDto[];
 
-  @ApiProperty({ type: [BusinessSummaryBucketDto] })
-  customersByLevel!: readonly BusinessSummaryBucketDto[];
+  @ApiProperty({
+    type: [BusinessSummaryBucketDto],
+    required: false,
+    description: 'Requires business:core:read.',
+  })
+  customersByLevel?: readonly BusinessSummaryBucketDto[];
 
   @ApiProperty({ type: [BusinessSummaryBucketDto] })
   opportunitiesByStage!: readonly BusinessSummaryBucketDto[];
@@ -838,12 +847,42 @@ export class BusinessTaskQueryDto extends BusinessTargetQueryDto {
   overdue?: string;
 }
 
-export class BusinessExportQueryDto extends PageQueryDto {
+export const BUSINESS_EXPORT_RESOURCES = {
+  core: ['customers', 'contacts', 'tasks', 'tags', 'activity'],
+  sales: ['leads', 'opportunities'],
+} as const;
+
+// Each export accepts the same filters as its corresponding list.
+export class BusinessCoreExportQueryDto extends IntersectionType(
+  OmitType(BusinessCustomerQueryDto, ['status']),
+  BusinessContactQueryDto,
+  OmitType(BusinessTaskQueryDto, ['status', 'targetType']),
+  BusinessActivityQueryDto,
+  BusinessTagQueryDto,
+) {
+  @ApiProperty({ enum: BUSINESS_EXPORT_RESOURCES.core })
+  resource!: (typeof BUSINESS_EXPORT_RESOURCES.core)[number];
+
   @ApiProperty({
-    enum: ['leads', 'customers', 'contacts', 'opportunities', 'tasks'],
+    required: false,
+    enum: [...BUSINESS_CUSTOMER_STATUSES, ...BUSINESS_TASK_STATUSES],
   })
-  resource!: 'leads' | 'customers' | 'contacts' | 'opportunities' | 'tasks';
+  status?: BusinessCustomerStatus | BusinessTaskStatus;
 }
+
+export class BusinessSalesExportQueryDto extends IntersectionType(
+  BusinessLeadQueryDto,
+  BusinessOpportunityQueryDto,
+) {
+  @ApiProperty({ enum: BUSINESS_EXPORT_RESOURCES.sales })
+  resource!: (typeof BUSINESS_EXPORT_RESOURCES.sales)[number];
+}
+
+export type BusinessExportQueryDto = PageQueryDto & {
+  resource:
+    | BusinessCoreExportQueryDto['resource']
+    | BusinessSalesExportQueryDto['resource'];
+};
 
 export class CreateBusinessTagDto {
   @ApiProperty()

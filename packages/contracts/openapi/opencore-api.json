@@ -10134,17 +10134,127 @@
             }
           },
           {
+            "name": "level",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "targetId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "assignee",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["low", "medium", "high", "urgent"]
+            }
+          },
+          {
+            "name": "dueFrom",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "dueTo",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true", "false"] }
+          },
+          {
+            "name": "targetType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lead",
+                "customer",
+                "contact",
+                "opportunity",
+                "product",
+                "quote",
+                "contract",
+                "receivable"
+              ]
+            }
+          },
+          {
+            "name": "enabled",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
             "name": "resource",
             "required": true,
             "in": "query",
             "schema": {
               "type": "string",
+              "enum": ["customers", "contacts", "tasks", "tags", "activity"]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
               "enum": [
-                "leads",
-                "customers",
-                "contacts",
-                "opportunities",
-                "tasks"
+                "active",
+                "inactive",
+                "churned",
+                "archived",
+                "open",
+                "done",
+                "canceled"
               ]
             }
           }
@@ -11295,19 +11405,71 @@
             }
           },
           {
-            "name": "resource",
-            "required": true,
+            "name": "status",
+            "required": false,
             "in": "query",
             "schema": {
               "type": "string",
               "enum": [
-                "leads",
-                "customers",
-                "contacts",
-                "opportunities",
-                "tasks"
+                "new",
+                "contacted",
+                "qualified",
+                "converted",
+                "lost",
+                "archived"
               ]
             }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "includeArchived",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qualification",
+                "proposal",
+                "negotiation",
+                "won",
+                "lost"
+              ]
+            }
+          },
+          {
+            "name": "resource",
+            "required": true,
+            "in": "query",
+            "schema": { "type": "string", "enum": ["leads", "opportunities"] }
           }
         ],
         "responses": {
@@ -11890,9 +12052,64 @@
             }
           },
           {
-            "name": "resource",
+            "name": "keyword",
             "required": false,
             "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "owner",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "aging",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "days1To30",
+                "days31To60",
+                "days61To90",
+                "over90"
+              ]
+            }
+          },
+          {
+            "name": "contractId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "resource",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["products", "quotes", "contracts", "receivables"]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Status filter of the selected resource, including overdue for receivables.",
             "schema": { "type": "string" }
           }
         ],
@@ -12854,10 +13071,100 @@
             }
           },
           {
-            "name": "resource",
+            "name": "targetType",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string", "enum": ["lead", "customer"] }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "available",
+                "claimed",
+                "assigned",
+                "recycled",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "owner",
             "required": false,
             "in": "query",
             "schema": { "type": "string" }
+          },
+          {
+            "name": "assignedTo",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "keyword",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "lifecycleStage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "potential",
+                "assigned",
+                "in_progress",
+                "won",
+                "fulfillment",
+                "renewal",
+                "lost",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "toStage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "potential",
+                "assigned",
+                "in_progress",
+                "won",
+                "fulfillment",
+                "renewal",
+                "lost",
+                "archived"
+              ]
+            }
+          },
+          {
+            "name": "actor",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "resource",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["customers", "pool", "events"]
+            }
           }
         ],
         "responses": {
@@ -23303,17 +23610,30 @@
         "type": "object",
         "properties": {
           "leads": { "type": "number" },
-          "customers": { "type": "number" },
-          "contacts": { "type": "number" },
+          "customers": {
+            "type": "number",
+            "description": "Requires business:core:read."
+          },
+          "contacts": {
+            "type": "number",
+            "description": "Requires business:core:read."
+          },
           "opportunities": { "type": "number" },
-          "openTasks": { "type": "number" },
-          "overdueTasks": { "type": "number" },
+          "openTasks": {
+            "type": "number",
+            "description": "Requires business:core:read."
+          },
+          "overdueTasks": {
+            "type": "number",
+            "description": "Requires business:core:read."
+          },
           "openPipelineAmount": { "type": "string" },
           "leadsByStatus": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/BusinessSummaryBucketDto" }
           },
           "customersByLevel": {
+            "description": "Requires business:core:read.",
             "type": "array",
             "items": { "$ref": "#/components/schemas/BusinessSummaryBucketDto" }
           },
@@ -23324,14 +23644,9 @@
         },
         "required": [
           "leads",
-          "customers",
-          "contacts",
           "opportunities",
-          "openTasks",
-          "overdueTasks",
           "openPipelineAmount",
           "leadsByStatus",
-          "customersByLevel",
           "opportunitiesByStage"
         ]
       },

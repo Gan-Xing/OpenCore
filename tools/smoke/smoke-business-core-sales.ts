@@ -618,7 +618,11 @@ async function main() {
 
     const summary = await clients.businessSales.getSummary(token);
     assertNumberAtLeast(summary.leads, 1, 'business summary leads');
-    assertNumberAtLeast(summary.customers, 1, 'business summary customers');
+    assertNumberAtLeast(
+      summary.customers ?? 0,
+      1,
+      'business summary customers',
+    );
     assertNumberAtLeast(
       summary.opportunities,
       1,

@@ -76,14 +76,14 @@ export type SalesOpportunitySummary = {
 export type SalesSummaryBucket = { key: string; count: number };
 export type SalesSummary = {
   leads: number;
-  customers: number;
-  contacts: number;
+  customers?: number;
+  contacts?: number;
   opportunities: number;
-  openTasks: number;
-  overdueTasks: number;
+  openTasks?: number;
+  overdueTasks?: number;
   openPipelineAmount: string;
   leadsByStatus: readonly SalesSummaryBucket[];
-  customersByLevel: readonly SalesSummaryBucket[];
+  customersByLevel?: readonly SalesSummaryBucket[];
   opportunitiesByStage: readonly SalesSummaryBucket[];
 };
 
@@ -114,9 +114,9 @@ export type SalesOpportunityQueryRequest = PageRequest & {
   keyword?: string;
   includeArchived?: boolean | string;
 };
-export type SalesExportQueryRequest = PageRequest & {
-  resource: 'leads' | 'opportunities';
-};
+export type SalesExportQueryRequest =
+  | ({ resource: 'leads' } & SalesLeadQueryRequest)
+  | ({ resource: 'opportunities' } & SalesOpportunityQueryRequest);
 
 export type CreateSalesLeadRequest = Pick<
   SalesLeadSummary,

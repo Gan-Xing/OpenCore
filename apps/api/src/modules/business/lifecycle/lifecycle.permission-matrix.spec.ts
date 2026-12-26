@@ -6,7 +6,10 @@ describe('BusinessLifecycleController permission matrix', () => {
   it('guards lifecycle and assignment routes', () => {
     const expected: Array<[keyof BusinessLifecycleController, string[]]> = [
       ['getSummary', ['business:lifecycle:read']],
-      ['exportLifecycle', ['business:lifecycle:export']],
+      [
+        'exportLifecycle',
+        ['business:lifecycle:read', 'business:lifecycle:export'],
+      ],
       ['listPoolEntries', ['business:lifecycle:read']],
       ['enterPool', ['business:lifecycle:create']],
       ['claimPoolEntry', ['business:lifecycle:update']],

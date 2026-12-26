@@ -52,7 +52,7 @@ export class BusinessLifecycleController {
   }
 
   @Get('export')
-  @RequirePermission('business:lifecycle:export')
+  @RequirePermission('business:lifecycle:read', 'business:lifecycle:export')
   @ApiOkResponse({ type: BusinessLifecycleExportPreviewDto })
   exportLifecycle(
     @Query() query: BusinessLifecycleExportQueryDto,

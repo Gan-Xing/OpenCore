@@ -9,7 +9,7 @@ import {
 } from '@/services/opencore/platform';
 
 type Customer = Pick<BusinessCustomerSummary, 'id' | 'name' | 'number'>;
-const label = (customer: Customer) => customer.name + ' · ' + customer.number;
+const label = (customer: Customer) => `${customer.name} · ${customer.number}`;
 const PAGE_SIZE = 30;
 
 type Props = SelectProps<string> & {

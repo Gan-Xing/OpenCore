@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { setTimeout as delay } from 'node:timers/promises';
+import { delay } from './runtime';
 import { smoke, withTestCompanies } from './studio-fixture';
 
 const {
@@ -117,6 +117,21 @@ withTestCompanies(async ({ owner: { token, username: owner }, other }) => {
       assert.ok(text.includes('75.00'));
     }
   }
+  const overdueCsv = await sales.exportBusinessCommerce(token, {
+    resource: 'receivables',
+    status: 'overdue',
+    aging: 'days31To60',
+    pageSize: 1,
+  });
+  const selected = Buffer.from(overdueCsv.contentBase64, 'base64').toString(
+    'utf8',
+  );
+  assert.equal(overdueCsv.rowCount, 1);
+  assert.ok(
+    selected.includes('USD') &&
+      selected.includes('75.00') &&
+      !selected.includes('CNY'),
+  );
   await sales.cancelReceivable(token, a.id);
   const afterCancel = await sales.getSummary(token);
   assert.equal(afterCancel.receivableBalance, '75.00');

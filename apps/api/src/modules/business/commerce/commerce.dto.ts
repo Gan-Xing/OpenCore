@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType, OmitType } from '@nestjs/swagger';
 import { PageQueryDto } from '../../core/system-management/system-management.dto';
 
 export const BUSINESS_PRODUCT_STATUSES = [
@@ -136,11 +136,6 @@ export class BusinessCommerceSummaryDto {
   receivableBalances!: readonly BusinessReceivableBalanceDto[];
 }
 
-export class BusinessCommerceExportQueryDto extends PageQueryDto {
-  @ApiProperty({ required: false })
-  resource?: string;
-}
-
 export class BusinessCommerceExportPreviewDto {
   @ApiProperty()
   filename!: string;
@@ -218,6 +213,17 @@ export class BusinessReceivableQueryDto extends PageQueryDto {
 
   @ApiProperty({ required: false })
   contractId?: string;
+}
+
+// Status is resource-specific and documented on the export endpoint.
+export class BusinessCommerceExportQueryDto extends IntersectionType(
+  OmitType(BusinessProductQueryDto, ['status']),
+  OmitType(BusinessQuoteQueryDto, ['status']),
+  OmitType(BusinessContractQueryDto, ['status']),
+  OmitType(BusinessReceivableQueryDto, ['status']),
+) {
+  @ApiProperty({ enum: ['products', 'quotes', 'contracts', 'receivables'] })
+  resource!: string;
 }
 
 export class BusinessProductDto {

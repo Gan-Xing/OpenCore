@@ -3327,6 +3327,8 @@ export default {
   'pages.business.lifecycle.columns.duplicateCount': 'Duplicate',
   'pages.business.lifecycle.columns.lifecycleChangedAt': 'Changed At',
   'pages.business.lifecycle.columns.lifecycleStage': 'Stage',
+  'pages.business.lifecycle.columns.poolKeyword': 'Name / source',
+  'pages.business.lifecycle.columns.customerKeyword': 'Name / number',
   'pages.business.lifecycle.columns.name': 'Name',
   'pages.business.lifecycle.columns.number': 'Number',
   'pages.business.lifecycle.columns.opportunities': 'Opportunities',

@@ -45,6 +45,7 @@ import {
   changeOpenCoreBusinessCustomerLifecycleStage,
   claimOpenCoreBusinessPoolEntry,
   enterOpenCoreBusinessPool,
+  exportOpenCoreBusinessLifecycle,
   getOpenCoreBusinessLifecycleSummary,
   pageOpenCoreBusinessCustomerTimeline,
   pageOpenCoreBusinessLifecycleCustomers,
@@ -53,6 +54,7 @@ import {
   transferOpenCoreBusinessPoolEntry,
 } from '@/services/opencore/platform';
 
+import { useBusinessPageExport } from './useBusinessPageExport';
 import { currencyAmounts } from './ReceivableOverview';
 
 type LifecycleRouteKey = 'lifecycle' | 'pool';
@@ -151,6 +153,10 @@ export function LifecycleWorkspace({
   const poolActionRef = useRef<ActionType | undefined>(undefined);
   const customerActionRef = useRef<ActionType | undefined>(undefined);
   const [summary, setSummary] = useState<BusinessLifecycleSummary>();
+  const { loadPage, exportButton } = useBusinessPageExport(
+    routeKey === 'pool' ? 'pool' : 'customers',
+    exportOpenCoreBusinessLifecycle,
+  );
   const [enterModalOpen, setEnterModalOpen] = useState(false);
   const [assignTarget, setAssignTarget] = useState<BusinessPoolEntrySummary>();
   const [ownerAction, setOwnerAction] = useState<'assign' | 'transfer'>(
@@ -202,7 +208,16 @@ export function LifecycleWorkspace({
   const poolColumns = useMemo<ProColumns<BusinessPoolEntrySummary>[]>(
     () => [
       {
+        dataIndex: 'keyword',
+        hideInTable: true,
+        title: formatMessage(
+          lifecycleMessageId('columns.poolKeyword'),
+          'Name / source',
+        ),
+      },
+      {
         dataIndex: 'displayName',
+        search: false,
         title: formatMessage(lifecycleMessageId('columns.name'), 'Name'),
         width: 260,
       },
@@ -214,6 +229,7 @@ export function LifecycleWorkspace({
       },
       {
         dataIndex: 'source',
+        search: false,
         title: formatMessage(lifecycleMessageId('columns.source'), 'Source'),
         width: 140,
       },
@@ -246,6 +262,7 @@ export function LifecycleWorkspace({
       },
       {
         dataIndex: 'duplicateCount',
+        search: false,
         title: formatMessage(
           lifecycleMessageId('columns.duplicateCount'),
           'Duplicate',
@@ -254,6 +271,7 @@ export function LifecycleWorkspace({
       },
       {
         dataIndex: 'createdAt',
+        search: false,
         render: (_, row) => dateText(row.createdAt),
         title: formatMessage(
           lifecycleMessageId('columns.createdAt'),
@@ -379,12 +397,22 @@ export function LifecycleWorkspace({
   >(
     () => [
       {
+        dataIndex: 'keyword',
+        hideInTable: true,
+        title: formatMessage(
+          lifecycleMessageId('columns.customerKeyword'),
+          'Name / number',
+        ),
+      },
+      {
         dataIndex: 'name',
+        search: false,
         title: formatMessage(lifecycleMessageId('columns.name'), 'Name'),
         width: 260,
       },
       {
         dataIndex: 'number',
+        search: false,
         title: formatMessage(lifecycleMessageId('columns.number'), 'Number'),
         width: 180,
       },
@@ -505,6 +533,7 @@ export function LifecycleWorkspace({
     <PageContainer
       title={title}
       extra={[
+        access.canExportLifecycle ? exportButton : null,
         <Button
           icon={<ReloadOutlined />}
           key="reload"
@@ -593,19 +622,26 @@ export function LifecycleWorkspace({
           actionRef={poolActionRef}
           columns={poolColumns}
           rowKey="id"
+          pagination={{ pageSize: 10, showSizeChanger: true }}
           scroll={{ x: 1500 }}
           search={{ labelWidth: 96 }}
           style={{ marginTop: 16 }}
           request={async (params) => {
-            const page = await pageOpenCoreBusinessPoolEntries({
-              assignedTo: params.assignedTo as string | undefined,
-              keyword: params.keyword as string | undefined,
-              owner: params.owner as string | undefined,
-              page: params.current,
-              pageSize: params.pageSize,
-              status: params.status as never,
-              targetType: params.targetType as never,
-            });
+            const page = await loadPage(
+              {
+                resource: 'pool',
+                assignedTo: params.assignedTo as string | undefined,
+                keyword: params.keyword as string | undefined,
+                owner: params.owner as string | undefined,
+                page: params.current ?? 1,
+                pageSize: params.pageSize ?? 10,
+                status: POOL_STATUSES.find((item) => item === params.status),
+                targetType: POOL_TARGET_TYPES.find(
+                  (item) => item === params.targetType,
+                ),
+              },
+              pageOpenCoreBusinessPoolEntries,
+            );
             return {
               data: [...page.items],
               success: true,
@@ -618,17 +654,24 @@ export function LifecycleWorkspace({
           actionRef={customerActionRef}
           columns={customerColumns}
           rowKey="id"
+          pagination={{ pageSize: 10, showSizeChanger: true }}
           scroll={{ x: 1460 }}
           search={{ labelWidth: 96 }}
           style={{ marginTop: 16 }}
           request={async (params) => {
-            const page = await pageOpenCoreBusinessLifecycleCustomers({
-              keyword: params.keyword as string | undefined,
-              lifecycleStage: params.lifecycleStage as never,
-              owner: params.owner as string | undefined,
-              page: params.current,
-              pageSize: params.pageSize,
-            });
+            const page = await loadPage(
+              {
+                resource: 'customers',
+                keyword: params.keyword as string | undefined,
+                lifecycleStage: LIFECYCLE_STAGES.find(
+                  (item) => item === params.lifecycleStage,
+                ),
+                owner: params.owner as string | undefined,
+                page: params.current ?? 1,
+                pageSize: params.pageSize ?? 10,
+              },
+              pageOpenCoreBusinessLifecycleCustomers,
+            );
             return {
               data: [...page.items],
               success: true,

@@ -238,9 +238,12 @@ export type BusinessTaskQueryRequest = BusinessTargetQueryRequest & {
   dueTo?: string;
   overdue?: boolean | 'true' | 'false';
 };
-export type BusinessExportQueryRequest = PageRequest & {
-  resource: 'contacts' | 'customers' | 'tasks';
-};
+export type BusinessExportQueryRequest =
+  | ({ resource: 'contacts' } & BusinessContactQueryRequest)
+  | ({ resource: 'customers' } & BusinessCustomerQueryRequest)
+  | ({ resource: 'tasks' } & BusinessTaskQueryRequest)
+  | ({ resource: 'activity' } & BusinessActivityQueryRequest)
+  | ({ resource: 'tags' } & BusinessTagQueryRequest);
 
 export type CreateBusinessTagRequest = {
   code: string;

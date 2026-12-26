@@ -6,7 +6,10 @@ describe('BusinessCommerceController permission matrix', () => {
   it('guards commerce loop routes', () => {
     const expected: Array<[keyof BusinessCommerceController, string[]]> = [
       ['getSummary', ['business:commerce:read']],
-      ['exportCommerce', ['business:commerce:export']],
+      [
+        'exportCommerce',
+        ['business:commerce:read', 'business:commerce:export'],
+      ],
       ['listProducts', ['business:commerce:read']],
       ['getProduct', ['business:commerce:read']],
       ['createProduct', ['business:commerce:create']],

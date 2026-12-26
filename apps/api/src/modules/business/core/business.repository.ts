@@ -73,6 +73,7 @@ export abstract class BusinessRepository {
   abstract getSummary(): Promise<BusinessSummaryDto>;
   abstract exportBusiness(
     query: BusinessExportQueryDto,
+    domain: 'core' | 'sales',
   ): Promise<BusinessExportPreviewDto>;
 
   abstract listTags(query?: BusinessTagQueryDto): Promise<BusinessTagPageDto>;

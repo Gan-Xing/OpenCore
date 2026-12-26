@@ -13,6 +13,7 @@ import {
   ApiOkResponse,
   ApiProperty,
   ApiTags,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { AuditOperation } from '@opencore/audit';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
@@ -64,7 +65,14 @@ export class BusinessCommerceController {
   }
 
   @Get('export')
-  @RequirePermission('business:commerce:export')
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    type: String,
+    description:
+      'Status filter of the selected resource, including overdue for receivables.',
+  })
+  @RequirePermission('business:commerce:read', 'business:commerce:export')
   @ApiOkResponse({ type: BusinessCommerceExportPreviewDto })
   exportCommerce(
     @Query() query: BusinessCommerceExportQueryDto,

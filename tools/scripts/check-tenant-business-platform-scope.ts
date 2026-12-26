@@ -17,7 +17,7 @@ const requiredChecks: Array<{
       "RequirePermission('business:core:update')",
       "RequirePermission('business:core:assign')",
       "RequirePermission('business:core:comment')",
-      "RequirePermission('business:core:export')",
+      "RequirePermission('business:core:read', 'business:core:export')",
       "RequirePermission('business:core:delete')",
       'listCustomers',
       'listContacts',
@@ -40,7 +40,7 @@ const requiredChecks: Array<{
       "RequirePermission('business:sales:create')",
       "RequirePermission('business:sales:update')",
       "RequirePermission('business:sales:assign')",
-      "RequirePermission('business:sales:export')",
+      "RequirePermission('business:sales:read', 'business:sales:export')",
       "RequirePermission('business:sales:delete')",
       "resource: 'business.sales'",
       'getSummary',
@@ -60,6 +60,12 @@ const requiredChecks: Array<{
     ],
   },
   {
+    file: 'apps/api/src/modules/business/lifecycle/lifecycle.controller.ts',
+    markers: [
+      "RequirePermission('business:lifecycle:read', 'business:lifecycle:export')",
+    ],
+  },
+  {
     file: 'apps/api/src/modules/business/commerce/commerce.controller.ts',
     markers: [
       "@Controller('business/commerce')",
@@ -67,7 +73,7 @@ const requiredChecks: Array<{
       "RequirePermission('business:commerce:read')",
       "RequirePermission('business:commerce:create')",
       "RequirePermission('business:commerce:update')",
-      "RequirePermission('business:commerce:export')",
+      "RequirePermission('business:commerce:read', 'business:commerce:export')",
       "RequirePermission('business:commerce:delete')",
       "resource: 'business.commerce'",
       'listProducts',

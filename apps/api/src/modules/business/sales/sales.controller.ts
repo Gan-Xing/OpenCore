@@ -23,7 +23,7 @@ import {
   CreateBusinessLeadDto,
   CreateBusinessOpportunityDto,
   BusinessExportPreviewDto,
-  BusinessExportQueryDto,
+  BusinessSalesExportQueryDto,
   BusinessLeadDto,
   BusinessLeadPageDto,
   BusinessLeadQueryDto,
@@ -56,12 +56,12 @@ export class SalesController {
   }
 
   @Get('export')
-  @RequirePermission('business:sales:export')
+  @RequirePermission('business:sales:read', 'business:sales:export')
   @ApiOkResponse({ type: BusinessExportPreviewDto })
   exportSales(
-    @Query() query: BusinessExportQueryDto,
+    @Query() query: BusinessSalesExportQueryDto,
   ): Promise<BusinessExportPreviewDto> {
-    return this.repository.exportBusiness(query);
+    return this.repository.exportBusiness(query, 'sales');
   }
 
   @Get('leads')

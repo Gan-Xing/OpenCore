@@ -103,7 +103,8 @@ describe('distribution demo banner', () => {
         permissions={['optional:report:read', 'business:core:read']}
       />,
     );
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(screen.getByTestId('demo-guide-customers')).toBeVisible();
     expect(screen.getByTestId('demo-guide-reports')).toHaveTextContent(
       '报表定义',
     );

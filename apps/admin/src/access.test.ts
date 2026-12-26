@@ -21,20 +21,22 @@ describe('access', () => {
   it.each(['create', 'update', 'delete', 'export', 'assign'])(
     'never shares %s buttons between CRM, sales and commerce',
     (action) => {
+      const workspaceRead = ['business:core:read', 'business:sales:read'];
       const suffix = action[0].toUpperCase() + action.slice(1);
-      const core = 'can' + suffix + 'BusinessCore';
-      const sales = 'can' + suffix + 'BusinessSales';
+      const core = `can${suffix}BusinessCore`;
+      const sales = `can${suffix}BusinessSales`;
       expect(
-        access({ permissions: ['business:core:' + action] }),
+        access({ permissions: [...workspaceRead, `business:core:${action}`] }),
       ).toMatchObject({ [core]: true, [sales]: false });
       expect(
-        access({ permissions: ['business:sales:' + action] }),
+        access({ permissions: [...workspaceRead, `business:sales:${action}`] }),
       ).toMatchObject({ [core]: false, [sales]: true });
       expect(
         access({
           permissions: [
-            'business:commerce:' + action,
-            'business:lifecycle:' + action,
+            ...workspaceRead,
+            `business:commerce:${action}`,
+            `business:lifecycle:${action}`,
           ],
         }),
       ).toMatchObject({ [core]: false, [sales]: false });
@@ -44,9 +46,9 @@ describe('access', () => {
   it.each(['Procurement', 'Fulfillment', 'Inventory', 'Payables', 'Commerce'])(
     'separates %s menus from other business grants',
     (name) => {
-      const base = 'business:' + name.toLowerCase() + ':';
-      const key = 'canRead' + name;
-      expect(access({ permissions: [base + 'read'] })).toHaveProperty(
+      const base = `business:${name.toLowerCase()}:`;
+      const key = `canRead${name}`;
+      expect(access({ permissions: [`${base}read`] })).toHaveProperty(
         key,
         true,
       );
@@ -55,7 +57,7 @@ describe('access', () => {
           permissions: [
             'business:core:read',
             'business:sales:read',
-            base + 'create',
+            `${base}create`,
           ],
         }),
       ).toHaveProperty(key, false);
@@ -96,7 +98,7 @@ describe('access', () => {
     const grant = access({
       currentUser: { accessMode: 'platform-visit' },
       permissions: [
-        ...studioPermissions.map(([action]) => 'tool:studio:' + action),
+        ...studioPermissions.map(([action]) => `tool:studio:${action}`),
         'core:dashboard:read',
       ],
     });
@@ -160,6 +162,7 @@ describe('access', () => {
       canCreateLifecycle: false,
       canUpdateLifecycle: false,
       canAssignLifecycle: false,
+      canExportLifecycle: false,
     });
   });
 
@@ -175,6 +178,26 @@ describe('access', () => {
       access({ permissions: [`business:sales:${action}`] }),
     ).toHaveProperty(key, false);
   });
+
+  it.each([
+    ['commerce', 'canExportCommerce'],
+    ['core', 'canExportBusinessCore'],
+    ['sales', 'canExportBusinessSales'],
+    ['lifecycle', 'canExportLifecycle'],
+  ])(
+    'requires both grants for %s CSV without platform tools',
+    (domain, key) => {
+      const read = `business:${domain}:read`;
+      const download = `business:${domain}:export`;
+      expect(access({ permissions: [download] })).toHaveProperty(key, false);
+      expect(
+        access({ permissions: [read, 'tool:export:read'] }),
+      ).toHaveProperty(key, false);
+      const employee = access({ permissions: [read, download] });
+      expect(employee).toHaveProperty(key, true);
+      expect(employee.canReadExportTools).toBe(false);
+    },
+  );
 
   it('does not grant formal routes without explicit permission codes', () => {
     const result = access(undefined);

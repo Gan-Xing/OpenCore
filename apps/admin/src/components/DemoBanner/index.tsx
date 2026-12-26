@@ -51,10 +51,7 @@ function DemoGuide({ permissions }: DemoBannerProps) {
     {
       id: 'customers',
       path: '/business/accounts',
-      // The workspace loads both customer rows and the sales summary.
-      visible:
-        permissions.includes('business:core:read') &&
-        permissions.includes('business:sales:read'),
+      visible: permissions.includes('business:core:read'),
       label: formatMessage({ id: 'component.demo.customers' }),
       hint: formatMessage({ id: 'component.demo.customers.hint' }),
     },

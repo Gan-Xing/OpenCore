@@ -207,9 +207,11 @@ export type BusinessReceivableQueryRequest = PageRequest & {
   keyword?: string;
   status?: BusinessReceivableStatus;
 };
-export type BusinessCommerceExportQueryRequest = PageRequest & {
-  resource: 'contracts' | 'products' | 'quotes' | 'receivables';
-};
+export type BusinessCommerceExportQueryRequest =
+  | ({ resource: 'products' } & BusinessProductQueryRequest)
+  | ({ resource: 'quotes' } & BusinessQuoteQueryRequest)
+  | ({ resource: 'contracts' } & BusinessContractQueryRequest)
+  | ({ resource: 'receivables' } & BusinessReceivableQueryRequest);
 
 export type CreateBusinessProductRequest = Pick<
   BusinessProductSummary,

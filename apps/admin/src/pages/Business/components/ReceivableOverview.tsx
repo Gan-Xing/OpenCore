@@ -94,7 +94,7 @@ export function ReceivableAging({
             <Col key={bucket} xs={12} sm={8} lg={4}>
               <Typography.Text type="secondary">
                 {formatMessage(
-                  'pages.business.commerce.aging.' + bucket,
+                  `pages.business.commerce.aging.${bucket}`,
                   bucket,
                 )}
               </Typography.Text>

@@ -27,8 +27,8 @@ describe('Landing page for dedicated business accounts', () => {
   ])('uses the registered workspace for %s', (code, path) => {
     expect(postLoginPath('/dashboard?tab=tasks', [code])).toBe(path);
     expect(postLoginPath('/', [code])).toBe(path);
-    expect(postLoginPath(path + '?selected=1#summary', [code])).toBe(
-      path + '?selected=1#summary',
+    expect(postLoginPath(`${path}?selected=1#summary`, [code])).toBe(
+      `${path}?selected=1#summary`,
     );
   });
   it('does not send platform visitors into tenant-only Studio', () => {

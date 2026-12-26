@@ -5,7 +5,7 @@ import { BusinessCoreController } from './business-core.controller';
 describe('BusinessCoreController permission matrix', () => {
   it('guards reusable business core routes', () => {
     const expected: Array<[keyof BusinessCoreController, string[]]> = [
-      ['exportBusiness', ['business:core:export']],
+      ['exportBusiness', ['business:core:read', 'business:core:export']],
       ['listTags', ['business:core:read']],
       ['createTag', ['business:core:create']],
       ['updateTag', ['business:core:update']],

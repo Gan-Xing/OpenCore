@@ -52,7 +52,7 @@ import {
   Typography,
   message,
 } from 'antd';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   archiveOpenCoreBusinessContact,
   archiveOpenCoreBusinessCustomer,
@@ -70,6 +70,7 @@ import {
   createOpenCoreBusinessOpportunity,
   createOpenCoreBusinessTag,
   createOpenCoreBusinessTask,
+  exportOpenCoreBusiness,
   getOpenCoreBusinessSummary,
   pageOpenCoreBusinessActivities,
   pageOpenCoreBusinessContacts,
@@ -90,10 +91,7 @@ import {
   updateOpenCoreBusinessTag,
 } from '@/services/opencore/platform';
 import dayjs, { type Dayjs } from 'dayjs';
-import {
-  CurrentPageExportButton,
-  type CurrentPageExportColumn,
-} from '../../shared/CurrentPageExportButton';
+import { useBusinessPageExport } from './useBusinessPageExport';
 import { CustomerPicker } from './CustomerPicker';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
 
@@ -424,13 +422,6 @@ function resourceText(
   return value ? formatMessage(businessMessageId(`tabs.${value}`), value) : '-';
 }
 
-function priorityText(
-  record: BusinessRow,
-  formatMessage: FormatMessage,
-): string {
-  return enumText(getString(record, 'priority'), 'priority', formatMessage);
-}
-
 function targetForRow(row: BusinessRow): TargetContext | undefined {
   if (row.resource === 'leads') {
     return {
@@ -482,163 +473,6 @@ function canWriteTarget(
   return Boolean(target) && !isConvertedLead(row);
 }
 
-function createExportColumns(
-  tab: BusinessSectionKey,
-  formatMessage: FormatMessage,
-): CurrentPageExportColumn<BusinessRow>[] {
-  const common: CurrentPageExportColumn<BusinessRow>[] = [
-    {
-      title: formatMessage(businessMessageId('fields.tenant'), 'Tenant'),
-      dataIndex: 'tenantId',
-    },
-    {
-      title: formatMessage(businessMessageId('fields.id'), 'ID'),
-      dataIndex: 'id',
-    },
-  ];
-  if (tab === 'leads') {
-    return [
-      ...common,
-      {
-        title: formatMessage(businessMessageId('fields.number'), 'Number'),
-        dataIndex: 'number',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.name'), 'Name'),
-        dataIndex: 'name',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.company'), 'Company'),
-        dataIndex: 'company',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.status'), 'Status'),
-        dataIndex: 'status',
-        renderText: (record) => statusText(record, formatMessage),
-      },
-      {
-        title: formatMessage(businessMessageId('fields.owner'), 'Owner'),
-        dataIndex: 'owner',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.source'), 'Source'),
-        dataIndex: 'source',
-      },
-    ];
-  }
-  if (tab === 'customers') {
-    return [
-      ...common,
-      {
-        title: formatMessage(businessMessageId('fields.number'), 'Number'),
-        dataIndex: 'number',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.name'), 'Name'),
-        dataIndex: 'name',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.status'), 'Status'),
-        dataIndex: 'status',
-        renderText: (record) => statusText(record, formatMessage),
-      },
-      {
-        title: formatMessage(businessMessageId('fields.level'), 'Level'),
-        dataIndex: 'level',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.owner'), 'Owner'),
-        dataIndex: 'owner',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.source'), 'Source'),
-        dataIndex: 'source',
-      },
-    ];
-  }
-  if (tab === 'opportunities') {
-    return [
-      ...common,
-      {
-        title: formatMessage(businessMessageId('fields.number'), 'Number'),
-        dataIndex: 'number',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.name'), 'Name'),
-        dataIndex: 'name',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.customer'), 'Customer'),
-        dataIndex: 'customerName',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.stage'), 'Stage'),
-        dataIndex: 'stage',
-        renderText: (record) => stageText(record, formatMessage),
-      },
-      {
-        title: formatMessage(businessMessageId('fields.amount'), 'Amount'),
-        dataIndex: 'amount',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.owner'), 'Owner'),
-        dataIndex: 'owner',
-      },
-    ];
-  }
-  if (tab === 'tasks') {
-    return [
-      ...common,
-      {
-        title: formatMessage(businessMessageId('fields.title'), 'Title'),
-        dataIndex: 'title',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.assignee'), 'Assignee'),
-        dataIndex: 'assignee',
-      },
-      {
-        title: formatMessage(businessMessageId('fields.status'), 'Status'),
-        dataIndex: 'status',
-        renderText: (record) => statusText(record, formatMessage),
-      },
-      {
-        title: formatMessage(businessMessageId('fields.priority'), 'Priority'),
-        dataIndex: 'priority',
-        renderText: (record) => priorityText(record, formatMessage),
-      },
-      {
-        title: formatMessage(businessMessageId('fields.dueAt'), 'Due At'),
-        dataIndex: 'dueAt',
-      },
-    ];
-  }
-  return [
-    ...common,
-    {
-      title: formatMessage(businessMessageId('fields.name'), 'Name'),
-      dataIndex: 'name',
-    },
-    {
-      title: formatMessage(businessMessageId('fields.title'), 'Title'),
-      dataIndex: 'title',
-    },
-    {
-      title: formatMessage(businessMessageId('fields.target'), 'Target'),
-      dataIndex: 'targetId',
-    },
-    {
-      title: formatMessage(businessMessageId('fields.owner'), 'Owner'),
-      dataIndex: 'owner',
-    },
-    {
-      title: formatMessage(businessMessageId('fields.status'), 'Status'),
-      dataIndex: 'status',
-      renderText: (record) => statusText(record, formatMessage),
-    },
-  ];
-}
-
 export default function BusinessWorkspace({
   activeTab,
 }: {
@@ -687,7 +521,10 @@ export default function BusinessWorkspace({
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [summary, setSummary] = useState<BusinessSummary>();
   const [tags, setTags] = useState<readonly BusinessTagSummary[]>([]);
-  const [tableRows, setTableRows] = useState<BusinessRow[]>([]);
+  const { loadPage, exportButton } = useBusinessPageExport(
+    activeTab,
+    exportOpenCoreBusiness,
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [selected, setSelected] = useState<BusinessRow>();
@@ -747,7 +584,6 @@ export default function BusinessWorkspace({
 
   useEffect(() => {
     setSelected(undefined);
-    setTableRows([]);
     actionRef.current?.reload();
   }, [activeTab]);
 
@@ -1073,7 +909,6 @@ export default function BusinessWorkspace({
 
   const requestTable = async (params: Record<string, unknown>) => {
     if (activeTab === 'overview') {
-      setTableRows([]);
       return { data: [], success: true, total: 0 };
     }
 
@@ -1095,84 +930,98 @@ export default function BusinessWorkspace({
     const targetType = optionalText(params, 'targetType');
 
     if (activeTab === 'leads') {
-      const result = await pageOpenCoreBusinessLeads({
-        keyword,
-        owner,
-        page,
-        pageSize,
-        status: status as BusinessLeadSummary['status'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'leads',
+          keyword,
+          owner,
+          page,
+          pageSize,
+          status: status as BusinessLeadSummary['status'] | undefined,
+        },
+        pageOpenCoreBusinessLeads,
+      );
       const data = rowify('leads', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
     if (activeTab === 'customers') {
-      const result = await pageOpenCoreBusinessCustomers({
-        keyword,
-        owner,
-        page,
-        pageSize,
-        status: status as BusinessCustomerSummary['status'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'customers',
+          keyword,
+          owner,
+          page,
+          pageSize,
+          status: status as BusinessCustomerSummary['status'] | undefined,
+        },
+        pageOpenCoreBusinessCustomers,
+      );
       const data = rowify('customers', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
     if (activeTab === 'contacts') {
-      const result = await pageOpenCoreBusinessContacts({
-        keyword,
-        owner,
-        page,
-        pageSize,
-      });
+      const result = await loadPage(
+        { resource: 'contacts', keyword, owner, page, pageSize },
+        pageOpenCoreBusinessContacts,
+      );
       const data = rowify('contacts', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
     if (activeTab === 'opportunities') {
-      const result = await pageOpenCoreBusinessOpportunities({
-        keyword,
-        owner,
-        page,
-        pageSize,
-        stage: stage as BusinessOpportunitySummary['stage'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'opportunities',
+          keyword,
+          owner,
+          page,
+          pageSize,
+          stage: stage as BusinessOpportunitySummary['stage'] | undefined,
+        },
+        pageOpenCoreBusinessOpportunities,
+      );
       const data = rowify('opportunities', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
     if (activeTab === 'tasks') {
-      const result = await pageOpenCoreBusinessTasks({
-        assignee,
-        dueFrom: optionalText(params, 'dueFrom'),
-        dueTo: optionalText(params, 'dueTo'),
-        overdue,
-        page,
-        pageSize,
-        priority: priority as BusinessTaskSummary['priority'] | undefined,
-        status: status as BusinessTaskSummary['status'] | undefined,
-        targetId,
-        targetType: BUSINESS_TARGET_TYPES.find((type) => type === targetType),
-      });
+      const result = await loadPage(
+        {
+          resource: 'tasks',
+          assignee,
+          dueFrom: optionalText(params, 'dueFrom'),
+          dueTo: optionalText(params, 'dueTo'),
+          overdue,
+          page,
+          pageSize,
+          priority: priority as BusinessTaskSummary['priority'] | undefined,
+          status: status as BusinessTaskSummary['status'] | undefined,
+          targetId,
+          targetType: BUSINESS_TARGET_TYPES.find((type) => type === targetType),
+        },
+        pageOpenCoreBusinessTasks,
+      );
       const data = rowify('tasks', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
     if (activeTab === 'tags') {
-      const result = await pageOpenCoreBusinessTags({ page, pageSize });
+      const result = await loadPage(
+        { resource: 'tags', page, pageSize },
+        pageOpenCoreBusinessTags,
+      );
       const data = rowify('tags', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
 
-    const result = await pageOpenCoreBusinessActivities({
-      page,
-      pageSize,
-      targetId,
-      targetType: ACTIVITY_TARGET_TYPES.find((type) => type === targetType),
-    });
+    const result = await loadPage(
+      {
+        resource: 'activity',
+        page,
+        pageSize,
+        targetId,
+        targetType: ACTIVITY_TARGET_TYPES.find((type) => type === targetType),
+      },
+      pageOpenCoreBusinessActivities,
+    );
     const data = rowify('activity', result.items);
-    setTableRows(data);
 
     return {
       data,
@@ -1632,14 +1481,6 @@ export default function BusinessWorkspace({
     },
   ];
 
-  const exportColumns = useMemo(
-    () =>
-      activeTab === 'overview'
-        ? []
-        : createExportColumns(activeTab, formatMessage),
-    [activeTab, formatMessage],
-  );
-
   return (
     <PageContainer
       title={businessRouteTitle(activeTab, formatMessage)}
@@ -1665,7 +1506,7 @@ export default function BusinessWorkspace({
 
       {showSummary && activeTab !== 'overview' && (
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-          <Col xs={12} md={6}>
+          <Col xs={12} md={access.canReadBusinessCore ? 6 : 12}>
             <Card size="small">
               <Statistic
                 loading={loading}
@@ -1674,31 +1515,35 @@ export default function BusinessWorkspace({
               />
             </Card>
           </Col>
-          <Col xs={12} md={6}>
-            <Card size="small">
-              <Statistic
-                loading={loading}
-                title={formatMessage(
-                  businessMessageId('stats.customers'),
-                  'Customers',
-                )}
-                value={summary?.customers}
-              />
-            </Card>
-          </Col>
-          <Col xs={12} md={6}>
-            <Card size="small">
-              <Statistic
-                loading={loading}
-                title={formatMessage(
-                  businessMessageId('stats.openTasks'),
-                  'Open Tasks',
-                )}
-                value={summary?.openTasks}
-              />
-            </Card>
-          </Col>
-          <Col xs={12} md={6}>
+          {access.canReadBusinessCore && (
+            <>
+              <Col xs={12} md={6}>
+                <Card size="small">
+                  <Statistic
+                    loading={loading}
+                    title={formatMessage(
+                      businessMessageId('stats.customers'),
+                      'Customers',
+                    )}
+                    value={summary?.customers}
+                  />
+                </Card>
+              </Col>
+              <Col xs={12} md={6}>
+                <Card size="small">
+                  <Statistic
+                    loading={loading}
+                    title={formatMessage(
+                      businessMessageId('stats.openTasks'),
+                      'Open Tasks',
+                    )}
+                    value={summary?.openTasks}
+                  />
+                </Card>
+              </Col>
+            </>
+          )}
+          <Col xs={12} md={access.canReadBusinessCore ? 6 : 12}>
             <Card size="small">
               <Statistic
                 loading={loading}
@@ -1715,7 +1560,7 @@ export default function BusinessWorkspace({
 
       {activeTab === 'overview' ? (
         <Row gutter={[16, 16]}>
-          <Col xs={24} md={12} xl={6}>
+          <Col xs={24} md={12} xl={access.canReadBusinessCore ? 6 : 12}>
             <Card
               hoverable
               onClick={() => history.push(BUSINESS_ROUTE_PATHS.leads)}
@@ -1764,7 +1609,7 @@ export default function BusinessWorkspace({
               </Card>
             </Col>
           )}
-          <Col xs={24} md={12} xl={6}>
+          <Col xs={24} md={12} xl={access.canReadBusinessCore ? 6 : 12}>
             <Card
               hoverable
               onClick={() => history.push(BUSINESS_ROUTE_PATHS.opportunities)}
@@ -1832,15 +1677,7 @@ export default function BusinessWorkspace({
                   {formatMessage(businessMessageId('actions.create'), 'Create')}
                 </Button>
               ) : null,
-              canExport ? (
-                <CurrentPageExportButton<BusinessRow>
-                  columns={exportColumns}
-                  filename={`opencore-business-${activeTab}.csv`}
-                  key="export"
-                  resource={`business-${activeTab}`}
-                  rows={tableRows}
-                />
-              ) : null,
+              canExport ? exportButton : null,
             ].filter(Boolean),
           }}
         />

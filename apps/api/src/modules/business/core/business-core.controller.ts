@@ -37,7 +37,7 @@ import {
   BusinessCustomerPageDto,
   BusinessCustomerQueryDto,
   BusinessExportPreviewDto,
-  BusinessExportQueryDto,
+  BusinessCoreExportQueryDto,
   BusinessFollowUpDto,
   BusinessFollowUpPageDto,
   BusinessOwnerTransferPageDto,
@@ -69,12 +69,12 @@ export class BusinessCoreController {
   constructor(private readonly repository: BusinessRepository) {}
 
   @Get('export')
-  @RequirePermission('business:core:export')
+  @RequirePermission('business:core:read', 'business:core:export')
   @ApiOkResponse({ type: BusinessExportPreviewDto })
   exportBusiness(
-    @Query() query: BusinessExportQueryDto,
+    @Query() query: BusinessCoreExportQueryDto,
   ): Promise<BusinessExportPreviewDto> {
-    return this.repository.exportBusiness(query);
+    return this.repository.exportBusiness(query, 'core');
   }
 
   @Get('tags')

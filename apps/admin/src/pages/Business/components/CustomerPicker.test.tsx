@@ -36,11 +36,15 @@ vi.mock('@/services/opencore/platform', () => ({
   pageOpenCoreBusinessCustomers: list,
 }));
 
-const picker = () => select.mock.lastCall![0];
+const picker = () => {
+  const props = select.mock.lastCall?.[0];
+  if (!props) throw new Error('Expected a rendered customer picker');
+  return props;
+};
 const customer = (id: string): Option => ({
   id,
-  name: 'Company ' + id,
-  number: 'CUS-' + id,
+  name: `Company ${id}`,
+  number: `CUS-${id}`,
 });
 const tick = async (ms = 0) => {
   await act(async () => {

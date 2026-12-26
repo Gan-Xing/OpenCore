@@ -3080,6 +3080,8 @@ export default {
   'pages.business.lifecycle.columns.duplicateCount': '疑似重复',
   'pages.business.lifecycle.columns.lifecycleChangedAt': '阶段更新时间',
   'pages.business.lifecycle.columns.lifecycleStage': '生命周期阶段',
+  'pages.business.lifecycle.columns.poolKeyword': '名称或来源',
+  'pages.business.lifecycle.columns.customerKeyword': '名称或编号',
   'pages.business.lifecycle.columns.name': '名称',
   'pages.business.lifecycle.columns.number': '编号',
   'pages.business.lifecycle.columns.opportunities': '商机',

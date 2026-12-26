@@ -91,7 +91,9 @@ export default function access(initialState: InitialState = {}) {
     canCreateCommerce: hasPermission('business:commerce:create'),
     canUpdateCommerce: hasPermission('business:commerce:update'),
     canDeleteCommerce: hasPermission('business:commerce:delete'),
-    canExportCommerce: hasPermission('business:commerce:export'),
+    canExportCommerce:
+      hasPermission('business:commerce:read') &&
+      hasPermission('business:commerce:export'),
     canReadBusinessSales: hasPermission('business:sales:read'),
     canReadBusinessCore: hasPermission('business:core:read'),
     canUpdateBusinessCore: hasPermission('business:core:update'),
@@ -103,15 +105,22 @@ export default function access(initialState: InitialState = {}) {
     canCreateLifecycle: hasPermission('business:lifecycle:create'),
     canUpdateLifecycle: hasPermission('business:lifecycle:update'),
     canAssignLifecycle: hasPermission('business:lifecycle:assign'),
+    canExportLifecycle:
+      hasPermission('business:lifecycle:read') &&
+      hasPermission('business:lifecycle:export'),
     canCreateBusinessCore: hasPermission('business:core:create'),
     canDeleteBusinessCore: hasPermission('business:core:delete'),
-    canExportBusinessCore: hasPermission('business:core:export'),
+    canExportBusinessCore:
+      hasPermission('business:core:read') &&
+      hasPermission('business:core:export'),
     canAssignBusinessCore: hasPermission('business:core:assign'),
     canCommentBusinessCore: hasPermission('business:core:comment'),
     canCreateBusinessSales: hasPermission('business:sales:create'),
     canUpdateBusinessSales: hasPermission('business:sales:update'),
     canDeleteBusinessSales: hasPermission('business:sales:delete'),
-    canExportBusinessSales: hasPermission('business:sales:export'),
+    canExportBusinessSales:
+      hasPermission('business:sales:read') &&
+      hasPermission('business:sales:export'),
     canAssignBusinessSales: hasPermission('business:sales:assign'),
     canReadJobs: hasPermission('monitor:job:read'),
     canUpdateJobs: hasPermission('monitor:job:update'),

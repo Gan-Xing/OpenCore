@@ -6,7 +6,7 @@ describe('SalesController permission matrix', () => {
   it('guards sales suite routes', () => {
     const expected: Array<[keyof SalesController, string[]]> = [
       ['getSummary', ['business:sales:read']],
-      ['exportSales', ['business:sales:export']],
+      ['exportSales', ['business:sales:read', 'business:sales:export']],
       ['listLeads', ['business:sales:read']],
       ['getLead', ['business:sales:read']],
       ['createLead', ['business:sales:create']],

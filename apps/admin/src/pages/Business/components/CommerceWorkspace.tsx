@@ -42,7 +42,7 @@ import {
   message,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import zhMessages from '@/locales/zh-CN';
 import { formatRequestErrorMessage } from '@/requestErrorConfig';
 import {
@@ -57,6 +57,7 @@ import {
   createOpenCoreBusinessProduct,
   createOpenCoreBusinessQuote,
   createOpenCoreBusinessReceivable,
+  exportOpenCoreBusinessCommerce,
   getOpenCoreBusinessCommerceSummary,
   getOpenCoreBusinessContract,
   pageOpenCoreBusinessContracts,
@@ -71,10 +72,7 @@ import {
   updateOpenCoreBusinessQuote,
   updateOpenCoreBusinessReceivable,
 } from '@/services/opencore/platform';
-import {
-  CurrentPageExportButton,
-  type CurrentPageExportColumn,
-} from '../../shared/CurrentPageExportButton';
+import { useBusinessPageExport } from './useBusinessPageExport';
 import { CustomerPicker } from './CustomerPicker';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
 
@@ -313,105 +311,6 @@ function editableValues(row: CommerceRow): Record<string, unknown> {
   };
 }
 
-function createExportColumns(
-  resource: CommerceResourceKey,
-  formatMessage: FormatMessage,
-): CurrentPageExportColumn<CommerceRow>[] {
-  const common: CurrentPageExportColumn<CommerceRow>[] = [
-    {
-      title: formatMessage(commerceMessageId('fields.tenant'), 'Tenant'),
-      dataIndex: 'tenantId',
-    },
-    {
-      title: formatMessage(commerceMessageId('fields.number'), 'Number'),
-      dataIndex: 'number',
-    },
-    {
-      title: formatMessage(commerceMessageId('fields.name'), 'Name'),
-      dataIndex: 'name',
-    },
-    {
-      title: formatMessage(commerceMessageId('fields.currency'), 'Currency'),
-      dataIndex: 'currency',
-    },
-    {
-      title: formatMessage(commerceMessageId('fields.status'), 'Status'),
-      dataIndex: 'status',
-      renderText: (record) => statusText(record, formatMessage),
-    },
-  ];
-
-  if (resource === 'products') {
-    return [
-      {
-        title: formatMessage(commerceMessageId('fields.sku'), 'SKU'),
-        dataIndex: 'sku',
-      },
-      ...common.filter((column) => column.dataIndex !== 'number'),
-      {
-        title: formatMessage(
-          commerceMessageId('fields.listPrice'),
-          'List Price',
-        ),
-        dataIndex: 'listPrice',
-      },
-    ];
-  }
-
-  return [
-    ...common,
-    {
-      title: formatMessage(commerceMessageId('fields.customer'), 'Customer'),
-      dataIndex: 'customerName',
-    },
-    {
-      title: formatMessage(commerceMessageId('fields.amount'), 'Amount'),
-      dataIndex: resource === 'quotes' ? 'totalAmount' : 'amount',
-    },
-    ...(resource === 'receivables'
-      ? [
-          {
-            title: formatMessage(
-              commerceMessageId('fields.contract'),
-              'Contract',
-            ),
-            dataIndex: 'contractName',
-          },
-          {
-            title: formatMessage(
-              commerceMessageId('fields.paidAmount'),
-              'Paid',
-            ),
-            dataIndex: 'paidAmount',
-          },
-          {
-            title: formatMessage(
-              commerceMessageId('fields.balance'),
-              'Outstanding',
-            ),
-            dataIndex: 'balance',
-          },
-          {
-            title: formatMessage(commerceMessageId('fields.dueAt'), 'Due At'),
-            dataIndex: 'dueAt',
-          },
-          {
-            title: formatMessage(
-              commerceMessageId('fields.overdueDays'),
-              'Days overdue',
-            ),
-            dataIndex: 'overdueDays',
-          },
-        ]
-      : [
-          {
-            title: formatMessage(commerceMessageId('fields.owner'), 'Owner'),
-            dataIndex: 'owner',
-          },
-        ]),
-  ];
-}
-
 export default function CommerceWorkspace({
   activeResource,
 }: {
@@ -454,7 +353,10 @@ export default function CommerceWorkspace({
   const [contracts, setContracts] = useState<
     readonly BusinessContractSummary[]
   >([]);
-  const [tableRows, setTableRows] = useState<CommerceRow[]>([]);
+  const { loadPage, exportButton } = useBusinessPageExport(
+    activeResource,
+    exportOpenCoreBusinessCommerce,
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [selected, setSelected] = useState<CommerceRow>();
@@ -577,7 +479,6 @@ export default function CommerceWorkspace({
 
   useEffect(() => {
     setSelected(undefined);
-    setTableRows([]);
     actionRef.current?.reload();
   }, [activeResource]);
 
@@ -811,56 +712,70 @@ export default function CommerceWorkspace({
     const customerId = optionalText(params, 'customerId');
 
     if (activeResource === 'products') {
-      const result = await pageOpenCoreBusinessProducts({
-        keyword,
-        page,
-        pageSize,
-        status: status as BusinessProductSummary['status'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'products',
+          keyword,
+          page,
+          pageSize,
+          status: status as BusinessProductSummary['status'] | undefined,
+        },
+        pageOpenCoreBusinessProducts,
+      );
       const data = rowify('products', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
 
     if (activeResource === 'quotes') {
-      const result = await pageOpenCoreBusinessQuotes({
-        customerId,
-        keyword,
-        owner,
-        page,
-        pageSize,
-        status: status as BusinessQuoteSummary['status'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'quotes',
+          customerId,
+          keyword,
+          owner,
+          page,
+          pageSize,
+          status: status as BusinessQuoteSummary['status'] | undefined,
+        },
+        pageOpenCoreBusinessQuotes,
+      );
       const data = rowify('quotes', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
 
     if (activeResource === 'contracts') {
-      const result = await pageOpenCoreBusinessContracts({
-        customerId,
-        keyword,
-        owner,
-        page,
-        pageSize,
-        status: status as BusinessContractSummary['status'] | undefined,
-      });
+      const result = await loadPage(
+        {
+          resource: 'contracts',
+          customerId,
+          keyword,
+          owner,
+          page,
+          pageSize,
+          status: status as BusinessContractSummary['status'] | undefined,
+        },
+        pageOpenCoreBusinessContracts,
+      );
       const data = rowify('contracts', result.items);
-      setTableRows(data);
       return { data, success: true, total: result.total };
     }
 
-    const result = await pageOpenCoreBusinessReceivables({
-      aging: optionalText(params, 'aging') as ReceivableAgingBucket | undefined,
-      contractId,
-      customerId,
-      keyword,
-      page,
-      pageSize,
-      status: status as BusinessReceivableSummary['status'] | undefined,
-    });
+    const result = await loadPage(
+      {
+        resource: 'receivables',
+        aging: optionalText(params, 'aging') as
+          | ReceivableAgingBucket
+          | undefined,
+        contractId,
+        customerId,
+        keyword,
+        page,
+        pageSize,
+        status: status as BusinessReceivableSummary['status'] | undefined,
+      },
+      pageOpenCoreBusinessReceivables,
+    );
     const data = rowify('receivables', result.items);
-    setTableRows(data);
     return { data, success: true, total: result.total };
   };
 
@@ -1168,11 +1083,6 @@ export default function CommerceWorkspace({
     },
   ];
 
-  const exportColumns = useMemo(
-    () => createExportColumns(activeResource, formatMessage),
-    [activeResource, formatMessage],
-  );
-
   return (
     <PageContainer
       subTitle={formatMessage(
@@ -1301,15 +1211,7 @@ export default function CommerceWorkspace({
                 {formatMessage(commerceMessageId('actions.create'), 'Create')}
               </Button>
             ) : null,
-            access.canExportCommerce ? (
-              <CurrentPageExportButton<CommerceRow>
-                columns={exportColumns}
-                filename={`opencore-business-${activeResource}.csv`}
-                key="export"
-                resource={`business-${activeResource}`}
-                rows={tableRows}
-              />
-            ) : null,
+            access.canExportCommerce ? exportButton : null,
           ].filter(Boolean),
         }}
       />
