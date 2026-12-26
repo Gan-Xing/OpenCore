@@ -28,6 +28,7 @@ import {
   theme,
 } from 'antd';
 import { useState, useCallback, type CSSProperties } from 'react';
+import { ProcurementBundle } from './ProcurementBundle';
 import { studio, token } from './client';
 import { LoadFailure, useResource } from './resource';
 import { useStudioText } from './messages';
@@ -295,6 +296,9 @@ export function TemplateLibrary({
               style={{ maxWidth: 280 }}
             />
           </Flex>
+          {tab !== 'company' && !search.trim() && (
+            <ProcurementBundle catalog={catalog} onOpen={onOpen} />
+          )}
           {items.length ? (
             <div className={styles.grid}>
               {items.map((item) => (

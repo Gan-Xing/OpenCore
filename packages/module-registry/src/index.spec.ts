@@ -100,6 +100,7 @@ describe('@opencore/module-registry', () => {
     expect(studio?.apiTags).toEqual(['Business Studio']);
     expect(studio?.permissions.map((p) => p.code).sort()).toEqual(
       [
+        'archive',
         'assign',
         'create',
         'delete',

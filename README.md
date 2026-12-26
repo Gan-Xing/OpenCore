@@ -8,9 +8,11 @@ OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**
 
 ## 当前阶段
 
-[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第五阶段操作手册](docs/development/business-extensions.md) · [开发包](tools/extension-kit/README.md) · [验收和未完成项](docs/quality-cycle/phase-5/acceptance.md)
+[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第六阶段交付手册](docs/development/business-delivery.md) · [私有化部署](docs/deployment/opencore-distribution.md) · [扩展开发包](tools/extension-kit/README.md) · [验收和发行待办](docs/quality-cycle/phase-6/acceptance.md)
 
-第五阶段让开发者在仓库外制作可升级的业务扩展。管理员在「工具 → 扩展中心」安装费用报销等扩展，指定本企业的角色和审批人。原有工作台也可设置会签、条件审批及可下钻的透视报表。扩展包只声明数据和规则，TypeScript 集成在企业控制的独立进程中运行。当前交付物供内部验收，第六阶段负责商业授权和正式客户交付。
+第六阶段的内部候选版支持按企业预演升级、成套安装供应商和采购申请、批量比较审批规则、保留月结口径与历史结果，以及分开授权、暂停和恢复外部程序。可用 `pnpm verify:phase6` 在隔离实例验收。商业授权和客户现场验证单独跟踪。
+
+[第五阶段](docs/development/business-extensions.md)让开发者在仓库外制作可升级的业务扩展。管理员在「工具 → 扩展中心」安装费用报销等扩展，指定本企业的角色和审批人。原有工作台也可设置会签、条件审批及可下钻的透视报表。扩展包只声明数据和规则，TypeScript 集成在企业控制的独立进程中运行。
 
 [第四阶段成套业务模块](docs/development/business-supply.md)把客户报价、签约、销售履约、按缺口采购、轻审批、仓库收发和财务对账接在一起。仓管可追溯每笔库存变动，财务可按实际收货和退货登记线下付款或退款。各企业分别开通模块并给岗位授权。
 

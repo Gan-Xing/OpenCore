@@ -30,6 +30,7 @@ import {
   message,
 } from 'antd';
 import { useState } from 'react';
+import { MonthClose } from './MonthClose';
 import { Analysis } from './PivotResult';
 import { studio, token } from './client';
 import { useExtensionText } from './extension-text';
@@ -165,6 +166,7 @@ function PivotEditor({
   const onSave = () => publish(false);
   return (
     <Flex vertical gap="middle">
+      <MonthClose module={module} report={report} query={query} range={range} />
       <Typography.Text type="secondary">{t('pivotHint')}</Typography.Text>
       {(query.search || query.field || query.assigned || query.status) && (
         <Flex wrap gap={4} className={styles.wrap}>

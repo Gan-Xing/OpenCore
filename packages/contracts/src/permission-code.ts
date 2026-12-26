@@ -15,6 +15,7 @@ export const PERMISSION_ACTIONS = [
   'close',
   'install',
   'subscribe',
+  'archive',
 ] as const;
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];

@@ -27,6 +27,7 @@ const { Client } = createRequire(
 
 const metricsSql = `
 SELECT json_build_object(
+  'deliverySchema',to_regclass('public."StudioArchive"') IS NOT NULL OR to_regclass('public."StudioSubscription"') IS NOT NULL,
   'extensionSchema',to_regclass('public."StudioSignal"') IS NOT NULL,
   'supplySchema', to_regclass('public."BusinessOrder"') IS NOT NULL,
   'studioSchema', CASE
@@ -100,12 +101,33 @@ SELECT json_build_object(
   'fingerprint',encode(sha256(string_agg(h,''::bytea ORDER BY h)),'hex')
 ) FROM hashes`;
 
+// A restored report must preserve the original filters and decimals. A restored
+// feed must preserve the precise grant, pause state and acknowledged position.
+const deliverySql = `
+WITH items AS (
+ SELECT jsonb_build_array('archive',a) AS data FROM public."StudioArchive" a
+ UNION ALL
+ SELECT jsonb_build_array('subscription',s) FROM public."StudioSubscription" s
+), hashes AS (SELECT sha256(convert_to(data::text,'UTF8')) AS h FROM items)
+SELECT json_build_object(
+  'archives',(SELECT count(*) FROM public."StudioArchive"),
+  'subscriptions',(SELECT count(*) FROM public."StudioSubscription"),
+  'paused',(SELECT count(*) FROM public."StudioSubscription" WHERE paused),
+  'fingerprint',encode(sha256(string_agg(h,''::bytea ORDER BY h)),'hex')
+) FROM hashes`;
+
 // The same tool backs up pre-Studio, template-aware and supply instances.
 // PostgreSQL resolves relation names even in an unreachable CASE arm, so
 // reference the optional tables only after checking which schema is present.
 function readMetrics(query) {
-  const { studioSchema, supplySchema, extensionSchema, ...metrics } =
-    JSON.parse(query(metricsSql));
+  const {
+    studioSchema,
+    supplySchema,
+    extensionSchema,
+    deliverySchema,
+    ...metrics
+  } = JSON.parse(query(metricsSql));
+  if (deliverySchema) metrics.delivery = JSON.parse(query(deliverySql));
   if (extensionSchema) metrics.extensions = JSON.parse(query(extensionSql));
   if (supplySchema) metrics.supply = JSON.parse(query(supplySql));
   if (studioSchema === 0) return metrics;
@@ -485,6 +507,7 @@ async function restore(dir, db, files, prefix, checkRedis) {
   if (!Object.hasOwn(manifest.metrics, 'studio')) delete actual.studio;
   if (!Object.hasOwn(manifest.metrics, 'supply')) delete actual.supply;
   if (!Object.hasOwn(manifest.metrics, 'extensions')) delete actual.extensions;
+  if (!Object.hasOwn(manifest.metrics, 'delivery')) delete actual.delivery;
   if (!isDeepStrictEqual(manifest.metrics, actual)) {
     throw new Error(
       'Restored row counts or balances differ. Keep the destination offline.',

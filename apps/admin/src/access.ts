@@ -69,6 +69,7 @@ export default function access(initialState: InitialState = {}) {
     canReadStudio: hasPermission('tool:studio:read'),
     canInstallStudio: hasPermission('tool:studio:install'),
     canSubscribeStudio: hasPermission('tool:studio:subscribe'),
+    canArchiveStudio: hasPermission('tool:studio:archive'),
     canManageStudio: hasPermission('tool:studio:manage'),
     canCreateStudioRecord: hasPermission('tool:studio:create'),
     canUpdateStudioRecord: hasPermission('tool:studio:update'),

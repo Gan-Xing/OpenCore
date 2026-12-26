@@ -307,6 +307,31 @@ export function assertCompatible(
   for (const row of rows) add(parseValues(after, row));
 }
 
+// Shared by actual submissions and read-only side-by-side simulations.
+export function submissionSteps(
+  definition: StudioDefinition,
+  values: StudioValues,
+  actorId: string,
+  workflow?: StudioWorkflow,
+): StudioRecord['steps'] {
+  check(
+    workflow || definition.steps.length,
+    'steps',
+    'No approval workflow configured.',
+    '尚未配置审批流程。',
+  );
+  const data = parseValues(definition, values);
+  return workflow
+    ? beginWorkflow(workflow, data, actorId)
+    : definition.steps
+        .filter((s) => matches(s, data))
+        .map(({ name, approverId, condition }) => ({
+          name,
+          approverId,
+          ...(condition ? { condition: { ...condition } } : {}),
+        }));
+}
+
 export function transition(
   record: StudioRecord,
   definition: StudioDefinition,
@@ -349,23 +374,8 @@ export function transition(
       'Record cannot be submitted in this state.',
       '当前状态不能提交审批。',
     );
-    check(
-      workflow || definition.steps.length,
-      'steps',
-      'No approval workflow configured.',
-      '尚未配置审批流程。',
-    );
-    const data = parseValues(definition, record.values);
     // Pending approvals follow this snapshot even after publishing a new version.
-    next.steps = workflow
-      ? beginWorkflow(workflow, data, actorId)
-      : definition.steps
-          .filter((s) => matches(s, data))
-          .map(({ name, approverId, condition }) => ({
-            name,
-            approverId,
-            ...(condition ? { condition: { ...condition } } : {}),
-          }));
+    next.steps = submissionSteps(definition, record.values, actorId, workflow);
     next.status = next.steps.length ? 'pending' : 'approved';
     next.stepIndex = 0;
   } else {

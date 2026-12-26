@@ -45,16 +45,19 @@ type ResultProps = {
   drill: (selection: PivotSelection) => void;
 };
 
-function Matrix({
+export function Matrix({
   matrix,
   label,
   heading,
   drill,
-}: ResultProps & { heading: string }) {
+}: Omit<ResultProps, 'drill'> & {
+  drill?: ResultProps['drill'];
+  heading: string;
+}) {
   const { t } = useExtensionText();
   const { token: colors } = theme.useToken();
   const button = (cell: PivotCell, selection: PivotSelection, id: string) =>
-    cell.count ? (
+    cell.count && drill ? (
       <Button
         type="link"
         style={{
@@ -89,7 +92,7 @@ function Matrix({
       className={styles.table}
       size="small"
       rowKey={(r) => JSON.stringify(r.label)}
-      data-testid="studio-pivot-table"
+      data-testid={drill ? 'studio-pivot-table' : 'studio-archive-matrix'}
       dataSource={matrix.rows}
       pagination={{
         pageSize: 12,

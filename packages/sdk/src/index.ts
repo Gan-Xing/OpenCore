@@ -69,6 +69,26 @@ export type {
 } from '@opencore/contracts';
 export * from './studio-client';
 export type {
+  ArchivePage,
+  ArchiveQuery,
+  ArchiveView,
+  ImpactInput,
+  ImpactReport,
+  ProcurementInstall,
+  ProcurementResult,
+  StudioGrant,
+  SubscriptionConfirm,
+  SubscriptionList,
+  SubscriptionPage,
+  SubscriptionPause,
+  SubscriptionRead,
+  SubscriptionView,
+  TrialInput,
+  TrialResult,
+  ImpactReason,
+  ImpactStep,
+  TrialPath,
+  ArchiveSummary,
   StudioCondition,
   ReviewMode,
   ReviewPlan,
@@ -105,6 +125,8 @@ export type {
   SignalPage,
 } from '@opencore/contracts';
 export {
+  impactActions,
+  trialOutcomes,
   extensionEngine,
   extensionFormat,
   extensionBytes,

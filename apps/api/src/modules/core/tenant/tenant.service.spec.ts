@@ -223,7 +223,11 @@ describe('TenantFoundationService membership assignments', () => {
     await service.updateTenant(company.id, { planCode: 'system.full' });
     const [full] = await rbac.listTenantMembershipsForUser(owner.userId);
     expect(full.permissionCodes).toContain('core:role:create');
-    const extensionGrants = ['tool:studio:install', 'tool:studio:subscribe'];
+    const extensionGrants = [
+      'tool:studio:install',
+      'tool:studio:subscribe',
+      'tool:studio:archive',
+    ];
     expect(full.permissionCodes).toEqual(
       expect.arrayContaining(['tool:studio:manage', ...extensionGrants]),
     );
@@ -234,7 +238,7 @@ describe('TenantFoundationService membership assignments', () => {
     expect(membership.permissionCodes).not.toContain('tool:studio:read');
     expect(full.permissionCodes).not.toContain('platform:tenant:create');
 
-    // Removing Studio must revoke both extension grants even on the protected owner role.
+    // Removing Studio must revoke all sensitive Studio grants even on the protected owner role.
     await service.updateTenant(company.id, { planCode });
     const [reduced] = await rbac.listTenantMembershipsForUser(owner.userId);
     expect(reduced.permissionCodes).toContain('core:user:create');
@@ -297,6 +301,7 @@ describe('TenantFoundationService membership assignments', () => {
       grants('tenant-owner')?.filter((code) => code.startsWith('tool:studio:')),
     ).toEqual(
       [
+        'archive',
         'assign',
         'create',
         'delete',

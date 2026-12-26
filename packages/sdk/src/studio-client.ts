@@ -1,5 +1,21 @@
 import type { SdkRequest } from './rbac-client';
 import type {
+  ArchivePage,
+  ArchiveQuery,
+  ArchiveView,
+  ImpactInput,
+  ImpactReport,
+  ProcurementInstall,
+  ProcurementResult,
+  StudioGrant,
+  SubscriptionConfirm,
+  SubscriptionList,
+  SubscriptionPage,
+  SubscriptionPause,
+  SubscriptionRead,
+  SubscriptionView,
+  TrialInput,
+  TrialResult,
   StudioNavigationItem,
   ReviewPlan,
   ExtensionInventory,
@@ -47,6 +63,89 @@ const row = (id: string, recordId: string): `/${string}` =>
 
 export function createStudioClient(request: SdkRequest) {
   return {
+    impact: (token: string, body: ImpactInput) =>
+      request<ImpactReport>(`${root}/extensions/impact`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    installProcurement: (token: string, body: ProcurementInstall) =>
+      request<ProcurementResult>(`${root}/templates/procurement`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    trialApprovals: (token: string, moduleId: string, body: TrialInput) =>
+      request<TrialResult>(`${path(moduleId)}/trials`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    archivePivot: (token: string, moduleId: string, body: PivotInput) =>
+      request<ArchiveView>(`${path(moduleId)}/archives`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    archives: (token: string, moduleId: string, body: ArchiveQuery) =>
+      request<ArchivePage>(`${path(moduleId)}/archives/search`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    archive: (token: string, moduleId: string, id: string) =>
+      request<ArchiveView>(
+        `${path(moduleId)}/archives/${encodeURIComponent(id)}`,
+        { token },
+      ),
+    exportArchive: (token: string, moduleId: string, id: string) =>
+      request<StudioFile>(
+        `${path(moduleId)}/archives/${encodeURIComponent(id)}/export`,
+        { token, method: 'POST' },
+      ),
+    recalculateArchive: (token: string, moduleId: string, id: string) =>
+      request<PivotResult>(
+        `${path(moduleId)}/archives/${encodeURIComponent(id)}/recalculate`,
+        { token, method: 'POST' },
+      ),
+    subscriptions: (token: string) =>
+      request<SubscriptionList>(`${root}/subscriptions`, { token }),
+    grantSubscription: (token: string, moduleId: string, body: StudioGrant) =>
+      request<SubscriptionView>(`${path(moduleId)}/subscriptions/grant`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    pauseSubscription: (
+      token: string,
+      moduleId: string,
+      body: SubscriptionPause,
+    ) =>
+      request<SubscriptionView>(`${path(moduleId)}/subscriptions/pause`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    pullSubscription: (
+      token: string,
+      moduleId: string,
+      body: SubscriptionRead,
+    ) =>
+      request<SubscriptionPage>(`${path(moduleId)}/subscriptions/pull`, {
+        token,
+        method: 'POST',
+        body,
+      }),
+    confirmSubscription: (
+      token: string,
+      moduleId: string,
+      body: SubscriptionConfirm,
+    ) =>
+      request<SubscriptionConfirm>(`${path(moduleId)}/subscriptions/confirm`, {
+        token,
+        method: 'POST',
+        body,
+      }),
     extensions: (token: string) =>
       request<ExtensionInventory>(`${root}/extensions`, { token }),
     previewExtension: (token: string, body: ExtensionInstall) =>

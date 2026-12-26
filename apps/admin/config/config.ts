@@ -2,6 +2,7 @@
 
 import { join } from 'node:path';
 import { defineConfig } from '@umijs/max';
+import { dateAliases } from './date-aliases';
 import defaultSettings from './defaultSettings';
 import proxy from './proxy';
 
@@ -41,6 +42,7 @@ const PUBLIC_PATH: string = '/';
 
 export default defineConfig({
   alias: {
+    ...dateAliases(),
     '@root': join(__dirname, '..'),
   },
   /**
@@ -125,15 +127,6 @@ export default defineConfig({
   layout: {
     locale: true,
     ...defaultSettings,
-  },
-  /**
-   * @name moment2dayjs 插件
-   * @description 将项目中的 moment 替换为 dayjs
-   * @doc https://umijs.org/docs/max/moment2dayjs
-   */
-  moment2dayjs: {
-    preset: 'antd',
-    plugins: ['duration', 'relativeTime'],
   },
   /**
    * @name 国际化插件

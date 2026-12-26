@@ -120,6 +120,7 @@ export type StudioCatalog = {
     canWrite?: boolean;
   }[];
   approvers?: StudioApprover[];
+  applicants?: StudioApprover[];
   modules: StudioModule[];
 };
 export type StudioQuery = {

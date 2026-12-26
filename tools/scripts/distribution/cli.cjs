@@ -19,7 +19,7 @@ const {
 } = require('./operator.cjs');
 const dir = path.resolve(__dirname, '../../..');
 const usage =
-  'Usage: pnpm opencore init --file PATH [--demo] | check --file PATH [--mode install|demo|upgrade] | install --file PATH | demo --file PATH [--resume] | upgrade --file PATH [--adopt] | status | stop';
+  'Usage: pnpm opencore init --file PATH [--demo] | check --file PATH [--mode install|demo|upgrade] | impact --file PATH --out DIRECTORY [--engine X.Y.Z] | install --file PATH | demo --file PATH [--resume] | upgrade --file PATH [--adopt] | status | stop';
 
 function parseOptions([action, ...args]) {
   const { values, tokens } = parseArgs({
@@ -28,6 +28,8 @@ function parseOptions([action, ...args]) {
     options: {
       file: { type: 'string' },
       mode: { type: 'string' },
+      out: { type: 'string' },
+      engine: { type: 'string' },
       adopt: { type: 'boolean' },
       demo: { type: 'boolean' },
       resume: { type: 'boolean' },
@@ -35,6 +37,32 @@ function parseOptions([action, ...args]) {
   });
   if (tokens.length !== Object.keys(values).length) throw Error(usage);
   if (['status', 'stop'].includes(action) && !args.length) return { action };
+  if (action === 'impact') {
+    if (
+      !values.file ||
+      !path.isAbsolute(values.file) ||
+      !values.out ||
+      !path.isAbsolute(values.out) ||
+      (values.engine !== undefined &&
+        !/^(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]{0,5})){2}$/.test(
+          values.engine,
+        )) ||
+      values.demo ||
+      values.mode !== undefined ||
+      values.adopt ||
+      values.resume
+    )
+      throw Error(usage);
+    return {
+      action,
+      file: values.file,
+      mode: 'upgrade',
+      out: values.out,
+      engine: values.engine,
+    };
+  }
+  if (values.out !== undefined || values.engine !== undefined)
+    throw Error(usage);
   const mode = action === 'check' ? (values.mode ?? 'install') : action;
   if (
     !values.file ||
@@ -60,7 +88,7 @@ function parseOptions([action, ...args]) {
 
 const ownerSql =
   'SELECT "installationId", profile FROM public."OpenCoreInstallation" WHERE id=1';
-async function probeDatabase(db, mode, config, adopt) {
+async function probeDatabase(db, mode, config, adopt, identityOnly = false) {
   const { rows } =
     await db.query(`SELECT c.relname AS name FROM pg_catalog.pg_class c
  JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
@@ -77,9 +105,9 @@ async function probeDatabase(db, mode, config, adopt) {
     ? (await db.query(ownerSql)).rows[0]
     : undefined;
   checkIdentity(owner, config, adopt);
-  if (tables.includes('StudioModule')) {
+  if (!identityOnly && tables.includes('StudioModule')) {
     const { probeExtensions } = require('./extensions.cjs');
-    return probeExtensions(db);
+    return probeExtensions(db, { live: true });
   }
 }
 async function recordInstallation(db, config) {
@@ -220,7 +248,34 @@ async function main(args) {
   const config = loadConfig(file, options.mode);
   const authorization = checkLicense(config);
   const version = readVersion(dir);
-  checkScope(dir);
+  checkScope(dir, { assessment: action === 'impact' });
+  if (action === 'impact') {
+    const { Client } = require('pg');
+    const { writeImpact } = require('./extensions.cjs');
+    const db = new Client({
+      connectionString: config.DATABASE_URL,
+      connectionTimeoutMillis: 8000,
+      statement_timeout: 30000,
+    });
+    db.on('error', () => {});
+    try {
+      await db.connect();
+      return await writeImpact(db, options.out, options.engine, () =>
+        probeDatabase(db, 'upgrade', config, false, true),
+      );
+    } catch (error) {
+      if (error?.code === '42501') {
+        throw Error(
+          'Impact assessment requires database read access to the installation, modules, roles and pending counts.',
+        );
+      }
+      throw Error(
+        'Impact assessment failed. Check the installation identity, database and new private output directory.',
+      );
+    } finally {
+      await db.end();
+    }
+  }
   const profile = config.OPENCORE_DISTRIBUTION_PROFILE;
   const apiPort = Number(config.OPENCORE_DEPLOY_API_PORT),
     adminPort = Number(config.OPENCORE_DEPLOY_ADMIN_PORT);

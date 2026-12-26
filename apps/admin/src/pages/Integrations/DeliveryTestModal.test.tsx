@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { message } from 'antd';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeliveryTestModal } from './DeliveryTestModal';
 import { RetryOutboxButton } from './RetryOutboxButton';
@@ -19,6 +20,15 @@ const mocks = vi.hoisted(() => ({
     canManageSmsIntegration: false,
   },
 }));
+// Ant Design's static toasts mount outside the component tree and survive
+// cleanup(). Keep the real modal and confirmation, and assert the toast calls.
+vi.mock('antd', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('antd')>();
+  return {
+    ...actual,
+    message: { ...actual.message, info: vi.fn(), error: vi.fn() },
+  };
+});
 vi.mock('@umijs/max', () => ({
   useAccess: () => mocks.access,
   useIntl: () => ({
@@ -129,5 +139,30 @@ describe('delivery actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
     await waitFor(() => expect(onQueued).toHaveBeenCalledTimes(1));
     expect(mocks.retry).toHaveBeenCalledWith('mail', '3');
+    expect(message.info).toHaveBeenCalledWith(
+      'Queued for retry. Check the outbox after processing.',
+    );
+    expect(message.error).not.toHaveBeenCalled();
+  });
+
+  it('reports an unsuccessful retry without marking the message as queued', async () => {
+    const onQueued = vi.fn();
+    mocks.retry.mockResolvedValue({ status: 'failed' });
+    render(
+      <RetryOutboxButton
+        record={{ id: '4', channel: 'mail', status: 'failed' }}
+        onQueued={onQueued}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Queue retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    await waitFor(() =>
+      expect(message.error).toHaveBeenCalledWith(
+        'Unable to requeue. Refresh the outbox and retry.',
+      ),
+    );
+    expect(mocks.retry).toHaveBeenCalledWith('mail', '4');
+    expect(message.info).not.toHaveBeenCalled();
+    expect(onQueued).not.toHaveBeenCalled();
   });
 });

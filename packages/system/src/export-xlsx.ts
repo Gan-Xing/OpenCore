@@ -7,33 +7,46 @@ type WorksheetRows = readonly (readonly (string | number | boolean)[])[];
 
 export function createOpenCoreXlsxWorkbookBase64(input: {
   worksheetRows: WorksheetRows;
+  notes?: WorksheetRows;
   generatedAt: string;
   sheetName: string;
 }): string {
+  const notes = input.notes?.length ? input.notes : undefined;
   const workbook = zipSync(
     {
-      '[Content_Types].xml': strToU8(createXlsxContentTypesXml()),
+      '[Content_Types].xml': strToU8(createXlsxContentTypesXml(!!notes)),
       '_rels/.rels': strToU8(createXlsxRootRelationshipsXml()),
       'docProps/app.xml': strToU8(createXlsxAppPropertiesXml()),
       'docProps/core.xml': strToU8(
         createXlsxCorePropertiesXml(input.generatedAt),
       ),
-      'xl/workbook.xml': strToU8(createXlsxWorkbookXml(input.sheetName)),
+      'xl/workbook.xml': strToU8(
+        createXlsxWorkbookXml(input.sheetName, !!notes),
+      ),
       'xl/_rels/workbook.xml.rels': strToU8(
-        createXlsxWorkbookRelationshipsXml(),
+        createXlsxWorkbookRelationshipsXml(!!notes),
       ),
       'xl/styles.xml': strToU8(createXlsxStylesXml()),
       'xl/worksheets/sheet1.xml': strToU8(
         createXlsxWorksheetXml(input.worksheetRows),
       ),
+      ...(notes && {
+        'xl/worksheets/sheet2.xml': strToU8(createXlsxWorksheetXml(notes)),
+      }),
     },
-    { level: 6 },
+    {
+      level: 6,
+      // ZIP encodes a local wall clock. Use the DOS epoch for archived
+      // entries so later downloads on different hosts keep the same bytes.
+      // The actual close time is stored in core.xml and on the criteria tab.
+      ...(notes && { mtime: new Date(1980, 0, 1) }),
+    },
   );
 
   return Buffer.from(workbook).toString('base64');
 }
 
-function createXlsxContentTypesXml(): string {
+function createXlsxContentTypesXml(notes: boolean): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -43,6 +56,7 @@ function createXlsxContentTypesXml(): string {
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  ${notes ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : ''}
 </Types>`;
 }
 
@@ -74,20 +88,26 @@ function createXlsxCorePropertiesXml(generatedAt: string): string {
 </cp:coreProperties>`;
 }
 
-function createXlsxWorkbookXml(sheetName: string): string {
+function createXlsxWorkbookXml(sheetName: string, notes: boolean): string {
+  const extra =
+    normalizeSheetName(sheetName).toLowerCase() === '口径 · criteria'
+      ? '口径 · Criteria 2'
+      : '口径 · Criteria';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
     <sheet name="${escapeXml(normalizeSheetName(sheetName))}" sheetId="1" r:id="rId1"/>
+    ${notes ? '<sheet name="' + extra + '" sheetId="2" r:id="rId3"/>' : ''}
   </sheets>
 </workbook>`;
 }
 
-function createXlsxWorkbookRelationshipsXml(): string {
+function createXlsxWorkbookRelationshipsXml(notes: boolean): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  ${notes ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' : ''}
 </Relationships>`;
 }
 

@@ -375,3 +375,50 @@ for (const key of Object.keys(supply)) {
     );
   });
 }
+
+const delivery = {
+  archives: 3,
+  subscriptions: 2,
+  paused: 1,
+  fingerprint: 'c'.repeat(64),
+};
+test('report snapshots and acknowledged grant state are fingerprinted only after migration', () => {
+  const result = readMetrics((sql) => {
+    if (sql.includes('to_regclass'))
+      return JSON.stringify({ studioSchema: 2, deliverySchema: true });
+    if (sql.includes('StudioArchive')) {
+      assert.match(sql, /StudioSubscription/);
+      assert.match(sql, /sha256/);
+      assert.match(sql, /ORDER BY h/);
+      return JSON.stringify(delivery);
+    }
+    return JSON.stringify(studio);
+  });
+  assert.deepEqual(result, { studio, delivery });
+});
+for (const key of Object.keys(delivery)) {
+  test(
+    'restores fail closed when monthly archive or grant ' + key + ' differs',
+    async (t) => {
+      const { path, db, files } = await snapshot(t, { studio, delivery });
+      const original = db.metrics();
+      db.metrics = () => ({
+        ...original,
+        delivery: { ...delivery, [key]: null },
+      });
+      await assert.rejects(
+        restore(path, db, files, 'runtime/', emptyDestination),
+        /balances differ/,
+      );
+    },
+  );
+}
+test('older backups without subscription or archive counters remain recoverable', async (t) => {
+  const { path, db, files } = await snapshot(t, { studio, extensions });
+  const baseline = db.metrics();
+  db.metrics = () => ({ ...baseline, delivery });
+  assert.deepEqual(
+    (await restore(path, db, files, 'runtime/', emptyDestination)).metrics,
+    baseline,
+  );
+});

@@ -67,6 +67,41 @@ const implementation = load(
 assert.ok(implementation.includes('record: { is: recordScope(u, m.id, def) }'));
 assert.ok(implementation.includes('tenantId: u.tenantId'));
 assert.ok(implementation.includes('requireInstaller(u)'));
+const newMigration = load(
+  'prisma/migrations/20261226005000_studio_delivery/migration.sql',
+);
+const archive = studio.permissions.find(
+  (p) => p.code === 'tool:studio:archive',
+);
+assert.ok(archive?.dangerous);
+assert.ok(
+  newMigration.includes("'tool:studio:archive', '" + archive.title + "'"),
+);
+assert.ok(
+  newMigration.includes("tp.code = 'system.full'") &&
+    newMigration.includes('WHERE r.system'),
+);
+for (const marker of [
+  'FOREIGN KEY ("tenantId", "moduleId", "version") REFERENCES "StudioVersion"("tenantId", "moduleId", "version") ON DELETE CASCADE',
+  'FOREIGN KEY ("tenantId", "moduleId") REFERENCES "StudioModule"("tenantId", "id") ON DELETE CASCADE',
+  'PRIMARY KEY ("tenantId","moduleId","userId")',
+  '"StudioArchive_tenantId_moduleId_month_reportName_key"',
+  '"StudioSubscription_progress"',
+  '"StudioArchive_valid"',
+])
+  assert.ok(newMigration.includes(marker), marker);
+const delivery = load(
+  'apps/api/src/modules/tool/studio/studio-subscriptions.ts',
+);
+assert.ok(
+  delivery.includes('key(u.tenantId, m.id, u.id)') &&
+    service.includes('streams.legacySignals('),
+);
+const archives = load('apps/api/src/modules/tool/studio/studio-archives.ts');
+assert.ok(
+  archives.includes("u.permissions.includes('tool:studio:archive')") &&
+    archives.includes("def.scope !== 'all'"),
+);
 const routes = load('apps/admin/config/routes.ts');
 assert.match(
   routes,
@@ -102,7 +137,12 @@ const doc = JSON.parse(
 const properties = (name: string) =>
   Object.keys(doc.components.schemas[name].properties ?? {});
 for (const dto of Object.keys(doc.components.schemas)) {
-  if (!/^(Extension|Pivot|Review|StudioSignal|Signal)/.test(dto)) continue;
+  if (
+    !/^(Extension|Pivot|Review|StudioSignal|Signal|StudioGrant|Subscription|Archive|Trial|Procurement|Impact)/.test(
+      dto,
+    )
+  )
+    continue;
   for (const key of ['tenantId', 'actorId', 'createdBy', 'operatorId'])
     assert.ok(!properties(dto).includes(key), dto + ' must not accept ' + key);
 }
@@ -126,6 +166,19 @@ for (const key of [
 
 async function checkStudio() {
   const pending = new Set([
+    'impact',
+    'installProcurement',
+    'trialApprovals',
+    'archivePivot',
+    'archives',
+    'archive',
+    'exportArchive',
+    'recalculateArchive',
+    'subscriptions',
+    'grantSubscription',
+    'pauseSubscription',
+    'pullSubscription',
+    'confirmSubscription',
     'extensions',
     'previewExtension',
     'installExtension',
@@ -183,7 +236,7 @@ async function checkStudio() {
   }
   assert.deepEqual([...pending], []);
   console.log(
-    'Studio guard passed for extension scope, two grants, two manifest versions, event privacy and 11 SDK operations.',
+    'Studio guard passed for extension scope, three grants, archive and subscriber scope, two manifest versions, event privacy and 24 SDK operations.',
   );
 }
 void checkStudio().catch((e) => {

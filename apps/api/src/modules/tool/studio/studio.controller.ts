@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { AuditOperation } from '@opencore/audit';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
 import * as dto from './studio.dto';
+import * as delivery from './studio-delivery.dto';
 import { StudioService } from './studio.service';
 
 @ApiBearerAuth()
@@ -465,5 +466,250 @@ export class StudioController {
     @Body() body: dto.PivotInputDto,
   ) {
     return this.service.pivotExport(moduleId, body);
+  }
+
+  @Post('extensions/impact')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'impact',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: delivery.ImpactReportDto })
+  impact(@Body() body: delivery.ImpactInputDto) {
+    return this.service.impact(body);
+  }
+
+  @Post('templates/procurement')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'installProcurement',
+    redactBody: true,
+  })
+  @ApiOkResponse({ type: delivery.ProcurementResultDto })
+  installProcurement(@Body() body: delivery.ProcurementInstallDto) {
+    return this.service.installProcurement(body);
+  }
+
+  @Post('modules/:moduleId/trials')
+  @HttpCode(200)
+  @RequirePermission('tool:studio:read', 'tool:studio:manage')
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'trialApprovals',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.TrialResultDto })
+  trialApprovals(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.TrialInputDto,
+  ) {
+    return this.service.trialApprovals(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/archives')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:export',
+    'tool:studio:archive',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'archivePivot',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.ArchiveViewDto })
+  archivePivot(
+    @Param('moduleId') moduleId: string,
+    @Body() body: dto.PivotInputDto,
+  ) {
+    return this.service.archivePivot(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/archives/search')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:archive',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'archives',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.ArchivePageDto })
+  archives(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.ArchiveQueryDto,
+  ) {
+    return this.service.archives(moduleId, body);
+  }
+
+  @Get('modules/:moduleId/archives/:id')
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:archive',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'archive',
+    redactBody: true,
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: delivery.ArchiveViewDto })
+  archive(@Param('moduleId') moduleId: string, @Param('id') id: string) {
+    return this.service.archive(moduleId, id);
+  }
+
+  @Post('modules/:moduleId/archives/:id/export')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:archive',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'exportArchive',
+    redactBody: true,
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: dto.StudioFileDto })
+  exportArchive(@Param('moduleId') moduleId: string, @Param('id') id: string) {
+    return this.service.exportArchive(moduleId, id);
+  }
+
+  @Post('modules/:moduleId/archives/:id/recalculate')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:archive',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'recalculateArchive',
+    redactBody: true,
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: dto.PivotResultDto })
+  recalculateArchive(
+    @Param('moduleId') moduleId: string,
+    @Param('id') id: string,
+  ) {
+    return this.service.recalculateArchive(moduleId, id);
+  }
+
+  @Get('subscriptions')
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @ApiOkResponse({ type: delivery.SubscriptionListDto })
+  subscriptions() {
+    return this.service.subscriptions();
+  }
+
+  @Post('modules/:moduleId/subscriptions/grant')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'grantSubscription',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.SubscriptionViewDto })
+  grantSubscription(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.StudioGrantDto,
+  ) {
+    return this.service.grantSubscription(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/subscriptions/pause')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:manage',
+    'tool:studio:install',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'pauseSubscription',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.SubscriptionViewDto })
+  pauseSubscription(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.SubscriptionPauseDto,
+  ) {
+    return this.service.pauseSubscription(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/subscriptions/pull')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:subscribe',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'pullSubscription',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.SubscriptionPageDto })
+  pullSubscription(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.SubscriptionReadDto,
+  ) {
+    return this.service.pullSubscription(moduleId, body);
+  }
+
+  @Post('modules/:moduleId/subscriptions/confirm')
+  @HttpCode(200)
+  @RequirePermission(
+    'tool:studio:read',
+    'tool:studio:export',
+    'tool:studio:subscribe',
+  )
+  @AuditOperation({
+    resource: 'tool.studio',
+    action: 'confirmSubscription',
+    redactBody: true,
+    resourceIdField: 'moduleId',
+  })
+  @ApiOkResponse({ type: delivery.SubscriptionConfirmDto })
+  confirmSubscription(
+    @Param('moduleId') moduleId: string,
+    @Body() body: delivery.SubscriptionConfirmDto,
+  ) {
+    return this.service.confirmSubscription(moduleId, body);
   }
 }

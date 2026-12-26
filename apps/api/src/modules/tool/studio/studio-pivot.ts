@@ -132,6 +132,7 @@ export function pivotWorkbook(
   def: StudioDefinition,
   report: PivotReport,
   matrix: PivotResult,
+  archive?: { generatedAt: string; notes: string[][] },
 ): StudioFile {
   const label = (value: PivotValue) => value ?? '（空白） / Blank';
   const cell = ({ value }: PivotCell) => {
@@ -158,7 +159,7 @@ export function pivotWorkbook(
     fileName: def.code + '-pivot.xlsx',
     contentBase64: createOpenCoreXlsxWorkbookBase64({
       sheetName: report.name,
-      generatedAt: new Date().toISOString(),
+      generatedAt: archive?.generatedAt ?? new Date().toISOString(),
       worksheetRows: [
         [title, ...matrix.columns.map((c) => label(c.label)), total],
         ...matrix.rows.map((r) => [
@@ -172,6 +173,7 @@ export function pivotWorkbook(
           cell(matrix.total),
         ],
       ],
+      notes: archive?.notes,
     }),
   };
 }

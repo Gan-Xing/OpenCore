@@ -139,20 +139,7 @@ describe('@opencore/scheduler', () => {
       id: run.id,
       jobCode: job.code,
     });
-    const seedCleanResult = await service.cleanJobRuns(job.code, {
-      retentionDays: 0,
-      status: 'completed',
-    });
-    expect(seedCleanResult).toMatchObject({
-      deleted: true,
-      jobCode: job.code,
-      statuses: ['completed'],
-    });
-    expect(seedCleanResult.affected).toBeGreaterThanOrEqual(1);
-    await expectHttpExceptionCode(
-      service.getJobRun(job.code, run.id),
-      'SCHEDULER_RESOURCE_NOT_FOUND',
-    );
+    await verifyRunCleanup(service, job.code, run);
   });
 
   it('records failed handler execution after bounded retries', async () => {
@@ -468,11 +455,14 @@ describe('@opencore/scheduler', () => {
     } as unknown as PrismaService;
 
     const code = 'collaboration.ticket-sla-reminders';
-    const job = seedSchedulerJobs.find((item) => item.code === code)!;
+    const job = seedSchedulerJobs.find((item) => item.code === code);
+    const entry = schedulerJobRegistry.find((item) => item.code === code);
+    if (!job || !entry)
+      throw new Error('Missing scheduler fixture for ' + code);
     await expect(
       new SchedulerJobExecutor().execute({
         actor: 'scheduler-worker',
-        entry: schedulerJobRegistry.find((item) => item.code === code)!,
+        entry,
         job: { ...job, payload: { actor: 'impersonated' } },
         prisma,
         tenantId: ROOT_TENANT_ID,
@@ -586,20 +576,7 @@ describe('@opencore/scheduler', () => {
           handlerKey: 'reports.refresh',
         }),
       });
-      const cleanResult = await service.cleanJobRuns(code, {
-        retentionDays: 0,
-        status: 'completed',
-      });
-      expect(cleanResult).toMatchObject({
-        deleted: true,
-        jobCode: code,
-        statuses: ['completed'],
-      });
-      expect(cleanResult.affected).toBeGreaterThanOrEqual(1);
-      await expectHttpExceptionCode(
-        service.getJobRun(code, run.id),
-        'SCHEDULER_RESOURCE_NOT_FOUND',
-      );
+      await verifyRunCleanup(service, code, run);
     });
 
     it('persists cron dispatch and worker claim through Prisma', async () => {
@@ -831,6 +808,42 @@ describe('@opencore/scheduler', () => {
     }
   });
 });
+
+async function verifyRunCleanup(
+  service: SchedulerService,
+  code: string,
+  run: { id: string; startedAt: string },
+) {
+  // Retention is strictly before the cutoff. A fast run can share a millisecond
+  // with its cleanup, so exercise both sides without depending on wall time.
+  const start = Date.parse(run.startedAt);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  const clean = () =>
+    service.cleanJobRuns(code, { retentionDays: 0, status: 'completed' });
+  try {
+    const boundary = await clean();
+    expect(boundary.cutoffBefore).toBe(run.startedAt);
+    await expect(service.getJobRun(code, run.id)).resolves.toMatchObject({
+      id: run.id,
+    });
+
+    clock.mockReturnValue(start + 1);
+    const result = await clean();
+    expect(result).toMatchObject({
+      deleted: true,
+      jobCode: code,
+      statuses: ['completed'],
+      cutoffBefore: new Date(start + 1).toISOString(),
+    });
+    expect(result.affected).toBeGreaterThanOrEqual(1);
+    await expectHttpExceptionCode(
+      service.getJobRun(code, run.id),
+      'SCHEDULER_RESOURCE_NOT_FOUND',
+    );
+  } finally {
+    clock.mockRestore();
+  }
+}
 
 function toPrismaJsonInput(value: Prisma.JsonValue): Prisma.InputJsonValue {
   return value === null ? Prisma.JsonNull : (value as Prisma.InputJsonValue);

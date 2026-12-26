@@ -896,6 +896,11 @@ export const moduleRegistry = [
       { action: 'import', title: 'Import' },
       { action: 'install', title: 'Install extensions in', dangerous: true },
       {
+        action: 'archive',
+        title: 'Access month-end archives in',
+        dangerous: true,
+      },
+      {
         action: 'subscribe',
         title: 'Read extension events in',
         dangerous: true,

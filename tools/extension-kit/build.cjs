@@ -44,7 +44,7 @@ function buildKit(destination) {
   // imports the new package in the same process.
   const version = execFileSync(
     process.execPath,
-    ['-p', 'require(process.argv[1]).extensionEngine', join(target, main)],
+    ['-p', 'require(process.argv[1]).kitVersion', join(target, main)],
     { encoding: 'utf8' },
   ).trim();
   fs.writeFileSync(
