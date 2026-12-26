@@ -303,6 +303,8 @@ async function reporting(page: Page, token: string, total: number) {
   await by(page, 'pivot-bars').waitFor();
   await picture(page, 'extension-bars');
   await option(page, 'pivot-date', '发生日期');
+  await by(page, 'pivot-date').getByText('发生日期').waitFor();
+  await by(page, 'pivot-from').waitFor();
   assert.equal(await by(page, 'pivot-result').count(), 0);
   await input(page, 'pivot-from', '2026-10-01');
   await input(page, 'pivot-to', '2026-10-31');

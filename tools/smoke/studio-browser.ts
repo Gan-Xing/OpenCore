@@ -21,11 +21,13 @@ export async function option(page: Page, key: string, value: string) {
   const menus = page.locator('.ant-select-dropdown:visible');
   await menus.first().waitFor({ state: 'hidden' });
   await click(page, key);
+  // Playwright retries may scroll an already visible portal to the viewport
+  // center. Ant then reanchors it to the fixed drawer between down and up.
   await menus
     .locator('.ant-select-item-option:visible')
     .filter({ hasText: value })
     .first()
-    .click();
+    .click({ scroll: 'none' });
   await menus.first().waitFor({ state: 'hidden' });
 }
 export async function selectAssignment(
