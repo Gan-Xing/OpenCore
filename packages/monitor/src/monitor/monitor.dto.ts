@@ -1,25 +1,25 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class HealthCheckDto {
-  @ApiProperty({ enum: ['process', 'config'] })
-  name!: 'process' | 'config';
+  @ApiProperty({ enum: ['process', 'config', 'database', 'redis'] })
+  name!: 'process' | 'config' | 'database' | 'redis';
 
-  @ApiProperty({ enum: ['ok'] })
-  status!: 'ok';
+  @ApiProperty({ enum: ['ok', 'failed'] })
+  status!: 'ok' | 'failed';
 
   @ApiProperty()
   critical!: boolean;
 }
 
 export class HealthResponseDto {
-  @ApiProperty({ enum: ['ok', 'ready'] })
-  status!: 'ok' | 'ready';
+  @ApiProperty({ enum: ['ok', 'ready', 'not_ready'] })
+  status!: 'ok' | 'ready' | 'not_ready';
 
   @ApiProperty({ enum: ['opencore-api'] })
   service!: 'opencore-api';
 
-  @ApiProperty({ enum: ['0.0.0'] })
-  version!: '0.0.0';
+  @ApiProperty()
+  version!: string;
 
   @ApiProperty()
   timestamp!: string;

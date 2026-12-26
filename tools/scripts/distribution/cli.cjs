@@ -6,6 +6,9 @@ const { parseArgs } = require('node:util');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { setTimeout: sleep } = require('node:timers/promises');
+const {
+  assertHealthResponse,
+} = require('../../../packages/sdk/src/health.cjs');
 const { initConfig, loadConfig, serializeConfig } = require('./config.cjs');
 const {
   readVersion,
@@ -161,6 +164,7 @@ async function operate(action, run) {
   if (!pids.every(Boolean)) throw Error('Not running.');
   for (const [port, route] of [
     [info.apiPort, '/health/ready'],
+    [info.adminPort, '/health/ready'],
     [info.adminPort, '/user/login'],
   ]) {
     if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -169,8 +173,12 @@ async function operate(action, run) {
       signal: AbortSignal.timeout(5000),
       redirect: 'error',
     });
-    if (response.status !== 200) throw Error('Not ready.');
-    await response.body?.cancel();
+    if (route === '/health/ready')
+      await assertHealthResponse(response, 'ready');
+    else {
+      if (response.status !== 200) throw Error('Not ready.');
+      await response.body?.cancel();
+    }
   }
   return {
     ready: true,

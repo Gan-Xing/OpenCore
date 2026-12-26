@@ -24,20 +24,66 @@ describe('@opencore/monitor', () => {
     restoreEnv('NODE_ENV', originalNodeEnv);
   });
 
-  it('returns health probes through the monitor health service', () => {
-    const health = new MonitorHealthService();
+  it('returns health probes through the monitor health service', async () => {
+    const health = new MonitorHealthService(createFakeDiagnostics());
 
     expect(health.live()).toMatchObject({
       status: 'ok',
       service: 'opencore-api',
       checks: [{ name: 'process', status: 'ok', critical: true }],
     });
-    expect(health.ready()).toMatchObject({
+    expect(await health.ready()).toMatchObject({
       status: 'ready',
       checks: expect.arrayContaining([
         expect.objectContaining({ name: 'config', status: 'ok' }),
       ]),
     });
+  });
+
+  it('keeps liveness dependency-free and coalesces only concurrent probes', async () => {
+    const probes = createFakeDiagnostics({ redisStatus: 'degraded' });
+    const query = jest.spyOn(probes, 'checkDatabase');
+    const health = new MonitorHealthService(probes);
+    process.env.OPENCORE_APP_VERSION = '0.7.0-rc.1';
+    expect(health.live()).toMatchObject({
+      status: 'ok',
+      version: '0.7.0-rc.1',
+    });
+    expect(query).not.toHaveBeenCalled();
+    const [first, second] = await Promise.all([health.ready(), health.ready()]);
+    expect(first).toEqual(second);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(first).toMatchObject({
+      status: 'not_ready',
+      checks: expect.arrayContaining([
+        { name: 'redis', status: 'failed', critical: true },
+      ]),
+    });
+    probes.checkRedis = createFakeDiagnostics().checkRedis;
+    expect((await health.ready()).status).toBe('ready');
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounds a hanging probe and does not disclose driver failures', async () => {
+    jest.useFakeTimers();
+    try {
+      const probes = createFakeDiagnostics();
+      probes.checkDatabase = () => new Promise(() => undefined);
+      probes.checkRedis = async () => {
+        throw new Error('internal-secret');
+      };
+      const result = new MonitorHealthService(probes).ready();
+      await jest.advanceTimersByTimeAsync(2100);
+      const health = await result;
+      expect(health.status).toBe('not_ready');
+      expect(
+        health.checks.filter((x) => x.status === 'failed').map((x) => x.name),
+      ).toEqual(['database', 'redis']);
+      expect(JSON.stringify(health)).not.toContain('internal-secret');
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('returns status checks without leaking sensitive configuration', async () => {
@@ -83,6 +129,36 @@ describe('@opencore/monitor', () => {
     });
     expect(payload).not.toContain('secret');
     expect(payload).not.toContain('postgresql://');
+  });
+
+  it('does not build up database queries across repeated timeouts', async () => {
+    jest.useFakeTimers();
+    try {
+      let complete!: () => void;
+      const query = jest
+        .fn()
+        .mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            complete = resolve;
+          }),
+        )
+        .mockResolvedValue(undefined);
+      const diagnostics = new MonitorRuntimeDiagnosticsService({
+        $queryRaw: query,
+      } as unknown as PrismaService);
+      for (let i = 0; i < 2; i++) {
+        const status = diagnostics.checkDatabase();
+        await jest.advanceTimersByTimeAsync(1600);
+        expect((await status).status).toBe('degraded');
+      }
+      expect(query).toHaveBeenCalledTimes(1);
+      complete();
+      await jest.advanceTimersByTimeAsync(0);
+      expect((await diagnostics.checkDatabase()).status).toBe('ok');
+      expect(query).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('degrades system status when a runtime dependency degrades', async () => {

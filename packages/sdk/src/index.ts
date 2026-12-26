@@ -8,6 +8,7 @@ export * from './business-sales-client';
 export * from './business-sales-types';
 export * from './collaboration-client';
 export * from './collaboration-types';
+export { assertHealthResponse } from './health.cjs';
 export * from './integration-client';
 export * from './integration-types';
 export * from './monitoring-client';

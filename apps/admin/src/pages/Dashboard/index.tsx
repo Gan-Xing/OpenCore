@@ -15,6 +15,7 @@ import {
   ToolOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import { assertHealthResponse } from '@opencore/sdk';
 import type {
   IntegrationProviderHealthAuditSummary,
   OnlineUserSummary,
@@ -115,16 +116,19 @@ const skeletonMetricKeys = [
   'lockedAccounts',
 ] as const;
 
-const adminApiBaseUrl = (process.env.ADMIN_API_BASE_URL ?? '').replace(
-  /\/+$/u,
-  '',
-);
+const adminApiBaseUrl = (process.env.ADMIN_API_BASE_URL ?? '')
+  .replace(/\/+$/u, '')
+  .replace(/\/api$/u, '');
 
 async function readHealthEndpoint(path: 'live' | 'ready'): Promise<boolean> {
   const response = await fetch(`${adminApiBaseUrl}/health/${path}`, {
     headers: { accept: 'application/json' },
+    cache: 'no-store',
+    redirect: 'error',
+    signal: AbortSignal.timeout(4500),
   });
-  return response.ok;
+  await assertHealthResponse(response, path);
+  return true;
 }
 
 async function readHealthState(): Promise<DashboardHealth> {

@@ -118,8 +118,11 @@ const passwordCandidates = unique(
   ].filter(Boolean),
 );
 
-await expectOk(`${apiBaseUrl}/health/live`, 'public API live');
-await expectOk(`${apiBaseUrl}/health/ready`, 'public API ready');
+const { assertHealthResponse } = await import('./packages/sdk/src/health.cjs');
+for (const probe of ['live', 'ready']) {
+  const health = await expectOk(`${apiBaseUrl}/health/${probe}`, 'public API ' + probe, { redirect: 'error' });
+  await assertHealthResponse(health, probe);
+}
 
 const adminResponse = await expectOk(`${adminBaseUrl}/`, 'public Admin root');
 const adminHtml = await adminResponse.text();

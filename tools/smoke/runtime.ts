@@ -1,4 +1,5 @@
 import {
+  assertHealthResponse,
   createBusinessCommerceClient,
   createBusinessCoreClient,
   createBusinessLifecycleClient,
@@ -135,6 +136,16 @@ export function createTypedSmokeRuntime() {
         method: options.method || 'GET',
         signal: controller.signal,
       });
+      if (
+        (pathOrUrl === '/health/live' || pathOrUrl === '/health/ready') &&
+        expected.includes(200) &&
+        response.status === 200
+      ) {
+        return (await assertHealthResponse(
+          response,
+          pathOrUrl === '/health/live' ? 'live' : 'ready',
+        )) as T;
+      }
       const contentType = response.headers.get('content-type') || '';
       const responseBody = contentType.includes('application/json')
         ? await response.json()

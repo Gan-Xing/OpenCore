@@ -24,7 +24,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Readiness probe for S4 foundation dependencies.",
+            "description": "PostgreSQL and Redis are reachable.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthResponseDto" }
+              }
+            }
+          },
+          "503": {
+            "description": "A critical dependency failed or timed out.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/HealthResponseDto" }
@@ -17506,8 +17514,11 @@
       "HealthCheckDto": {
         "type": "object",
         "properties": {
-          "name": { "type": "string", "enum": ["process", "config"] },
-          "status": { "type": "string", "enum": ["ok"] },
+          "name": {
+            "type": "string",
+            "enum": ["process", "config", "database", "redis"]
+          },
+          "status": { "type": "string", "enum": ["ok", "failed"] },
           "critical": { "type": "boolean" }
         },
         "required": ["name", "status", "critical"]
@@ -17515,9 +17526,9 @@
       "HealthResponseDto": {
         "type": "object",
         "properties": {
-          "status": { "type": "string", "enum": ["ok", "ready"] },
+          "status": { "type": "string", "enum": ["ok", "ready", "not_ready"] },
           "service": { "type": "string", "enum": ["opencore-api"] },
-          "version": { "type": "string", "enum": ["0.0.0"] },
+          "version": { "type": "string" },
           "timestamp": { "type": "string" },
           "uptimeSeconds": { "type": "number" },
           "checks": {

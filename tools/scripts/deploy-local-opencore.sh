@@ -80,9 +80,12 @@ wait_for_url() {
   local deadline=$((SECONDS + timeout_seconds))
 
   while [ "$SECONDS" -lt "$deadline" ]; do
-    if node - "$url" <<'NODE' >/dev/null 2>&1; then
+    if node - "$url" "$ROOT_DIR/packages/sdk/src/health.cjs" <<'NODE' >/dev/null 2>&1; then
 const url = process.argv[2];
-fetch(url).then((response) => {
+const { assertHealthResponse } = require(process.argv[3]);
+const probe = new URL(url).pathname.match(/^\/health\/(live|ready)$/)?.[1];
+fetch(url, { redirect: 'error', signal: AbortSignal.timeout(4500) }).then(async (response) => {
+  if (probe) await assertHealthResponse(response, probe);
   process.exit(response.ok ? 0 : 1);
 }).catch(() => process.exit(1));
 NODE
@@ -2612,7 +2615,7 @@ start_admin_process() {
 ensure_deployed_services_running() {
   local status=0
 
-  if ! is_pid_alive "$API_PID_FILE" || ! curl -fsS "$API_BASE_URL/health/live" >/dev/null 2>&1; then
+  if ! is_pid_alive "$API_PID_FILE" || ! wait_for_url "$API_BASE_URL/health/live" "OpenCore API" 4; then
     echo "Restarting OpenCore API after failed deploy." >&2
     stop_pid_file "$API_PID_FILE" "OpenCore API" || true
     start_api_process || status=1
@@ -2723,11 +2726,12 @@ fi
 start_api_process
 start_admin_process
 DEPLOY_SERVICES_STARTED=true
+wait_for_url "$API_BASE_URL/health/ready" "OpenCore API dependencies"
+wait_for_url "$ADMIN_HEALTH_URL/health/ready" "OpenCore Admin API proxy"
 
 # Customer data must never be populated or modified by the local acceptance
 # suite. The regular release gate always invokes this script with no flags.
 if [ -n "$delivery_mode" ]; then
-  wait_for_url "$API_BASE_URL/health/ready" "OpenCore delivery API"
   verify_public_admin_bundle
   echo "OpenCore delivery services are ready. Verify the administrator login."
   exit 0

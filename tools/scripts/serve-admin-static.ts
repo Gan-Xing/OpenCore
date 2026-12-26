@@ -43,7 +43,18 @@ if (!existsSync(indexFile)) {
 }
 
 const server = createServer((request, response) => {
-  if (apiProxyTarget && isApiRequest(request.url || '/')) {
+  const health = isHealthPath(
+    new URL(request.url || '/', 'http://localhost').pathname,
+  );
+  if (health && !apiProxyTarget) {
+    response.writeHead(503, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    });
+    response.end(JSON.stringify({ status: 'not_ready' }));
+    return;
+  }
+  if (apiProxyTarget && (health || isApiRequest(request.url || '/'))) {
     proxyApiRequest(request, response);
     return;
   }
@@ -111,6 +122,10 @@ function resolveAssetPath(rawUrl) {
   }
 
   return indexFile;
+}
+
+function isHealthPath(pathname) {
+  return /^\/health\/(live|ready)\/?$/u.test(pathname);
 }
 
 function isApiRequest(rawUrl) {
@@ -199,6 +214,12 @@ function resolveProxyUrl(rawUrl) {
   }
 
   const incomingUrl = new URL(rawUrl, `http://${host}:${port}`);
+  if (isHealthPath(incomingUrl.pathname)) {
+    return new URL(
+      incomingUrl.pathname.replace(/\/$/u, '') + incomingUrl.search,
+      apiProxyTarget.origin,
+    );
+  }
   const basePath = apiProxyTarget.pathname.replace(/\/+$/, '');
   let proxyPath = normalizeApiProxyPath(incomingUrl.pathname);
 

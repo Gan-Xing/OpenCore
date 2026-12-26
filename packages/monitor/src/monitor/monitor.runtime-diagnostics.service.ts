@@ -46,19 +46,25 @@ export const MONITOR_RUNTIME_DIAGNOSTICS = Symbol(
   'MONITOR_RUNTIME_DIAGNOSTICS',
 );
 
-const DATABASE_TIMEOUT_MS = 1_500;
+const DEPENDENCY_TIMEOUT_MS = 1_500;
 const S3_TIMEOUT_MS = 2_000;
 
 @Injectable()
 export class MonitorRuntimeDiagnosticsService implements MonitorRuntimeDiagnostics {
   private readonly redisOptions = readRedisOptionsFromEnv();
   private readonly fileOptions = readFileStorageOptionsFromEnv();
+  private databasePing?: Promise<unknown>;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async checkDatabase(): Promise<DependencyStatus> {
     return measureDependency('database', async () => {
-      await withTimeout(this.prisma.$queryRaw`SELECT 1`, DATABASE_TIMEOUT_MS);
+      // Timing out the caller does not cancel a pending Prisma query. Never
+      // let repeated probes fill the connection pool during an outage.
+      this.databasePing ??= this.prisma.$queryRaw`SELECT 1`.finally(() => {
+        this.databasePing = undefined;
+      });
+      await withTimeout(this.databasePing, DEPENDENCY_TIMEOUT_MS);
 
       return 'PostgreSQL responded to a read-only health query.';
     });
@@ -67,10 +73,14 @@ export class MonitorRuntimeDiagnosticsService implements MonitorRuntimeDiagnosti
   async checkRedis(): Promise<DependencyStatus> {
     return measureDependency('redis', async () => {
       const redis = this.createRedisClient();
+      // connect/ping reject on failure; do not print raw connection errors.
+      redis.on('error', () => undefined);
 
       try {
-        await redis.connect();
-        await redis.ping();
+        await withTimeout(
+          redis.connect().then(() => redis.ping()),
+          DEPENDENCY_TIMEOUT_MS,
+        );
 
         return 'Redis responded to PING with the OpenCore key prefix configured.';
       } finally {
