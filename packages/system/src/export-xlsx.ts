@@ -34,7 +34,13 @@ export function createOpenCoreXlsxWorkbookBase64(input: {
         'xl/worksheets/sheet2.xml': strToU8(createXlsxWorksheetXml(notes)),
       }),
     },
-    { level: 6 },
+    {
+      level: 6,
+      // ZIP encodes a local wall clock. Use the DOS epoch for archived
+      // entries so later downloads on different hosts keep the same bytes.
+      // The actual close time is stored in core.xml and on the criteria tab.
+      ...(notes && { mtime: new Date(1980, 0, 1) }),
+    },
   );
 
   return Buffer.from(workbook).toString('base64');

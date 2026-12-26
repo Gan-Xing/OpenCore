@@ -83,11 +83,13 @@ async function archive(a: DeliveryActors) {
   await expectStatus(studio.exportArchive(other.token, m.id, id), 404);
   await expectStatus(studio.archives(worker.token, m.id, page), 403);
   await expectStatus(studio.archive(worker.token, m.id, id), 403);
+  const frozenFile = await studio.exportArchive(observer.token, m.id, id);
   await approve(a, m, 'PRIVATE-003', 41.75);
   const before = await state(a.tenantId);
   const today = await studio.recalculateArchive(observer.token, m.id, id);
   assert.deepEqual(today.total, { value: '42.05', count: 3, samples: 3 });
   const data = await studio.exportArchive(observer.token, m.id, id);
+  assert.equal(data.contentBase64 === frozenFile.contentBase64, true);
   const sheet = readSupplySheet(data);
   assert.equal(sheet.at(-1)?.at(-1), '0.3');
   const notes = strFromU8(

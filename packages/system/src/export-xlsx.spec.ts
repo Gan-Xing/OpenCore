@@ -47,6 +47,35 @@ describe('OpenCore XLSX cell typing', () => {
 });
 
 describe('optional month close notes', () => {
+  it('keeps an archived workbook byte-identical on later downloads and preserves the actual close time', () => {
+    const input = {
+      sheetName: 'Travel',
+      generatedAt: '2026-01-31T16:00:00.000Z',
+      worksheetRows: [['Total'], [8150.6]],
+      notes: [['Month', '2026-01']],
+    };
+    const now = jest.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(Date.UTC(2026, 11, 26));
+      const original = createOpenCoreXlsxWorkbookBase64(input);
+      now.mockReturnValue(Date.UTC(2026, 11, 27));
+      const again = createOpenCoreXlsxWorkbookBase64(input);
+      expect(again === original).toBe(true);
+      const parts = unzipSync(Buffer.from(again, 'base64'));
+      expect(strFromU8(parts['docProps/core.xml'])).toContain(
+        input.generatedAt,
+      );
+      expect(
+        createOpenCoreXlsxWorkbookBase64({
+          ...input,
+          generatedAt: '2026-02-28T16:00:00.000Z',
+        }) === original,
+      ).toBe(false);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('separates original results and criteria, avoids duplicate sheet names and never adds formula cells', () => {
     const build = (notes?: string[][]) =>
       unzipSync(
