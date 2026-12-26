@@ -468,11 +468,14 @@ describe('@opencore/scheduler', () => {
     } as unknown as PrismaService;
 
     const code = 'collaboration.ticket-sla-reminders';
-    const job = seedSchedulerJobs.find((item) => item.code === code)!;
+    const job = seedSchedulerJobs.find((item) => item.code === code);
+    const entry = schedulerJobRegistry.find((item) => item.code === code);
+    if (!job || !entry)
+      throw new Error('Missing scheduler fixture for ' + code);
     await expect(
       new SchedulerJobExecutor().execute({
         actor: 'scheduler-worker',
-        entry: schedulerJobRegistry.find((item) => item.code === code)!,
+        entry,
         job: { ...job, payload: { actor: 'impersonated' } },
         prisma,
         tenantId: ROOT_TENANT_ID,
