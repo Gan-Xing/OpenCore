@@ -64,9 +64,14 @@ async function directoryFor(db, tenantId) {
 }
 
 async function probeExtensions(db, { live = false, report, target } = {}) {
-  const check =
-    await db.query(`SELECT EXISTS (SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='StudioModule' AND column_name='extension') AS installed`);
+  // information_schema hides columns the role cannot read. Use the actual
+  // schema so an incomplete grant fails on SELECT instead of clearing the
+  // installation for upgrade as if it predated extension support.
+  const check = await db.query(`SELECT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid = pg_catalog.to_regclass('public."StudioModule"')
+      AND attname = 'extension' AND attnum > 0 AND NOT attisdropped
+  ) AS installed`);
   if (!check.rows[0].installed) return;
   const { extensionEngine, inspectInstallation, planImpact } = rules();
   const engine = target ?? extensionEngine;

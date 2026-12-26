@@ -263,7 +263,12 @@ async function main(args) {
       return await writeImpact(db, options.out, options.engine, () =>
         probeDatabase(db, 'upgrade', config, false, true),
       );
-    } catch {
+    } catch (error) {
+      if (error?.code === '42501') {
+        throw Error(
+          'Impact assessment requires database read access to the installation, modules, roles and pending counts.',
+        );
+      }
       throw Error(
         'Impact assessment failed. Check the installation identity, database and new private output directory.',
       );

@@ -28,7 +28,7 @@ function source(records) {
   return {
     async query(text, args) {
       assert.match(text, /^SELECT/);
-      if (text.includes('information_schema'))
+      if (text.includes('pg_catalog.pg_attribute'))
         return { rows: [{ installed: !!records }] };
       assert.doesNotMatch(text, /StudioRecord/);
       const first =
@@ -47,6 +47,37 @@ test('pre-extension deployments and active portable versions can upgrade', async
   const result = await probeExtensions(source(records));
   assert.equal(result.active, 44);
   assert.equal(result.inactive, 0);
+});
+test('impact cannot mistake a hidden extension column for a pre-extension deployment', async (t) => {
+  const { writeImpact } = require('./extensions.cjs');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const tmp = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'impact-grants-'),
+  );
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const dir = path.join(tmp, 'reports');
+  const commands = [];
+  const db = {
+    async query(sql) {
+      commands.push(sql);
+      // PostgreSQL filters information_schema by the current role's grants.
+      if (sql.includes('information_schema'))
+        return { rows: [{ installed: false }] };
+      if (sql.includes('pg_catalog.pg_attribute'))
+        return { rows: [{ installed: true }] };
+      if (sql.includes('FROM public."StudioModule"'))
+        throw Object.assign(new Error('denied'), { code: '42501' });
+      return { rows: [] };
+    },
+  };
+  await assert.rejects(
+    writeImpact(db, dir, undefined, async () => {}),
+    { code: '42501' },
+  );
+  assert.equal(commands.at(-1), 'ROLLBACK');
+  assert.ok(!fs.existsSync(dir));
+  await assert.rejects(probeExtensions(db, { live: true }), { code: '42501' });
 });
 test('preflight fails closed on incompatible API or bad data and never echoes tenant bindings', async () => {
   const entry = row('claims', 'secret_company', {
@@ -144,7 +175,7 @@ test('impact produces private company files inside a read-only snapshot and neve
   const db = {
     query: async (sql, args) => {
       commands.push(sql);
-      if (sql.includes('information_schema'))
+      if (sql.includes('pg_catalog.pg_attribute'))
         return { rows: [{ installed: true }] };
       if (sql.includes('FROM public."StudioModule"'))
         return {
