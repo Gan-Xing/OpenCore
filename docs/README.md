@@ -2,7 +2,7 @@
 
 ## 产品交付
 
-[六阶段路线图](strategy/product-roadmap.md) · [私有化安装和升级](deployment/opencore-distribution.md) · [交付验收](quality-cycle/phase-5/acceptance.md)
+[产品化路线图](strategy/product-roadmap.md) · [私有化安装和升级](deployment/opencore-distribution.md) · [企业交付验收](quality-cycle/phase-6/acceptance.md) · [第七阶段：业务正确性与稳定性](quality-cycle/phase-7/acceptance.md)
 
 - 企业管理员可阅读[业务模板](development/business-templates.md)、[成套业务模块](development/business-supply.md)和[扩展、审批与报表](development/business-extensions.md)。
 - 开发者可从[扩展开发包](../tools/extension-kit/README.md)或[OpenForge](development/openforge-studio.md)开始。技术选型依据见[开源项目对照](quality-cycle/phase-5/references.md)。

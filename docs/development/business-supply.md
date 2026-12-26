@@ -4,6 +4,10 @@
 
 [交付路线](../strategy/product-roadmap.md) · [升级与安装](../deployment/opencore-distribution.md) · [阶段验收](../quality-cycle/phase-4/acceptance.md)
 
+第七阶段起，商务和客户生命周期按币种列出应收余额。部分收款仍可逾期，应收页按未到期、1–30 天、31–60 天、61–90 天、90 天以上分档。单据列表可选账龄，汇总卡仍反映企业全部未结余额。[计算口径及接口兼容说明](../quality-cycle/phase-7/acceptance.md#接口口径)。
+
+客户资料、销售、商务和生命周期的 CSV 导出需要同一业务域下的 `read` 与 `export`。例如财务核对应收时应授予 `business:commerce:read` 和 `business:commerce:export`，不需要平台工具权限。下载内容是当前筛选页，不是下面供应链业务的整表导出。详见[第七阶段口径](../quality-cycle/phase-7/acceptance.md#接口口径)。
+
 ## 管理员先开通哪些能力
 
 完整套餐 `system.full` 包含 `business.supply`。自定义套餐按需勾选。要走完本文的全部流程，还需客户资料 `business.core`、商务管理 `business.commerce` 和轻审批 `collaboration.approval-lite`。若引用[业务模板](business-templates.md)的已批记录，还要开通 `tool.studio` 并针对模板配置可见范围。

@@ -1,6 +1,6 @@
 # 业务扩展、审批与透视报表
 
-[六阶段路线](../strategy/product-roadmap.md) · [开发包](../../tools/extension-kit/README.md) · [安装与升级](../deployment/opencore-distribution.md) · [验收矩阵](../quality-cycle/phase-5/acceptance.md)
+[产品化路线](../strategy/product-roadmap.md) · [开发包](../../tools/extension-kit/README.md) · [安装与升级](../deployment/opencore-distribution.md) · [验收矩阵](../quality-cycle/phase-5/acceptance.md)
 
 同一份费用报销扩展可以交付两家公司。甲公司按金额安排复核，乙公司可把复核改为财务组中任意两人通过。两边分别指定自己的角色、成员与报表。升级扩展时仍保留企业的设置和在审记录。客户初装后没有报销单，管理员可按需安装。
 

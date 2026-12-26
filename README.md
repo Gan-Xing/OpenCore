@@ -8,7 +8,9 @@ OpenCore（中文名：开元）定位为 **AI Native 企业级全栈 Monorepo**
 
 ## 当前阶段
 
-[产品化六阶段路线图](docs/strategy/product-roadmap.md) · [第六阶段交付手册](docs/development/business-delivery.md) · [私有化部署](docs/deployment/opencore-distribution.md) · [扩展开发包](tools/extension-kit/README.md) · [验收和发行待办](docs/quality-cycle/phase-6/acceptance.md)
+[产品化路线图](docs/strategy/product-roadmap.md) · [第七阶段验收](docs/quality-cycle/phase-7/acceptance.md) · [第六阶段交付手册](docs/development/business-delivery.md) · [私有化部署](docs/deployment/opencore-distribution.md) · [扩展开发包](tools/extension-kit/README.md) · [验收和发行待办](docs/quality-cycle/phase-6/acceptance.md)
+
+第七阶段按币种显示报价、合同和应收，逾期与账龄随查询时点更新。员工可直接进入有权限的页面，在完整客户目录中搜索名称或编号。部署就绪检查会验证数据库和 Redis；已有本地文件实例支持[附件备份与恢复](docs/quality-cycle/phase-1/delivery.md#已有本地文件实例)。隔离验收命令为 `pnpm verify:phase7`。
 
 第六阶段的内部候选版支持按企业预演升级、成套安装供应商和采购申请、批量比较审批规则、保留月结口径与历史结果，以及分开授权、暂停和恢复外部程序。可用 `pnpm verify:phase6` 在隔离实例验收。商业授权和客户现场验证单独跟踪。
 
@@ -139,7 +141,7 @@ pnpm openforge:status
 pnpm openforge:gate
 ```
 
-API 默认端口为 `3000`，健康检查为 `/health/live` 和 `/health/ready`，OpenAPI 文档为 `/api/docs`。
+API 默认端口为 `3000`，进程存活检查为 `/health/live`，依赖就绪检查为 `/health/ready`（故障时返回 503），OpenAPI 文档为 `/api/docs`。
 本地 runtime 值只放在 ignored `.env.opencore.local`；提交文件只允许使用 `.env.example` 占位符。
 
 Admin 默认使用 Umi Max dev server，通常为 `http://localhost:8000`；当前正式入口包括 `/dashboard`、`/system/*`、`/security/*`、`/monitor/*`、`/tools/*`、`/collaboration/*`、`/optional/*`、`/integrations/*`。
