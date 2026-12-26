@@ -27,6 +27,7 @@ import {
 import { type CSSProperties, useCallback, useRef, useState } from 'react';
 import { MoveButtons } from './DesignerFields';
 import { ConditionValue } from './DesignerRules';
+import { TrialPanel } from './TrialPanel';
 import { studio, token } from './client';
 import { useDesignText } from './design-messages';
 import { reorder, replace } from './design-schema';
@@ -194,6 +195,10 @@ function Stages({
   };
   const name = (id: string) =>
     catalog.people.find((p) => p.id === id)?.name ?? id;
+  const candidate = {
+    pivots: module.features?.pivots ?? [],
+    ...(custom && { workflow: { stages: stages.map((s) => s.stage) } }),
+  };
   const publish = async () => {
     if (busy) return;
     if (
@@ -211,13 +216,7 @@ function Stages({
     save(true);
     warn('');
     try {
-      const features = parseFeatures(
-        {
-          pivots: module.features?.pivots ?? [],
-          ...(custom && { workflow: { stages: stages.map((s) => s.stage) } }),
-        },
-        fields,
-      );
+      const features = parseFeatures(candidate, fields);
       await studio.setFeatures(token(), module.id, {
         revision: module.revision,
         features,
@@ -245,6 +244,12 @@ function Stages({
           <div className={styles.line}>
             <Typography.Text type="secondary">{t('saveHelp')}</Typography.Text>
             <Flex wrap gap="small">
+              <TrialPanel
+                catalog={catalog}
+                module={module}
+                features={candidate}
+                disabled={busy}
+              />
               <Button disabled={busy} onClick={onClose}>
                 {s('cancel')}
               </Button>

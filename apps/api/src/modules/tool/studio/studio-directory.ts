@@ -31,7 +31,7 @@ async function activeRoles(tx: Tx, tenantId: string, codes?: string[]) {
 
 // The selector and the mutation use the same tenant-local effective permissions.
 // Filtering in the UI alone would leave revoked or foreign members selectable.
-async function activePeople(tx: Tx, tenantId: string, ids?: string[]) {
+export async function activePeople(tx: Tx, tenantId: string, ids?: string[]) {
   const members = await tx.tenantMembership.findMany({
     where: {
       tenantId,
@@ -41,6 +41,7 @@ async function activePeople(tx: Tx, tenantId: string, ids?: string[]) {
     },
     select: {
       user: { select: { id: true, displayName: true, username: true } },
+      id: true,
       roles: {
         where: { tenantId, role: { tenantId, enabled: true } },
         select: {
@@ -66,15 +67,36 @@ async function activePeople(tx: Tx, tenantId: string, ids?: string[]) {
         ]
       : [];
   });
-  return { people, approvers };
+  const eligible = members.flatMap(({ id, roles }, i) => {
+    const has = grants(roles.flatMap((r) => r.role.permissions));
+    if (!has('read')) return [];
+    return [
+      {
+        ...people[i],
+        membershipId: id,
+        roles: roles.map((r) => r.role.code),
+        manager: has('manage'),
+        writer: has('create') && has('update'),
+        subscriber: has('subscribe') && has('export'),
+      },
+    ];
+  });
+  return { people, approvers, eligible };
 }
 
 export async function studioDirectory(
   tx: Tx,
   tenantId: string,
-): Promise<Pick<StudioCatalog, 'people' | 'approvers' | 'roles'>> {
+): Promise<
+  Pick<StudioCatalog, 'people' | 'approvers' | 'roles' | 'applicants'>
+> {
+  const { people, approvers, eligible } = await activePeople(tx, tenantId);
   return {
-    ...(await activePeople(tx, tenantId)),
+    people,
+    approvers,
+    applicants: eligible
+      .filter((p) => p.writer)
+      .map(({ id, name, roles, manager }) => ({ id, name, roles, manager })),
     roles: await activeRoles(tx, tenantId),
   };
 }

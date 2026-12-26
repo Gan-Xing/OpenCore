@@ -467,6 +467,8 @@ export class StudioRoleDto {
 export class StudioCatalogDto {
   @ApiProperty({ type: StudioApproverDto, required: false, isArray: true })
   approvers?: StudioApproverDto[];
+  @ApiProperty({ type: StudioApproverDto, required: false, isArray: true })
+  applicants?: StudioApproverDto[];
   @ApiProperty({ type: String })
   userId!: string;
   @ApiProperty({ type: StudioPersonDto, isArray: true })

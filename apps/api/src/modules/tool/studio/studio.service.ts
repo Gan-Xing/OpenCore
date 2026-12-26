@@ -7,6 +7,10 @@ import {
   extensionDefinition,
   pendingReviewers,
   reassignReview,
+  type ArchiveQuery,
+  type TrialInput,
+  type ProcurementInstall,
+  type ImpactInput,
   type ExtensionInstall,
   type StudioReassign,
   type StudioFeatureUpdate,
@@ -16,6 +20,10 @@ import {
   type PivotResult,
   type PivotDrill,
   type SignalKind,
+  type StudioGrant,
+  type SubscriptionRead,
+  type SubscriptionPause,
+  type SubscriptionConfirm,
   type SignalQuery,
   type StudioAction,
   type ReviewPlan,
@@ -36,8 +44,11 @@ import {
   checkValues,
   moduleExtras,
   recordSignals,
-  readSignals,
 } from './studio-extensions';
+import * as streams from './studio-subscriptions';
+import * as archives from './studio-archives';
+import { reviewStages, trialApprovals } from './studio-trials';
+import { assessUpgrade, installProcurement } from './studio-delivery';
 import { Injectable } from '@nestjs/common';
 import type {
   StudioModule as ModuleRow,
@@ -354,6 +365,22 @@ export class StudioService {
     });
   }
 
+  impact(body: ImpactInput) {
+    return this.run(false, (tx, u) => assessUpgrade(tx, u, body));
+  }
+  installProcurement(body: ProcurementInstall) {
+    return this.run(true, (tx, u) =>
+      installProcurement(
+        tx,
+        u,
+        body,
+        (row, def, item) =>
+          this.applyLifecycle(tx, u, row, 'publish', def, item),
+        moduleView,
+      ),
+    );
+  }
+
   installTemplate(body: StudioInstallTemplate) {
     return this.run(true, async (tx, u) => {
       if (!u.manager) forbidden();
@@ -643,6 +670,12 @@ export class StudioService {
     });
   }
 
+  trialApprovals(moduleId: string, body: TrialInput) {
+    return this.run(false, async (tx, u) =>
+      trialApprovals(tx, u, await this.findModule(tx, u, moduleId), body),
+    );
+  }
+
   reviewPlan(moduleId: string, id: string): Promise<ReviewPlan> {
     return this.run(false, async (tx, u) => {
       const m = await this.findModule(tx, u, moduleId),
@@ -688,14 +721,7 @@ export class StudioService {
       return {
         version: m.version,
         revision: entry.revision,
-        stages: steps.map((step) => ({
-          name: step.name,
-          mode: step.ballot?.mode ?? 'sequential',
-          required: step.ballot?.required ?? 1,
-          reviewers: (step.ballot?.reviewers ?? [step.approverId]).map(
-            (id) => ({ id, name: names.get(id) ?? id }),
-          ),
-        })),
+        stages: reviewStages(steps, names),
       };
     });
   }
@@ -951,11 +977,94 @@ export class StudioService {
       });
     });
   }
+  subscriptions() {
+    return this.run(false, streams.subscriptions);
+  }
+  grantSubscription(moduleId: string, body: StudioGrant) {
+    return this.run(true, async (tx, u) =>
+      streams.grantSubscription(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        body,
+      ),
+    );
+  }
+  pauseSubscription(moduleId: string, body: SubscriptionPause) {
+    return this.run(true, async (tx, u) =>
+      streams.pauseSubscription(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId, true),
+        body,
+      ),
+    );
+  }
+  pullSubscription(moduleId: string, body: SubscriptionRead) {
+    return this.run(true, async (tx, u) =>
+      streams.pullSubscription(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        body,
+      ),
+    );
+  }
+  confirmSubscription(moduleId: string, body: SubscriptionConfirm) {
+    return this.run(true, async (tx, u) =>
+      streams.confirmSubscription(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        body,
+      ),
+    );
+  }
   signals(moduleId: string, body: SignalQuery) {
     return this.run(false, async (tx, u) => {
       const m = await this.findModule(tx, u, moduleId);
-      return readSignals(tx, u, m, definitionOf(m), body);
+      return streams.legacySignals(tx, u, m, body);
     });
+  }
+  archivePivot(moduleId: string, body: PivotInput) {
+    return this.run(true, async (tx, u) =>
+      archives.archivePivot(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        body,
+      ),
+    );
+  }
+  archives(moduleId: string, body: ArchiveQuery) {
+    return this.run(false, async (tx, u) =>
+      archives.listArchives(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        body,
+      ),
+    );
+  }
+  archive(moduleId: string, id: string) {
+    return this.run(false, async (tx, u) =>
+      archives.readArchive(tx, u, await this.findModule(tx, u, moduleId), id),
+    );
+  }
+  exportArchive(moduleId: string, id: string) {
+    return this.run(false, async (tx, u) =>
+      archives.exportArchive(tx, u, await this.findModule(tx, u, moduleId), id),
+    );
+  }
+  recalculateArchive(moduleId: string, id: string) {
+    return this.run(false, async (tx, u) =>
+      archives.recalculateArchive(
+        tx,
+        u,
+        await this.findModule(tx, u, moduleId),
+        id,
+      ),
+    );
   }
   pivot(moduleId: string, body: PivotInput): Promise<PivotResult> {
     return this.run(false, async (tx, u) => {

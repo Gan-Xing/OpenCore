@@ -15977,6 +15977,406 @@
         "tags": ["Business Studio"]
       }
     },
+    "/api/tools/studio/extensions/impact": {
+      "post": {
+        "operationId": "StudioController_impact",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ImpactInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ImpactReportDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/templates/procurement": {
+      "post": {
+        "operationId": "StudioController_installProcurement",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProcurementInstallDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcurementResultDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/trials": {
+      "post": {
+        "operationId": "StudioController_trialApprovals",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TrialInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TrialResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/archives": {
+      "post": {
+        "operationId": "StudioController_archivePivot",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PivotInputDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ArchiveViewDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/archives/search": {
+      "post": {
+        "operationId": "StudioController_archives",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ArchiveQueryDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ArchivePageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/archives/{id}": {
+      "get": {
+        "operationId": "StudioController_archive",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ArchiveViewDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/archives/{id}/export": {
+      "post": {
+        "operationId": "StudioController_exportArchive",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StudioFileDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/archives/{id}/recalculate": {
+      "post": {
+        "operationId": "StudioController_recalculateArchive",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PivotResultDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/subscriptions": {
+      "get": {
+        "operationId": "StudioController_subscriptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubscriptionListDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/subscriptions/grant": {
+      "post": {
+        "operationId": "StudioController_grantSubscription",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StudioGrantDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubscriptionViewDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/subscriptions/pause": {
+      "post": {
+        "operationId": "StudioController_pauseSubscription",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SubscriptionPauseDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubscriptionViewDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/subscriptions/pull": {
+      "post": {
+        "operationId": "StudioController_pullSubscription",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SubscriptionReadDto" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SubscriptionPageDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
+    "/api/tools/studio/modules/{moduleId}/subscriptions/confirm": {
+      "post": {
+        "operationId": "StudioController_confirmSubscription",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionConfirmDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Studio"]
+      }
+    },
     "/api/business/supply/purchases/search": {
       "post": {
         "operationId": "SupplyController_listPurchases",
@@ -25512,6 +25912,10 @@
             "type": "array",
             "items": { "$ref": "#/components/schemas/StudioApproverDto" }
           },
+          "applicants": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioApproverDto" }
+          },
           "userId": { "type": "string" },
           "people": {
             "type": "array",
@@ -26288,6 +26692,391 @@
           "page",
           "pageSize"
         ]
+      },
+      "ImpactInputDto": {
+        "type": "object",
+        "properties": { "engine": { "type": "string", "example": "1.1.0" } },
+        "required": ["engine"]
+      },
+      "ImpactStepDto": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "pending": { "type": "number" },
+          "publisher": { "type": "string" },
+          "version": { "type": "string" },
+          "engine": { "$ref": "#/components/schemas/ExtensionRangeDto" },
+          "requires": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ExtensionDependencyDto" }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "engine",
+                "dependency",
+                "upstream",
+                "cycle",
+                "configuration",
+                "bindings"
+              ]
+            }
+          },
+          "blocking": { "type": "boolean" }
+        },
+        "required": [
+          "code",
+          "enabled",
+          "pending",
+          "requires",
+          "issues",
+          "blocking"
+        ]
+      },
+      "ImpactReportDto": {
+        "type": "object",
+        "properties": {
+          "engine": { "type": "string", "example": "1.1.0" },
+          "blocked": { "type": "number" },
+          "pending": { "type": "number" },
+          "steps": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ImpactStepDto" }
+          }
+        },
+        "required": ["engine", "blocked", "pending", "steps"]
+      },
+      "ProcurementInstallDto": {
+        "type": "object",
+        "properties": {
+          "readRoles": {
+            "minItems": 1,
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "writeRoles": {
+            "minItems": 1,
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "supplierReviewer": { "type": "string" },
+          "purchaseReviewer": { "type": "string" },
+          "financeReviewer": { "type": "string" }
+        },
+        "required": [
+          "readRoles",
+          "writeRoles",
+          "supplierReviewer",
+          "purchaseReviewer",
+          "financeReviewer"
+        ]
+      },
+      "ProcurementResultDto": {
+        "type": "object",
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "description": "False for an identical repeat installation."
+          },
+          "modules": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioModuleDto" }
+          }
+        },
+        "required": ["installed", "modules"]
+      },
+      "TrialSampleDto": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string", "maxLength": 80 },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "boolean" },
+                { "type": "number" },
+                { "type": "string" }
+              ]
+            }
+          }
+        },
+        "required": ["label", "values"]
+      },
+      "TrialInputDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "features": { "$ref": "#/components/schemas/StudioFeaturesDto" },
+          "applicantId": { "type": "string" },
+          "samples": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TrialSampleDto" }
+          }
+        },
+        "required": ["revision", "features", "applicantId", "samples"]
+      },
+      "TrialIssueDto": {
+        "type": "object",
+        "properties": {
+          "en": { "type": "string" },
+          "zh": { "type": "string" },
+          "path": { "type": "string" }
+        },
+        "required": ["en", "zh", "path"]
+      },
+      "TrialPathDto": {
+        "type": "object",
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ReviewPlanStageDto" }
+          },
+          "error": { "$ref": "#/components/schemas/TrialIssueDto" }
+        },
+        "required": ["stages"]
+      },
+      "TrialCaseDto": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string" },
+          "current": { "$ref": "#/components/schemas/TrialPathDto" },
+          "proposed": { "$ref": "#/components/schemas/TrialPathDto" },
+          "outcome": {
+            "type": "string",
+            "enum": ["added", "reduced", "changed", "same", "blocked"]
+          }
+        },
+        "required": ["label", "current", "proposed", "outcome"]
+      },
+      "TrialResultDto": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "number" },
+          "revision": { "type": "number" },
+          "cases": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TrialCaseDto" }
+          }
+        },
+        "required": ["version", "revision", "cases"]
+      },
+      "ArchiveViewDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "month": { "type": "string", "example": "2026-06" },
+          "reportName": { "type": "string" },
+          "version": { "type": "number" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "total": { "$ref": "#/components/schemas/PivotCellDto" },
+          "input": { "$ref": "#/components/schemas/PivotInputDto" },
+          "fields": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioFieldDto" }
+          },
+          "result": { "$ref": "#/components/schemas/PivotResultDto" }
+        },
+        "required": [
+          "id",
+          "month",
+          "reportName",
+          "version",
+          "createdAt",
+          "total",
+          "input",
+          "fields",
+          "result"
+        ]
+      },
+      "ArchiveQueryDto": {
+        "type": "object",
+        "properties": {
+          "page": { "type": "number", "minimum": 1, "maximum": 1000000 },
+          "pageSize": { "type": "number", "minimum": 1, "maximum": 50 }
+        },
+        "required": ["page", "pageSize"]
+      },
+      "ArchiveSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "month": { "type": "string", "example": "2026-06" },
+          "reportName": { "type": "string" },
+          "version": { "type": "number" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "total": { "$ref": "#/components/schemas/PivotCellDto" }
+        },
+        "required": [
+          "id",
+          "month",
+          "reportName",
+          "version",
+          "createdAt",
+          "total"
+        ]
+      },
+      "ArchivePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ArchiveSummaryDto" }
+          },
+          "total": { "type": "number" }
+        },
+        "required": ["items", "total"]
+      },
+      "SubscriptionViewDto": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string" },
+          "revision": {
+            "type": "number",
+            "description": "Use 0 for a new grant."
+          },
+          "name": { "type": "string", "maxLength": 80 },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "submitted",
+                "reviewed",
+                "returned",
+                "rejected",
+                "approved",
+                "withdrawn",
+                "reassigned"
+              ]
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2027-12-31T15:59:59.000Z"
+          },
+          "moduleId": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["active", "expired", "paused", "unavailable"]
+          },
+          "cursor": { "type": "string" }
+        },
+        "required": [
+          "userId",
+          "revision",
+          "name",
+          "events",
+          "expiresAt",
+          "moduleId",
+          "status",
+          "cursor"
+        ]
+      },
+      "SubscriptionCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "modules": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["id", "name", "modules"]
+      },
+      "SubscriptionListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SubscriptionViewDto" }
+          },
+          "candidates": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SubscriptionCandidateDto" }
+          }
+        },
+        "required": ["items", "candidates"]
+      },
+      "StudioGrantDto": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string" },
+          "revision": {
+            "type": "number",
+            "description": "Use 0 for a new grant."
+          },
+          "name": { "type": "string", "maxLength": 80 },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "submitted",
+                "reviewed",
+                "returned",
+                "rejected",
+                "approved",
+                "withdrawn",
+                "reassigned"
+              ]
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2027-12-31T15:59:59.000Z"
+          }
+        },
+        "required": ["userId", "revision", "name", "events", "expiresAt"]
+      },
+      "SubscriptionPauseDto": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string" },
+          "revision": {
+            "type": "number",
+            "description": "Use 0 for a new grant."
+          }
+        },
+        "required": ["userId", "revision"]
+      },
+      "SubscriptionReadDto": {
+        "type": "object",
+        "properties": {
+          "limit": { "type": "number", "minimum": 1, "maximum": 100 }
+        },
+        "required": ["limit"]
+      },
+      "SubscriptionPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StudioSignalDto" }
+          },
+          "cursor": { "type": "string" },
+          "more": { "type": "boolean" },
+          "revision": { "type": "number" }
+        },
+        "required": ["items", "cursor", "more", "revision"]
+      },
+      "SubscriptionConfirmDto": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "number" },
+          "cursor": { "type": "string" }
+        },
+        "required": ["revision", "cursor"]
       },
       "SupplyQueryDto": {
         "type": "object",

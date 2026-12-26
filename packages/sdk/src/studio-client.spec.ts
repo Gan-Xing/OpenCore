@@ -32,6 +32,74 @@ function setup() {
 }
 
 describe('Studio SDK', () => {
+  it('keeps all delivery requests authenticated with encoded resource identifiers', async () => {
+    const { client, calls } = setup();
+    const engine = { engine: '1.1.0' };
+    const suite = {
+      readRoles: ['r'],
+      writeRoles: ['r'],
+      supplierReviewer: 'q',
+      purchaseReviewer: 'p',
+      financeReviewer: 'f',
+    };
+    const batch = {
+      applicantId: 'p',
+      revision: 3,
+      features: { pivots: [] },
+      samples: [{ label: 'One', values: { amount: 1 } }],
+    };
+    const pivot = {
+      version: 3,
+      query: {},
+      report: {
+        name: 'Current',
+        metric: 'count' as const,
+        row: { field: 'type' },
+      },
+    };
+    const query = { page: 1, pageSize: 5 };
+    const pause = { userId: 'system', revision: 1 };
+    const grant = {
+      ...pause,
+      name: 'Partner',
+      events: ['approved' as const],
+      expiresAt: '2030-01-01T00:00:00.000Z',
+    };
+    const read = { limit: 10 },
+      receipt = { cursor: '9007199254740993', revision: 1 };
+    await client.impact(token, engine);
+    await client.installProcurement(token, suite);
+    await client.trialApprovals(token, moduleId, batch);
+    await client.archivePivot(token, moduleId, pivot);
+    await client.archives(token, moduleId, query);
+    await client.archive(token, moduleId, id);
+    await client.exportArchive(token, moduleId, id);
+    await client.recalculateArchive(token, moduleId, id);
+    await client.subscriptions(token);
+    await client.grantSubscription(token, moduleId, grant);
+    await client.pauseSubscription(token, moduleId, pause);
+    await client.pullSubscription(token, moduleId, read);
+    await client.confirmSubscription(token, moduleId, receipt);
+    const post = (body: unknown) => ({ token, method: 'POST', body });
+    const archive = modulePath + '/archives/row%2F%23%25';
+    const subscriptions = modulePath + '/subscriptions';
+    expect(calls).toEqual([
+      ['/tools/studio/extensions/impact', post(engine)],
+      ['/tools/studio/templates/procurement', post(suite)],
+      [modulePath + '/trials', post(batch)],
+      [modulePath + '/archives', post(pivot)],
+      [modulePath + '/archives/search', post(query)],
+      [archive, { token }],
+      [archive + '/export', { token, method: 'POST' }],
+      [archive + '/recalculate', { token, method: 'POST' }],
+      ['/tools/studio/subscriptions', { token }],
+      [subscriptions + '/grant', post(grant)],
+      [subscriptions + '/pause', post(pause)],
+      [subscriptions + '/pull', post(read)],
+      [subscriptions + '/confirm', post(receipt)],
+    ]);
+  });
+
   it('uses authenticated endpoints for library editions, navigation and template operations', async () => {
     const { client, calls } = setup();
     const ref = { source: 'company' as const, code: 'equipment', version: 2 };

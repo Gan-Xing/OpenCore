@@ -43,6 +43,7 @@ describe('access', () => {
     ['read', 'canReadStudio'],
     ['install', 'canInstallStudio'],
     ['subscribe', 'canSubscribeStudio'],
+    ['archive', 'canArchiveStudio'],
     ['manage', 'canManageStudio'],
     ['create', 'canCreateStudioRecord'],
     ['update', 'canUpdateStudioRecord'],

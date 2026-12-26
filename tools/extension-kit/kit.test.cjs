@@ -65,7 +65,9 @@ test('an offline developer can create, test, pack, and compare two releases', ()
 test('the kit has no runtime packages and cannot publish script or tenant data', () => {
   const pkg = JSON.parse(fs.readFileSync(join(kit, 'package.json'), 'utf8'));
   assert.equal(pkg.dependencies, undefined);
-  assert.equal(pkg.version, lib.extensionEngine);
+  assert.equal(pkg.version, lib.kitVersion);
+  assert.equal(lib.kitVersion, '1.2.0');
+  assert.equal(lib.extensionEngine, '1.1.0');
   for (const file of fs
     .readdirSync(join(kit, 'lib'), { recursive: true })
     .filter((v) => v.endsWith('.js'))) {
@@ -158,4 +160,58 @@ test('partial handler failure checkpoints only committed events, preserves large
   await assert.rejects(client.page('0'));
   page.items = [];
   await assert.rejects(client.page('0'));
+});
+
+test('managed workers never acknowledge a failed or malformed page and send only the issued cursor and revision', async (t) => {
+  const first = {
+    recordId: 'r1',
+    sequence: '9007199254740993',
+    revision: 3,
+    kind: 'approved',
+  };
+  let batch = {
+    items: [first],
+    cursor: first.sequence,
+    more: false,
+    revision: 2,
+  };
+  const confirmations = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    const data = JSON.parse(options.body);
+    if (url.endsWith('/pull')) {
+      assert.deepEqual(data, { limit: 50 });
+      return Response.json(batch);
+    }
+    assert.ok(url.endsWith('/confirm'));
+    confirmations.push(data);
+    return Response.json(data);
+  });
+  const client = lib.createExtensionReader({
+    apiUrl: 'http://localhost/api',
+    moduleId: 'm1',
+    token: 'secret',
+  });
+  await assert.rejects(
+    client.consumeGranted(async () => {
+      throw Error('transient');
+    }),
+    /transient/,
+  );
+  assert.deepEqual(confirmations, []);
+  await client.consumeGranted(async (_, key) =>
+    assert.equal(key, 'm1:' + first.sequence),
+  );
+  assert.deepEqual(confirmations, [{ revision: 2, cursor: first.sequence }]);
+  batch = { ...batch, items: [] };
+  assert.deepEqual(await client.consumeGranted(async () => assert.fail()), {
+    cursor: first.sequence,
+    more: false,
+  });
+  batch = { ...batch, revision: 0 };
+  await assert.rejects(
+    client.consumeGranted(async () => assert.fail()),
+    /revision/,
+  );
+  assert.equal(confirmations.length, 1);
 });

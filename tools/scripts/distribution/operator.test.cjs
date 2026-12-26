@@ -86,6 +86,7 @@ test('a local workspace with development defaults or an active process is reject
   const d = dir(t);
   fs.writeFileSync(path.join(d, '.env.opencore.local'), '');
   assert.throws(() => checkScope(d), /\.env/);
+  assert.throws(() => checkScope(d, { assessment: true }), /\.env/);
   fs.unlinkSync(path.join(d, '.env.opencore.local'));
   for (const sub of ['prisma', 'apps/admin'])
     fs.mkdirSync(path.join(d, sub), { recursive: true });
@@ -96,6 +97,7 @@ test('a local workspace with development defaults or an active process is reject
   for (const text of [String(process.pid), '-1', '0', '1', 'not-an-id']) {
     fs.writeFileSync(file, text);
     assert.throws(() => checkScope(d));
+    assert.doesNotThrow(() => checkScope(d, { assessment: true }));
     assert.throws(() => inspectProcess(d, 'api'));
   }
 });

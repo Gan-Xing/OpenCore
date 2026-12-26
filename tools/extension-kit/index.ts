@@ -16,6 +16,9 @@ export {
 } from '../../packages/contracts/src/studio-pivot';
 export { StudioRuleError } from '../../packages/contracts/src/studio-validation';
 
+// The offline client evolves separately from the extension manifest engine.
+export const kitVersion = '1.2.0';
+
 export type ExtensionConnection = {
   apiUrl: string;
   token: string;
@@ -84,6 +87,9 @@ export function createExtensionReader({
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
       throw Error('Page size must be 1–100.');
     const data = await send('/signals', { after: cursor(after), limit });
+    return verify(data, after, limit);
+  }
+  function verify(data: SignalPage, after: string, limit: number): SignalPage {
     if (
       !Array.isArray(data?.items) ||
       data.items.length > limit ||
@@ -122,5 +128,31 @@ export function createExtensionReader({
     }
     return { cursor: batch.cursor, more: batch.more };
   }
-  return { read, page, consume };
+  // Managed subscriptions retry the entire page on failure. Persist the
+  // idempotency key together with each side effect before returning success.
+  async function consumeGranted(handle: SignalHandler, limit = 50) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+      throw Error('Page size must be 1–100.');
+    const data = await send('/subscriptions/pull', { limit });
+    if (!Number.isSafeInteger(data?.revision) || data.revision < 1)
+      throw Error('Invalid subscription revision.');
+    const batch = verify(
+      data,
+      data.items?.length ? '0' : cursor(data.cursor),
+      limit,
+    );
+    const receipt = { revision: data.revision as number, cursor: batch.cursor };
+    for (const event of batch.items)
+      await handle(event, moduleId + ':' + event.sequence);
+    if (batch.items.length) {
+      const result = await send('/subscriptions/confirm', receipt);
+      if (
+        result?.revision !== receipt.revision ||
+        result.cursor !== receipt.cursor
+      )
+        throw Error('Unexpected confirmation.');
+    }
+    return { cursor: receipt.cursor, more: batch.more };
+  }
+  return { read, page, consume, consumeGranted };
 }

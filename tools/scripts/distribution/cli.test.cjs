@@ -133,3 +133,24 @@ test('distribution writes its binding after migration but before seeding or laun
     bind < script.indexOf('OPENCORE_SEED_PROFILE=demo pnpm prisma:seed'),
   );
 });
+
+test('only impact accepts a private directory and a target engine, never migration flags', () => {
+  const args = ['impact', '--file', '/private/conf', '--out', '/private/new'];
+  assert.deepEqual(parseOptions([...args, '--engine', '2.0.0']), {
+    action: 'impact',
+    file: '/private/conf',
+    out: '/private/new',
+    engine: '2.0.0',
+    mode: 'upgrade',
+  });
+  for (const bad of [
+    ['impact', '--file', '/conf'],
+    ['check', '--file', '/conf', '--out', '/tmp/a'],
+    [...args, '--adopt'],
+    [...args, '--resume'],
+    [...args, '--mode', 'upgrade'],
+    [...args, '--engine', 'latest'],
+    [...args, '--engine', '1.0.0', '--engine', '1.1.0'],
+  ])
+    assert.throws(() => parseOptions(bad));
+});

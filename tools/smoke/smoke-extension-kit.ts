@@ -93,7 +93,7 @@ async function verify() {
         ['approved'],
       );
       assert.equal(page2.items[0].revision, done.revision);
-      const worker = (cursor: string) =>
+      const worker = (cursor: string, managed = false) =>
         execFileSync(
           process.execPath,
           ['--experimental-strip-types', join(project, 'worker.mts')],
@@ -105,6 +105,7 @@ async function verify() {
               OPENCORE_MODULE_ID: m.id,
               OPENCORE_TOKEN: a.worker.token,
               OPENCORE_CURSOR: cursor,
+              OPENCORE_MANAGED: String(managed),
               OPENCORE_API_URL: smoke.baseUrl + smoke.apiPrefix,
             },
           },
@@ -154,6 +155,21 @@ async function verify() {
       });
       assert.equal(upgrade.id, m.id);
       assert.equal(worker('0').at(-1).cursor, page2.cursor);
+      await studio.grantSubscription(a.owner.token, m.id, {
+        userId: a.worker.id,
+        name: 'Managed test',
+        events: ['approved'],
+        revision: 0,
+        expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      });
+      const managed = worker('0', true);
+      assert.deepEqual(managed.map((r) => r.kind).filter(Boolean), [
+        'approved',
+      ]);
+      assert.deepEqual(worker('0', true), [
+        { cursor: page2.cursor, more: false },
+      ]);
+      assert.ok(!JSON.stringify(managed).includes('BX-01'));
       await studio.lifecycle(a.owner.token, m.id, 'disable', upgrade.revision);
       await expectStatus(
         studio.signals(a.worker.token, m.id, { after: '0', limit: 2 }),

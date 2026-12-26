@@ -356,6 +356,7 @@ export async function readSignals(
   m: ModuleRow,
   def: StudioDefinition,
   q: SignalQuery,
+  allowedEvents?: readonly string[],
 ): Promise<SignalPage> {
   if (
     !u.permissions.includes('tool:studio:subscribe') ||
@@ -382,7 +383,11 @@ export async function readSignals(
       tenantId: u.tenantId,
       moduleId: m.id,
       sequence: { gt: BigInt(q.after) },
-      kind: { in: ext.manifest.events },
+      kind: {
+        in: ext.manifest.events.filter(
+          (e) => !allowedEvents || allowedEvents.includes(e),
+        ),
+      },
       record: { is: recordScope(u, m.id, def) },
     },
     orderBy: { sequence: 'asc' },

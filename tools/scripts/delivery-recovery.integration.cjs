@@ -72,6 +72,62 @@ async function preflight(env) {
   );
 }
 
+// Only the just-created, empty rehearsal database gets this fault. The
+// sequence is non-transactional evidence that publication reached step two
+// with step one visible. A validation error before publication would not do.
+async function verifySuiteRollback(env, request, login) {
+  await withDatabase(env, async (db) => {
+    const counts = async () =>
+      (
+        await db.query(`SELECT
+      (SELECT count(*)::int FROM "StudioModule") AS modules,
+      (SELECT count(*)::int FROM "StudioVersion") AS versions`)
+      ).rows[0];
+    const empty = { modules: 0, versions: 0 };
+    assert.deepEqual(await counts(), empty);
+    await db.query(`
+      CREATE SEQUENCE rehearsal_step;
+      CREATE FUNCTION rehearsal_reject_purchase() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.definition->>'code' = 'purchase_request' AND EXISTS (
+          SELECT 1 FROM "StudioVersion" WHERE "tenantId"=NEW."tenantId"
+          AND definition->>'code'='supplier'
+        ) THEN
+          PERFORM nextval('rehearsal_step');
+          RAISE EXCEPTION 'Simulated publication failure at step two';
+        END IF;
+        RETURN NEW;
+      END; $$;
+      CREATE TRIGGER rehearsal_purchase BEFORE INSERT ON "StudioVersion"
+      FOR EACH ROW EXECUTE FUNCTION rehearsal_reject_purchase();
+    `);
+    try {
+      await assert.rejects(
+        request('/api/tools/studio/templates/procurement', login.accessToken, {
+          readRoles: ['admin'],
+          writeRoles: ['admin'],
+          supplierReviewer: login.user.id,
+          purchaseReviewer: login.user.id,
+          financeReviewer: login.user.id,
+        }),
+        /returned 500/,
+      );
+      assert.equal(
+        (await db.query('SELECT is_called FROM rehearsal_step')).rows[0]
+          .is_called,
+        true,
+      );
+      assert.deepEqual(await counts(), empty);
+    } finally {
+      await db.query(`
+        DROP TRIGGER rehearsal_purchase ON "StudioVersion";
+        DROP FUNCTION rehearsal_reject_purchase();
+        DROP SEQUENCE rehearsal_step;
+      `);
+    }
+  });
+}
+
 // Validate critical content in addition to the snapshot counters. Reopen the
 // pending approval after both the first restart and disaster recovery.
 async function verifyStudio(request, login, create) {
@@ -174,6 +230,13 @@ async function verifyCatalogUpgrades(env) {
   const marker = schema.indexOf('INSERT INTO "Permission"');
   assert.ok(marker > 0);
   const extensions = schema.slice(marker);
+  const delivery = readFileSync(
+    resolve('prisma/migrations/20261226005000_studio_delivery/migration.sql'),
+    'utf8',
+  );
+  const grantStart = delivery.indexOf('INSERT INTO "Permission"');
+  assert.ok(grantStart > 0);
+  const archiveGrants = delivery.slice(grantStart);
   const upgrade = readFileSync(
     resolve(
       'prisma/migrations/20261225210000_business_supply_catalog/migration.sql',
@@ -252,6 +315,7 @@ async function verifyCatalogUpgrades(env) {
       assert.equal(seeded.length, 1);
       for (let attempt = 0; attempt < 2; attempt++) {
         await db.query(extensions);
+        await db.query(archiveGrants);
         assert.deepEqual((await db.query(entry('pg_temp.'))).rows, seeded);
         const assignments = (
           await db.query(`
@@ -264,7 +328,11 @@ async function verifyCatalogUpgrades(env) {
           assignments,
           ['manager', 'root'].map((roleId) => ({
             roleId,
-            codes: ['tool:studio:install', 'tool:studio:subscribe'],
+            codes: [
+              'tool:studio:archive',
+              'tool:studio:install',
+              'tool:studio:subscribe',
+            ],
           })),
         );
       }
@@ -546,6 +614,37 @@ async function verifyExtension(request, login, create, finish) {
     query: {},
   });
   assert.equal(matrix.total.value, '8150.6');
+  const grant = {
+    name: 'Rehearsal',
+    userId: login.user.id,
+    revision: 0,
+    events,
+    expiresAt: '2099-12-31T00:00:00.000Z',
+  };
+  if (create) {
+    await call(path + '/archives', {
+      version: m.version,
+      report: companyView,
+      query: { status: 'pending' },
+      date: { field: 'spent_on', from: '2026-12-01', to: '2026-12-31' },
+    });
+    await call(path + '/subscriptions/grant', grant);
+    const page = await call(path + '/subscriptions/pull', { limit: 2 });
+    await call(path + '/subscriptions/confirm', {
+      revision: page.revision,
+      cursor: page.cursor,
+    });
+  }
+  const historyPage = await call(path + '/archives/search', {
+    page: 1,
+    pageSize: 10,
+  });
+  assert.equal(historyPage.total, 1);
+  const archived = path + '/archives/' + historyPage.items[0].id;
+  assert.equal((await call(archived)).total.value, '8150.6');
+  const stream = (await call('subscriptions')).items[0];
+  assert.equal(stream.cursor, '2');
+  assert.equal(stream.status, 'active');
   const cursor = await call(path + '/signals', { after: '0', limit: 10 });
   assert.deepEqual(
     cursor.items.map((i) => i.kind),
@@ -569,6 +668,13 @@ async function verifyExtension(request, login, create, finish) {
       ],
     );
     assert.equal(after.more, false);
+    const replay = await call(path + '/subscriptions/pull', { limit: 20 });
+    assert.deepEqual(
+      replay.items.map((event) => event.sequence),
+      ['3', '4', '5', '6'],
+    );
+    assert.equal((await call(archived)).total.value, '8150.6');
+    assert.equal((await call(archived + '/recalculate', {})).total.count, 0);
   }
 }
 
@@ -621,6 +727,7 @@ async function runWithApi(env, savedId, finish = false) {
       login.user.roleCodes.includes('admin') &&
         login.user.permissionCodes.includes('platform:tenant:read'),
     );
+    if (!savedId) await verifySuiteRollback(env, request, login);
     await verifyStudio(request, login, !savedId);
     await verifySupply(request, login, !savedId);
     await verifyExtension(request, login, !savedId, finish);
@@ -761,6 +868,7 @@ async function main() {
     receivables: 0,
     totals: null,
     supply: emptySupply,
+    delivery: { archives: 0, subscriptions: 0, paused: 0, fingerprint: null },
     extensions: {
       installations: 0,
       companySettings: 0,
@@ -819,6 +927,13 @@ async function main() {
     pending: 2,
     events: 4,
   });
+  assert.deepEqual(original.metrics.delivery, {
+    archives: 1,
+    subscriptions: 1,
+    paused: 0,
+    fingerprint: original.metrics.delivery.fingerprint,
+  });
+  assert.match(original.metrics.delivery.fingerprint, /^[a-f0-9]{64}$/);
   const { fingerprint, ...extensionCounts } = original.metrics.extensions;
   assert.match(fingerprint, /^[a-f0-9]{64}$/);
   assert.deepEqual(extensionCounts, {
@@ -883,9 +998,11 @@ async function main() {
       brandingAfterRestartAndRestore: true,
       supplyAfterRestartAndRestore: true,
       extensionAfterRestartAndRestore: true,
+      secondPublicationRolledBack: true,
       resumedApprovalAndCursor: true,
       supplyCatalogUpgrade: true,
       extensionCatalogUpgrade: true,
+      archiveCatalogUpgrade: true,
       extensionCompatibilityPreflight: true,
       swaggerDisabled: true,
       attachmentSha256: sha256(checkContent),

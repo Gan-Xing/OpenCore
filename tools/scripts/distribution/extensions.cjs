@@ -1,5 +1,4 @@
-// Upgrade checks run from the proposed release, before migrations and service
-// replacement. Use its exact readers, including old-format compatibility.
+// Read the proposed release's own contract code, even before its migrations.
 function rules() {
   if (!require.extensions['.ts'])
     require('ts-node').register({
@@ -12,113 +11,161 @@ function rules() {
         esModuleInterop: true,
       },
     });
-  const {
-    extensionEngine,
-  } = require('../../../packages/contracts/src/extension-engine.ts');
-  const {
-    parseInstallation,
-    boundWorkflow,
-    extensionDefinition,
-    effectiveFeatures,
-    assertEngine,
-    assertDependencies,
-  } = require('../../../packages/contracts/src/studio-extension-rules.ts');
-  const {
-    parseDefinition,
-  } = require('../../../packages/contracts/src/studio-rules.ts');
   return {
-    extensionEngine,
-    parseInstallation,
-    boundWorkflow,
-    extensionDefinition,
-    effectiveFeatures,
-    assertEngine,
-    assertDependencies,
-    parseDefinition,
+    ...require('../../../packages/contracts/src/extension-engine.ts'),
+    ...require('../../../packages/contracts/src/studio-impact.ts'),
   };
 }
 
-async function probeExtensions(db) {
+// Same tenant, role enablement and permission union as Studio's referenceDirectory.
+// Only role codes and local IDs are read. Neither is included in a report.
+async function directoryFor(db, tenantId) {
+  const { rows } = await db.query(
+    `SELECT r.code, array_agg(p.code) AS grants
+    FROM public."Role" r LEFT JOIN public."RolePermission" rp ON rp."roleId"=r.id
+    LEFT JOIN public."Permission" p ON p.id=rp."permissionId" AND p.code LIKE 'tool:studio:%'
+    WHERE r."tenantId"=$1 AND r.enabled GROUP BY r.code`,
+    [tenantId],
+  );
+  const grants = new Map(rows.map(({ code, grants }) => [code, grants]));
+  const roles = new Map(
+    rows.map(({ code, grants }) => {
+      const canRead = grants.includes('tool:studio:read');
+      return [
+        code,
+        {
+          canRead,
+          canWrite:
+            canRead &&
+            grants.includes('tool:studio:create') &&
+            grants.includes('tool:studio:update'),
+        },
+      ];
+    }),
+  );
+  const users = await db.query(
+    `SELECT m."userId", array_agg(r.code) AS roles
+    FROM public."TenantMembership" m JOIN public."User" u ON u.id=m."userId" AND u.enabled
+    JOIN public."TenantMembershipRole" mr ON mr."membershipId"=m.id AND mr."tenantId"=m."tenantId"
+    JOIN public."Role" r ON r.id=mr."roleId" AND r."tenantId"=m."tenantId" AND r.enabled
+    WHERE m."tenantId"=$1 AND m.status='active' GROUP BY m."userId"`,
+    [tenantId],
+  );
+  const approvers = new Map();
+  for (const user of users.rows) {
+    const codes = new Set(user.roles.flatMap((r) => grants.get(r) ?? []));
+    if (codes.has('tool:studio:read') && codes.has('tool:studio:assign'))
+      approvers.set(user.userId, {
+        roles: user.roles,
+        manager: codes.has('tool:studio:manage'),
+      });
+  }
+  return { roles, approvers };
+}
+
+async function probeExtensions(db, { live = false, report, target } = {}) {
   const check =
     await db.query(`SELECT EXISTS (SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='StudioModule' AND column_name='extension') AS installed`);
   if (!check.rows[0].installed) return;
-  const {
-    extensionEngine,
-    parseInstallation,
-    boundWorkflow,
-    extensionDefinition,
-    effectiveFeatures,
-    assertEngine,
-    assertDependencies,
-    parseDefinition,
-  } = rules();
-  const result = { engine: extensionEngine, active: 0, inactive: 0 };
-  let last;
-  let active = [];
+  const { extensionEngine, inspectInstallation, planImpact } = rules();
+  const engine = target ?? extensionEngine;
+  planImpact([], engine);
+  const result = { engine, active: 0, inactive: 0 };
+  let last, directory;
+  let steps = [];
   function finish() {
-    for (const item of active) assertDependencies(item, active);
-    active = [];
+    if (!last) return;
+    const impact = planImpact(steps, engine);
+    if (report) report(last.company, impact);
+    else if (impact.blocked) {
+      const step = impact.steps.find((s) => s.blocking);
+      if (
+        step.issues.some((issue) =>
+          ['dependency', 'upstream', 'cycle'].includes(issue),
+        )
+      )
+        throw Error(
+          'An enabled extension has an incompatible dependency. Run impact before upgrading.',
+        );
+      throw Error(
+        'Studio configuration ' +
+          step.code +
+          ' is incompatible with API ' +
+          engine +
+          '. Run impact before upgrading.',
+      );
+    }
+    steps = [];
   }
-  // Only a compact list of dependency claims survives past each page. Never
-  // read record contents, credentials, or export private manifests to logs.
+  const pending = report
+    ? `(SELECT count(*)::int FROM public."StudioRecord" r
+    WHERE r."tenantId"=m."tenantId" AND r."moduleId"=m.id AND r.status='pending')`
+    : '0';
   for (;;) {
     const { rows } = await db.query(
-      `SELECT "tenantId",id,code,status,published,extension,features
-      FROM public."StudioModule" WHERE (extension IS NOT NULL OR features IS NOT NULL)
-      AND ($1::text IS NULL OR ("tenantId",id)>($1,$2))
-      ORDER BY "tenantId",id LIMIT 40`,
+      `SELECT m."tenantId",t.code AS company,m.id,m.code,m.status,m.published,m.extension,m.features,${pending} AS pending
+      FROM public."StudioModule" m JOIN public."Tenant" t ON t.id=m."tenantId"
+      WHERE (m.extension IS NOT NULL OR m.features IS NOT NULL)
+      AND ($1::text IS NULL OR (m."tenantId",m.id)>($1,$2))
+      ORDER BY m."tenantId",m.id LIMIT 40`,
       [last?.tenantId ?? null, last?.id ?? null],
     );
     for (const row of rows) {
-      if (last && last.tenantId !== row.tenantId)
-        try {
-          finish();
-        } catch {
-          throw Error('An enabled extension has an incompatible dependency.');
-        }
-      last = row;
-      try {
-        const def = parseDefinition(row.published);
-        if (def.code !== row.code) throw Error();
-        if (row.extension === null) {
-          effectiveFeatures(def, undefined, row.features);
-          continue;
-        }
-        const installation = parseInstallation(row.extension);
-        const m = installation.manifest;
-        // Check the same normalized schema the running application uses,
-        // including company workflows and packaged/local report name collisions.
-        if (JSON.stringify(extensionDefinition(m, def)) !== JSON.stringify(def))
-          throw Error();
-        boundWorkflow(installation);
-        effectiveFeatures(def, installation, row.features);
-        if (row.status === 'enabled') {
-          assertEngine(m, extensionEngine);
-          const { code, publisher, version, requires } = m;
-          active.push({ code, publisher, version, requires });
-          result.active++;
-        } else result.inactive++;
-      } catch {
-        const code = /^[a-z][a-z0-9_]{0,47}$/.test(row.code)
-          ? row.code
-          : '(unknown)';
-        throw Error(
-          (row.extension === null ? 'Studio configuration ' : 'Extension ') +
-            code +
-            ' is incompatible with API ' +
-            extensionEngine +
-            '. Review its configuration in the current release before upgrading.',
-        );
+      if (last?.tenantId !== row.tenantId) {
+        finish();
+        directory = live ? await directoryFor(db, row.tenantId) : undefined;
       }
+      last = row;
+      steps.push(inspectInstallation(row, directory));
+      if (row.extension !== null)
+        result[row.status === 'enabled' ? 'active' : 'inactive']++;
     }
     if (rows.length < 40) break;
   }
-  try {
-    finish();
-  } catch {
-    throw Error('An enabled extension has an incompatible dependency.');
-  }
+  finish();
   return result;
 }
-module.exports = { probeExtensions };
+
+// Write a new private directory only. Reports must never overwrite a previous
+// assessment or be exposed through the service's public file store.
+async function writeImpact(db, out, target, verifyIdentity) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { impactActions, extensionEngine, planImpact } = rules();
+  const engine = target ?? extensionEngine;
+  planImpact([], engine);
+  const files = [];
+  let blocked = 0;
+  const report = (company, impact) => {
+    const file = path.join(
+      out,
+      'company-' + String(files.length + 1).padStart(4, '0') + '.json',
+    );
+    const steps = impact.steps.map((s) => ({
+      ...s,
+      actions: s.issues.map((i) => impactActions[i]),
+    }));
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ company, ...impact, steps }, null, 2) + '\n',
+      { mode: 0o600, flag: 'wx' },
+    );
+    files.push(file);
+    blocked += impact.blocked;
+  };
+  fs.mkdirSync(out, { mode: 0o700 });
+  try {
+    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    await verifyIdentity();
+    await probeExtensions(db, { live: true, report, target: engine });
+    await db.query('COMMIT');
+    return { engine, companies: files.length, blocked };
+  } catch (error) {
+    await db.query('ROLLBACK').catch(() => {});
+    for (const file of files) fs.rmSync(file);
+    fs.rmdirSync(out);
+    throw error;
+  }
+}
+module.exports = { probeExtensions, writeImpact };

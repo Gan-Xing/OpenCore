@@ -7,6 +7,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
+import { extensionEngine } from '@opencore/sdk';
 import type {
   ExtensionEntry,
   ExtensionManifest,
@@ -35,6 +36,8 @@ import {
   PackageOverview,
   type PackageAction,
 } from './ExtensionForm';
+import { PartnerAccess } from './PartnerAccess';
+import { UpgradeImpact } from './UpgradeImpact';
 import { ModuleState } from './ModulePanel';
 import { studio, token } from './client';
 import { checkPackage, readPackage } from './extension-state';
@@ -264,6 +267,8 @@ function CenterBoard({
               </Tag>
             </Flex>
             <Flex gap="small" wrap>
+              <UpgradeImpact engine={inventory.engine} />
+              <PartnerAccess inventory={inventory} catalog={catalog} />
               <Button
                 aria-label={s('refresh')}
                 title={s('refresh')}
@@ -377,7 +382,17 @@ function LoadedCenter() {
         <Skeleton active />
       </Card>
     );
-  if (failed || !data) return <LoadFailure retry={retry} />;
+  // A broken installation can prevent loading the full inventory. Keep the
+  // independent read-only diagnosis available to authorized administrators.
+  if (failed || !data)
+    return (
+      <Flex vertical gap="middle" data-testid="studio-ext-unavailable">
+        <LoadFailure retry={retry} />
+        <div>
+          <UpgradeImpact engine={extensionEngine} />
+        </div>
+      </Flex>
+    );
   return <CenterBoard {...data} reload={retry} />;
 }
 export default function Extensions() {

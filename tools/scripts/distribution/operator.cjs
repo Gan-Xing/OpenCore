@@ -111,7 +111,7 @@ function inspectProcess(dir, kind) {
   }
 }
 
-function checkScope(dir) {
+function checkScope(dir, { assessment = false } = {}) {
   if (process.platform !== 'linux' || !fs.existsSync('/proc/self/cmdline'))
     throw Error('Linux with /proc is required.');
   for (let parent = dir; ; parent = path.dirname(parent)) {
@@ -127,6 +127,9 @@ function checkScope(dir) {
     )
       throw Error('Remove local .env overrides from the extracted release.');
   }
+  // Read-only comparisons are safe alongside this installation. They never
+  // start, inspect or signal processes and never reserve a service port.
+  if (assessment) return;
   for (const kind of ['api', 'admin'])
     if (inspectProcess(dir, kind))
       throw Error('Existing process in this directory. Stop it first.');

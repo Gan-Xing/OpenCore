@@ -8,6 +8,8 @@ export * from './table-export-contract';
 export * from './validators';
 export * from './studio';
 export * from './studio-extension';
+export * from './studio-delivery';
+export * from './studio-impact';
 export { default as expenseStarter } from './extension-examples/expenses-1.1.0.json';
 export * from './studio-workflow';
 export * from './studio-extension-rules';

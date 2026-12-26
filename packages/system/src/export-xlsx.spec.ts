@@ -45,3 +45,39 @@ describe('OpenCore XLSX cell typing', () => {
     expect(xml).toContain('<t>9007199254740991</t>');
   });
 });
+
+describe('optional month close notes', () => {
+  it('separates original results and criteria, avoids duplicate sheet names and never adds formula cells', () => {
+    const build = (notes?: string[][]) =>
+      unzipSync(
+        Buffer.from(
+          createOpenCoreXlsxWorkbookBase64({
+            worksheetRows: [['Total'], [1.25]],
+            generatedAt: '2026-01-31T00:00:00Z',
+            sheetName: '口径 · Criteria',
+            notes,
+          }),
+          'base64',
+        ),
+      );
+    const base = build(),
+      book = build([
+        ['Filter', 'Value'],
+        ['company', '=1+2'],
+      ]);
+    expect(base['xl/worksheets/sheet2.xml']).toBeUndefined();
+    expect(book['xl/worksheets/sheet1.xml']).toEqual(
+      base['xl/worksheets/sheet1.xml'],
+    );
+    expect(strFromU8(book['xl/workbook.xml'])).toContain('口径 · Criteria 2');
+    expect(strFromU8(book['xl/_rels/workbook.xml.rels'])).toContain(
+      'worksheets/sheet2.xml',
+    );
+    expect(strFromU8(book['[Content_Types].xml'])).toContain(
+      'worksheets/sheet2.xml',
+    );
+    const notes = strFromU8(book['xl/worksheets/sheet2.xml']);
+    expect(notes).toContain('<t>=1+2</t>');
+    expect(notes).not.toContain('<f>');
+  });
+});
