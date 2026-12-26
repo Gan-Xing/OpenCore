@@ -82,6 +82,7 @@ const SocialLogin: React.FC = () => {
     window.location.href = postLoginPath(
       getSafeRedirectUrl(redirect),
       result.session?.user.permissionCodes,
+      result.session?.user.accessMode,
     );
   };
 

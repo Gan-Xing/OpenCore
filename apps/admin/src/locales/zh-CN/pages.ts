@@ -2924,6 +2924,7 @@ export default {
   'pages.business.core.opportunityStage.proposal': '方案',
   'pages.business.core.opportunityStage.qualification': '资格确认',
   'pages.business.core.opportunityStage.won': '赢单',
+  'pages.business.core.placeholders.searchCustomer': '按客户名称或编号搜索',
   'pages.business.core.placeholders.tags': '用逗号分隔标签编码',
   'pages.business.core.priority.high': '高',
   'pages.business.core.priority.low': '低',

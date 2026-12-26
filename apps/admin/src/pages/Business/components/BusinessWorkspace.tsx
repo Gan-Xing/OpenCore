@@ -94,6 +94,7 @@ import {
   CurrentPageExportButton,
   type CurrentPageExportColumn,
 } from '../../shared/CurrentPageExportButton';
+import { CustomerPicker } from './CustomerPicker';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
 
 type BusinessSectionKey =
@@ -663,24 +664,29 @@ export default function BusinessWorkspace({
     },
     [intl],
   );
-  const access = useAccess() as {
-    canAssignBusiness?: boolean;
-    canCommentBusiness?: boolean;
-    canCreateBusiness?: boolean;
-    canDeleteBusiness?: boolean;
-    canExportBusiness?: boolean;
-    canUpdateBusiness?: boolean;
-    canUpdateBusinessCore?: boolean;
-    canReadCommerce?: boolean;
-  };
+  const access = useAccess();
+  const sales = ['overview', 'leads', 'opportunities'].includes(activeTab);
+  const showSummary = sales && access.canReadBusinessSales;
+  const canEdit = sales
+    ? access.canUpdateBusinessSales
+    : access.canUpdateBusinessCore;
+  const canCreate = sales
+    ? access.canCreateBusinessSales
+    : access.canCreateBusinessCore;
+  const canAssign = sales
+    ? access.canAssignBusinessSales
+    : access.canAssignBusinessCore;
+  const canDelete = sales
+    ? access.canDeleteBusinessSales
+    : access.canDeleteBusinessCore;
+  const canExport = sales
+    ? access.canExportBusinessSales
+    : access.canExportBusinessCore;
   const [entityForm] = Form.useForm<Record<string, unknown>>();
   const [actionForm] = Form.useForm<Record<string, unknown>>();
   const actionRef = useRef<ActionType | undefined>(undefined);
   const [summary, setSummary] = useState<BusinessSummary>();
   const [tags, setTags] = useState<readonly BusinessTagSummary[]>([]);
-  const [customers, setCustomers] = useState<
-    readonly BusinessCustomerSummary[]
-  >([]);
   const [tableRows, setTableRows] = useState<BusinessRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
@@ -691,17 +697,12 @@ export default function BusinessWorkspace({
   const [actionTarget, setActionTarget] = useState<TargetContext>();
   const [submitting, setSubmitting] = useState(false);
 
-  const loadBusiness = async () => {
+  const loadBusiness = useCallback(async () => {
+    if (!showSummary) return;
     setLoading(true);
     try {
-      const [summaryResult, tagPage, customerPage] = await Promise.all([
-        getOpenCoreBusinessSummary(),
-        pageOpenCoreBusinessTags({ enabled: true, page: 1, pageSize: 100 }),
-        pageOpenCoreBusinessCustomers({ page: 1, pageSize: 100 }),
-      ]);
-      setSummary(summaryResult);
-      setTags([...tagPage.items]);
-      setCustomers([...customerPage.items]);
+      const result = await getOpenCoreBusinessSummary();
+      setSummary(result);
       setLoadError(undefined);
     } catch (error: unknown) {
       setLoadError(
@@ -715,11 +716,34 @@ export default function BusinessWorkspace({
     } finally {
       setLoading(false);
     }
-  };
+  }, [showSummary, formatMessage]);
 
   useEffect(() => {
     void loadBusiness();
-  }, []);
+  }, [loadBusiness]);
+
+  // Tag suggestions are optional. Only fetch them while editing a form
+  // which uses them; they must not block the authorized list or actions.
+  useEffect(() => {
+    if (
+      !access.canReadBusinessCore ||
+      !entityKind ||
+      entityKind === 'contact' ||
+      entityKind === 'tag'
+    )
+      return;
+    let active = true;
+    void pageOpenCoreBusinessTags({ enabled: true, page: 1, pageSize: 100 })
+      .then((result) => {
+        if (active) setTags(result.items);
+      })
+      .catch(() => {
+        if (active) setTags([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [entityKind, access.canReadBusinessCore]);
 
   useEffect(() => {
     setSelected(undefined);
@@ -845,7 +869,6 @@ export default function BusinessWorkspace({
         else await createOpenCoreBusinessCustomer(body);
       } else if (entityKind === 'contact') {
         const body = {
-          customerId: textValue(values, 'customerId'),
           decisionRole: nullableText(values, 'decisionRole') ?? undefined,
           email: nullableText(values, 'email') ?? undefined,
           mobile: nullableText(values, 'mobile') ?? undefined,
@@ -858,7 +881,11 @@ export default function BusinessWorkspace({
           title: nullableText(values, 'title') ?? undefined,
         };
         if (editing) await updateOpenCoreBusinessContact(editing.id, body);
-        else await createOpenCoreBusinessContact(body);
+        else
+          await createOpenCoreBusinessContact({
+            ...body,
+            customerId: textValue(values, 'customerId'),
+          });
       } else if (entityKind === 'opportunity') {
         const body = {
           amount: optionalText(values, 'amount'),
@@ -1420,12 +1447,13 @@ export default function BusinessWorkspace({
               type="link"
             />
           </Tooltip>,
-          access.canUpdateBusiness && canEditRow(record) ? (
+          canEdit && canEditRow(record) ? (
             <Tooltip
               key="edit"
               title={formatMessage(businessMessageId('actions.edit'), 'Edit')}
             >
               <Button
+                data-testid="crm-edit"
                 icon={<EditOutlined />}
                 onClick={() =>
                   openEdit(
@@ -1446,7 +1474,7 @@ export default function BusinessWorkspace({
               />
             </Tooltip>
           ) : null,
-          access.canAssignBusiness &&
+          canAssign &&
           writableTarget &&
           ['lead', 'customer', 'opportunity'].includes(target.type) ? (
             <Tooltip
@@ -1464,7 +1492,7 @@ export default function BusinessWorkspace({
               />
             </Tooltip>
           ) : null,
-          access.canCommentBusiness && writableTarget ? (
+          access.canCommentBusinessCore && writableTarget ? (
             <Tooltip
               key="follow"
               title={formatMessage(
@@ -1497,7 +1525,7 @@ export default function BusinessWorkspace({
               </Button>
             </Tooltip>
           ) : null,
-          access.canUpdateBusiness && writableTarget ? (
+          access.canUpdateBusinessCore && writableTarget ? (
             <Tooltip
               key="attach"
               title={formatMessage(
@@ -1513,7 +1541,7 @@ export default function BusinessWorkspace({
               />
             </Tooltip>
           ) : null,
-          access.canUpdateBusiness &&
+          access.canUpdateBusinessSales &&
           record.resource === 'leads' &&
           !isConvertedLead(record) ? (
             <Button
@@ -1531,7 +1559,8 @@ export default function BusinessWorkspace({
               {formatMessage(businessMessageId('actions.convert'), 'Convert')}
             </Button>
           ) : null,
-          access.canUpdateBusiness && record.resource === 'opportunities' ? (
+          access.canUpdateBusinessSales &&
+          record.resource === 'opportunities' ? (
             <Button
               key="stage"
               onClick={() =>
@@ -1581,7 +1610,7 @@ export default function BusinessWorkspace({
                 );
               })
             : []),
-          access.canDeleteBusiness &&
+          canDelete &&
           ['leads', 'customers', 'contacts', 'opportunities'].includes(
             record.resource,
           ) ? (
@@ -1616,7 +1645,7 @@ export default function BusinessWorkspace({
       title={businessRouteTitle(activeTab, formatMessage)}
       subTitle={formatMessage(businessMessageId('section'), 'Business')}
     >
-      {loadError ? (
+      {showSummary && loadError ? (
         <Alert
           action={
             <Button onClick={() => void reloadBusiness()} size="small">
@@ -1634,53 +1663,55 @@ export default function BusinessWorkspace({
         />
       ) : null}
 
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic
-              loading={loading}
-              title={formatMessage(businessMessageId('stats.leads'), 'Leads')}
-              value={summary?.leads}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic
-              loading={loading}
-              title={formatMessage(
-                businessMessageId('stats.customers'),
-                'Customers',
-              )}
-              value={summary?.customers}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic
-              loading={loading}
-              title={formatMessage(
-                businessMessageId('stats.openTasks'),
-                'Open Tasks',
-              )}
-              value={summary?.openTasks}
-            />
-          </Card>
-        </Col>
-        <Col xs={12} md={6}>
-          <Card size="small">
-            <Statistic
-              loading={loading}
-              title={formatMessage(
-                businessMessageId('stats.openPipeline'),
-                'Open Pipeline',
-              )}
-              value={amountText(summary?.openPipelineAmount, intl.locale)}
-            />
-          </Card>
-        </Col>
-      </Row>
+      {showSummary && activeTab !== 'overview' && (
+        <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+          <Col xs={12} md={6}>
+            <Card size="small">
+              <Statistic
+                loading={loading}
+                title={formatMessage(businessMessageId('stats.leads'), 'Leads')}
+                value={summary?.leads}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small">
+              <Statistic
+                loading={loading}
+                title={formatMessage(
+                  businessMessageId('stats.customers'),
+                  'Customers',
+                )}
+                value={summary?.customers}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small">
+              <Statistic
+                loading={loading}
+                title={formatMessage(
+                  businessMessageId('stats.openTasks'),
+                  'Open Tasks',
+                )}
+                value={summary?.openTasks}
+              />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card size="small">
+              <Statistic
+                loading={loading}
+                title={formatMessage(
+                  businessMessageId('stats.openPipeline'),
+                  'Open Pipeline',
+                )}
+                value={amountText(summary?.openPipelineAmount, intl.locale)}
+              />
+            </Card>
+          </Col>
+        </Row>
+      )}
 
       {activeTab === 'overview' ? (
         <Row gutter={[16, 16]}>
@@ -1697,35 +1728,42 @@ export default function BusinessWorkspace({
               />
             </Card>
           </Col>
-          <Col xs={24} md={12} xl={6}>
-            <Card
-              hoverable
-              onClick={() => history.push(BUSINESS_ROUTE_PATHS.customers)}
-              size="small"
-            >
-              <Statistic
-                loading={loading}
-                title={formatMessage(
-                  businessMessageId('tabs.customers'),
-                  'Accounts',
-                )}
-                value={summary?.customers}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} md={12} xl={6}>
-            <Card
-              hoverable
-              onClick={() => history.push(BUSINESS_ROUTE_PATHS.tasks)}
-              size="small"
-            >
-              <Statistic
-                loading={loading}
-                title={formatMessage(businessMessageId('tabs.tasks'), 'Tasks')}
-                value={summary?.openTasks}
-              />
-            </Card>
-          </Col>
+          {access.canReadBusinessCore && (
+            <Col xs={24} md={12} xl={6}>
+              <Card
+                hoverable
+                onClick={() => history.push(BUSINESS_ROUTE_PATHS.customers)}
+                size="small"
+              >
+                <Statistic
+                  loading={loading}
+                  title={formatMessage(
+                    businessMessageId('tabs.customers'),
+                    'Accounts',
+                  )}
+                  value={summary?.customers}
+                />
+              </Card>
+            </Col>
+          )}
+          {access.canReadBusinessCore && (
+            <Col xs={24} md={12} xl={6}>
+              <Card
+                hoverable
+                onClick={() => history.push(BUSINESS_ROUTE_PATHS.tasks)}
+                size="small"
+              >
+                <Statistic
+                  loading={loading}
+                  title={formatMessage(
+                    businessMessageId('tabs.tasks'),
+                    'Tasks',
+                  )}
+                  value={summary?.openTasks}
+                />
+              </Card>
+            </Col>
+          )}
           <Col xs={24} md={12} xl={6}>
             <Card
               hoverable
@@ -1767,11 +1805,13 @@ export default function BusinessWorkspace({
               >
                 {formatMessage(businessMessageId('actions.reload'), 'Reload')}
               </Button>,
-              access.canCreateBusiness &&
+              canCreate &&
+              (activeTab !== 'opportunities' || access.canReadBusinessCore) &&
               !['activity', 'tasks'].includes(activeTab) ? (
                 <Button
                   icon={<PlusOutlined />}
                   key="create"
+                  data-testid="crm-create"
                   onClick={() =>
                     openCreate(
                       activeTab === 'leads'
@@ -1792,7 +1832,7 @@ export default function BusinessWorkspace({
                   {formatMessage(businessMessageId('actions.create'), 'Create')}
                 </Button>
               ) : null,
-              access.canExportBusiness ? (
+              canExport ? (
                 <CurrentPageExportButton<BusinessRow>
                   columns={exportColumns}
                   filename={`opencore-business-${activeTab}.csv`}
@@ -1924,7 +1964,6 @@ export default function BusinessWorkspace({
       >
         <Form form={entityForm} layout="vertical">
           <EntityFields
-            customers={customers}
             editing={editing}
             entityKind={entityKind}
             formatMessage={formatMessage}
@@ -1966,13 +2005,11 @@ export default function BusinessWorkspace({
 }
 
 function EntityFields({
-  customers,
   editing,
   entityKind,
   formatMessage,
   tags,
 }: {
-  customers: readonly BusinessCustomerSummary[];
   editing?: BusinessRow;
   entityKind?: EntityKind;
   formatMessage: FormatMessage;
@@ -2058,12 +2095,9 @@ function EntityFields({
           name="customerId"
           rules={[{ required: true }]}
         >
-          <Select
-            showSearch
-            options={customers.map((customer) => ({
-              label: customer.name,
-              value: customer.id,
-            }))}
+          <CustomerPicker
+            disabled={entityKind === 'contact' && Boolean(editing)}
+            record={editing}
           />
         </Form.Item>
       ) : null}

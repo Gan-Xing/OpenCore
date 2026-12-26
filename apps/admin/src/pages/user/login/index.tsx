@@ -217,6 +217,7 @@ const Login: React.FC = () => {
     window.location.href = postLoginPath(
       getSafeRedirectUrl(urlParams.get('redirect')),
       currentUser.permissionCodes,
+      currentUser.accessMode,
     );
   };
 

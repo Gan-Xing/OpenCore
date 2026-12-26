@@ -12,9 +12,6 @@ export default function access(initialState: InitialState = {}) {
       initialState.currentUser?.accessMode === 'platform-visit' &&
       permissionCode.startsWith('tool:studio:')
     ) && permissions.has(permissionCode);
-  const hasAnyPermission = (...permissionCodes: readonly string[]) =>
-    permissionCodes.some((permissionCode) => hasPermission(permissionCode));
-
   return {
     canAccessDashboard: hasPermission('core:dashboard:read'),
     canReadTenants: hasPermission('platform:tenant:read'),
@@ -106,41 +103,16 @@ export default function access(initialState: InitialState = {}) {
     canCreateLifecycle: hasPermission('business:lifecycle:create'),
     canUpdateLifecycle: hasPermission('business:lifecycle:update'),
     canAssignLifecycle: hasPermission('business:lifecycle:assign'),
-    canReadBusiness: hasAnyPermission(
-      'business:core:read',
-      'business:commerce:read',
-      'business:lifecycle:read',
-      'business:sales:read',
-    ),
-    canCreateBusiness: hasAnyPermission(
-      'business:core:create',
-      'business:commerce:create',
-      'business:lifecycle:create',
-      'business:sales:create',
-    ),
-    canUpdateBusiness: hasAnyPermission(
-      'business:core:update',
-      'business:commerce:update',
-      'business:lifecycle:update',
-      'business:sales:update',
-    ),
-    canAssignBusiness: hasAnyPermission(
-      'business:core:assign',
-      'business:lifecycle:assign',
-      'business:sales:assign',
-    ),
-    canCommentBusiness: hasPermission('business:core:comment'),
-    canExportBusiness: hasAnyPermission(
-      'business:core:export',
-      'business:commerce:export',
-      'business:lifecycle:export',
-      'business:sales:export',
-    ),
-    canDeleteBusiness: hasAnyPermission(
-      'business:core:delete',
-      'business:commerce:delete',
-      'business:sales:delete',
-    ),
+    canCreateBusinessCore: hasPermission('business:core:create'),
+    canDeleteBusinessCore: hasPermission('business:core:delete'),
+    canExportBusinessCore: hasPermission('business:core:export'),
+    canAssignBusinessCore: hasPermission('business:core:assign'),
+    canCommentBusinessCore: hasPermission('business:core:comment'),
+    canCreateBusinessSales: hasPermission('business:sales:create'),
+    canUpdateBusinessSales: hasPermission('business:sales:update'),
+    canDeleteBusinessSales: hasPermission('business:sales:delete'),
+    canExportBusinessSales: hasPermission('business:sales:export'),
+    canAssignBusinessSales: hasPermission('business:sales:assign'),
     canReadJobs: hasPermission('monitor:job:read'),
     canUpdateJobs: hasPermission('monitor:job:update'),
     canManageJobs: hasPermission('monitor:job:manage'),

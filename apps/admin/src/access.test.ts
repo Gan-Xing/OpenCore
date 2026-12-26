@@ -18,6 +18,29 @@ describe('access', () => {
     ).toBe(true);
   });
 
+  it.each(['create', 'update', 'delete', 'export', 'assign'])(
+    'never shares %s buttons between CRM, sales and commerce',
+    (action) => {
+      const suffix = action[0].toUpperCase() + action.slice(1);
+      const core = 'can' + suffix + 'BusinessCore';
+      const sales = 'can' + suffix + 'BusinessSales';
+      expect(
+        access({ permissions: ['business:core:' + action] }),
+      ).toMatchObject({ [core]: true, [sales]: false });
+      expect(
+        access({ permissions: ['business:sales:' + action] }),
+      ).toMatchObject({ [core]: false, [sales]: true });
+      expect(
+        access({
+          permissions: [
+            'business:commerce:' + action,
+            'business:lifecycle:' + action,
+          ],
+        }),
+      ).toMatchObject({ [core]: false, [sales]: false });
+    },
+  );
+
   it.each(['Procurement', 'Fulfillment', 'Inventory', 'Payables', 'Commerce'])(
     'separates %s menus from other business grants',
     (name) => {

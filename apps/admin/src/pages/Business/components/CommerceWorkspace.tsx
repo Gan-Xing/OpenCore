@@ -75,6 +75,7 @@ import {
   CurrentPageExportButton,
   type CurrentPageExportColumn,
 } from '../../shared/CurrentPageExportButton';
+import { CustomerPicker } from './CustomerPicker';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
 
 import {
@@ -83,7 +84,7 @@ import {
   ReceivableAging,
 } from './ReceivableOverview';
 
-type DirectoryName = 'customers' | 'products' | 'contracts' | 'quotes';
+type DirectoryName = 'products' | 'contracts' | 'quotes';
 type Lookup = (directory: DirectoryName, keyword: string) => void;
 function includeMatches<T extends { id: string }>(
   items: readonly T[],
@@ -445,9 +446,7 @@ export default function CommerceWorkspace({
   const [entityForm] = Form.useForm<Record<string, unknown>>();
   const [paymentForm] = Form.useForm<Record<string, unknown>>();
   const [summary, setSummary] = useState<BusinessCommerceSummary>();
-  const [customers, setCustomers] = useState<
-    readonly BusinessCustomerSummary[]
-  >([]);
+  const [onlyCustomer, setOnlyCustomer] = useState<BusinessCustomerSummary>();
   const [products, setProducts] = useState<readonly BusinessProductSummary[]>(
     [],
   );
@@ -485,9 +484,6 @@ export default function CommerceWorkspace({
       } else if (directory === 'contracts' && !contractId) {
         const result = await pageOpenCoreBusinessContracts(q);
         if (active) setContracts((old) => includeMatches(old, result.items));
-      } else if (directory === 'customers' && access.canReadBusinessCore) {
-        const result = await pageOpenCoreBusinessCustomers(q);
-        if (active) setCustomers((old) => includeMatches(old, result.items));
       } else if (directory === 'quotes') {
         const result = await pageOpenCoreBusinessQuotes({
           ...q,
@@ -507,12 +503,13 @@ export default function CommerceWorkspace({
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [term, entityResource, contractId, access.canReadBusinessCore]);
+  }, [term, entityResource, contractId]);
   const [submitting, setSubmitting] = useState(false);
 
   const loadCommerce = async () => {
     setLoading(true);
     try {
+      const canWrite = access.canCreateCommerce || access.canUpdateCommerce;
       const [
         summaryResult,
         productPage,
@@ -521,22 +518,37 @@ export default function CommerceWorkspace({
         contractPage,
       ] = await Promise.all([
         getOpenCoreBusinessCommerceSummary(),
-        pageOpenCoreBusinessProducts({ page: 1, pageSize: 100 }),
-        access.canReadBusinessCore
-          ? pageOpenCoreBusinessCustomers({ page: 1, pageSize: 100 })
-          : { items: [] },
-        pageOpenCoreBusinessQuotes({ page: 1, pageSize: 100 }),
+        canWrite && activeResource === 'quotes'
+          ? pageOpenCoreBusinessProducts({ page: 1, pageSize: 100 })
+          : undefined,
+        access.canReadBusinessCore &&
+        access.canCreateCommerce &&
+        ['quotes', 'contracts'].includes(activeResource)
+          ? pageOpenCoreBusinessCustomers({ page: 1, pageSize: 1 })
+          : undefined,
+        canWrite && activeResource === 'contracts'
+          ? pageOpenCoreBusinessQuotes({
+              page: 1,
+              pageSize: 100,
+              status: 'accepted',
+            })
+          : undefined,
         contractId
           ? getOpenCoreBusinessContract(contractId).then((item) => ({
               items: [item],
             }))
-          : pageOpenCoreBusinessContracts({ page: 1, pageSize: 100 }),
+          : canWrite && activeResource === 'receivables'
+            ? pageOpenCoreBusinessContracts({ page: 1, pageSize: 100 })
+            : undefined,
       ]);
       setSummary(summaryResult);
-      setProducts([...productPage.items]);
-      setCustomers([...customerPage.items]);
-      setQuotes([...quotePage.items]);
-      setContracts([...contractPage.items]);
+      setProducts(productPage?.items ?? []);
+      // With multiple options, never silently bill the most recently created customer.
+      setOnlyCustomer(
+        customerPage?.total === 1 ? customerPage.items[0] : undefined,
+      );
+      setQuotes(quotePage?.items ?? []);
+      setContracts(contractPage?.items ?? []);
       setLoadError(undefined);
     } catch (error: unknown) {
       setSummary(undefined);
@@ -555,7 +567,13 @@ export default function CommerceWorkspace({
 
   useEffect(() => {
     void loadCommerce();
-  }, [contractId]);
+  }, [
+    activeResource,
+    contractId,
+    access.canCreateCommerce,
+    access.canUpdateCommerce,
+    access.canReadBusinessCore,
+  ]);
 
   useEffect(() => {
     setSelected(undefined);
@@ -588,7 +606,7 @@ export default function CommerceWorkspace({
             : '0',
       contractId,
       currency: resource === 'quotes' ? (product?.currency ?? 'CNY') : 'CNY',
-      customerId: customers[0]?.id,
+      customerId: onlyCustomer?.id,
       discountRate: '0',
       dueAt: dayjs().add(14, 'day'),
       lines: [
@@ -846,13 +864,6 @@ export default function CommerceWorkspace({
     return { data, success: true, total: result.total };
   };
 
-  const customerValueEnum = useMemo(
-    () =>
-      Object.fromEntries(
-        customers.map((customer) => [customer.id, { text: customer.name }]),
-      ),
-    [customers],
-  );
   const columns: ProColumns<CommerceRow>[] = [
     {
       title: formatMessage(commerceMessageId('fields.keyword'), 'Keyword'),
@@ -871,9 +882,11 @@ export default function CommerceWorkspace({
       title: formatMessage(commerceMessageId('fields.customer'), 'Customer'),
       dataIndex: 'customerId',
       hideInTable: true,
-      search: activeResource === 'products' ? false : undefined,
-      valueEnum: customerValueEnum,
-      valueType: 'select',
+      search:
+        activeResource === 'products' || !access.canReadBusinessCore
+          ? false
+          : undefined,
+      formItemRender: () => <CustomerPicker allowClear />,
     },
     {
       title: formatMessage(commerceMessageId('fields.status'), 'Status'),
@@ -1275,7 +1288,8 @@ export default function CommerceWorkspace({
             >
               {formatMessage(commerceMessageId('actions.reload'), 'Reload')}
             </Button>,
-            access.canCreateCommerce ? (
+            access.canCreateCommerce &&
+            (activeResource !== 'quotes' || access.canReadBusinessCore) ? (
               <Button
                 icon={<PlusOutlined />}
                 key="create"
@@ -1442,7 +1456,6 @@ export default function CommerceWorkspace({
             lookup={lookup}
             linkedContract={Boolean(contractId)}
             contracts={contracts}
-            customers={customers}
             editing={editing}
             formatMessage={formatMessage}
             products={products}
@@ -1502,7 +1515,6 @@ function CommerceFields({
   lookup,
   linkedContract,
   contracts,
-  customers,
   editing,
   formatMessage,
   products,
@@ -1512,7 +1524,6 @@ function CommerceFields({
   lookup: Lookup;
   linkedContract: boolean;
   contracts: readonly BusinessContractSummary[];
-  customers: readonly BusinessCustomerSummary[];
   editing?: CommerceRow;
   formatMessage: FormatMessage;
   products: readonly BusinessProductSummary[];
@@ -1520,6 +1531,7 @@ function CommerceFields({
   resource?: CommerceResourceKey;
 }) {
   const form = Form.useFormInstance();
+  const quoteId = Form.useWatch('quoteId', form);
   if (!resource) return null;
 
   if (resource === 'products') {
@@ -1620,11 +1632,16 @@ function CommerceFields({
   if (resource === 'quotes') {
     return (
       <>
-        <CustomerSelect
-          customers={customers}
-          lookup={lookup}
-          formatMessage={formatMessage}
-        />
+        <Form.Item
+          label={formatMessage(
+            commerceMessageId('fields.customer'),
+            'Customer',
+          )}
+          name="customerId"
+          rules={[{ required: true }]}
+        >
+          <CustomerPicker record={editing} />
+        </Form.Item>
         <Form.Item
           label={formatMessage(commerceMessageId('fields.name'), 'Name')}
           name="name"
@@ -1796,13 +1813,22 @@ function CommerceFields({
   }
 
   if (resource === 'contracts') {
+    const source = quotes.find((quote) => quote.id === quoteId);
     return (
       <>
-        <CustomerSelect
-          customers={customers}
-          lookup={lookup}
-          formatMessage={formatMessage}
-        />
+        <Form.Item
+          label={formatMessage(
+            commerceMessageId('fields.customer'),
+            'Customer',
+          )}
+          name="customerId"
+          rules={[{ required: true }]}
+        >
+          <CustomerPicker
+            record={source ?? editing}
+            disabled={Boolean(quoteId)}
+          />
+        </Form.Item>
         <Form.Item
           label={formatMessage(commerceMessageId('fields.quote'), 'Quote')}
           name="quoteId"
@@ -1985,35 +2011,6 @@ function CommerceFields({
         <Input.TextArea rows={3} />
       </Form.Item>
     </>
-  );
-}
-
-function CustomerSelect({
-  customers,
-  formatMessage,
-  lookup,
-}: {
-  lookup: Lookup;
-  customers: readonly BusinessCustomerSummary[];
-  formatMessage: FormatMessage;
-}) {
-  return (
-    <Form.Item
-      label={formatMessage(commerceMessageId('fields.customer'), 'Customer')}
-      name="customerId"
-      rules={[{ required: true }]}
-    >
-      <Select
-        showSearch={{
-          optionFilterProp: 'label',
-          onSearch: (keyword) => lookup('customers', keyword),
-        }}
-        options={customers.map((customer) => ({
-          label: customer.name,
-          value: customer.id,
-        }))}
-      />
-    </Form.Item>
   );
 }
 

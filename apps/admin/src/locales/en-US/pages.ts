@@ -3168,6 +3168,8 @@ export default {
   'pages.business.core.opportunityStage.proposal': 'Proposal',
   'pages.business.core.opportunityStage.qualification': 'Qualification',
   'pages.business.core.opportunityStage.won': 'Won',
+  'pages.business.core.placeholders.searchCustomer':
+    'Search by customer name or number',
   'pages.business.core.placeholders.tags': 'comma separated tag codes',
   'pages.business.core.priority.high': 'High',
   'pages.business.core.priority.low': 'Low',

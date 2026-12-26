@@ -31,6 +31,7 @@ import {
   toAdminCurrentUser,
   type AdminCurrentUser,
 } from '@/services/opencore/auth';
+import { postLoginPath } from '@/core/postLoginPath';
 import { getAdminToken } from '@/services/opencore/token';
 import { getOpenCoreAdminRuntimeConfig } from '@/services/opencore/runtimeConfig';
 import type { SystemConfigRuntimeSummary } from '@opencore/sdk';
@@ -197,7 +198,14 @@ export const layout: RunTimeLayoutConfig = ({
     onPageChange: () => {
       const { location } = history;
 
-      if (!initialState?.currentUser && !isPublicPath(location.pathname)) {
+      if (initialState?.currentUser) {
+        const target = postLoginPath(
+          location.pathname,
+          initialState.permissions,
+          initialState.currentUser.accessMode,
+        );
+        if (target !== location.pathname) history.replace(target);
+      } else if (!isPublicPath(location.pathname)) {
         history.replace(
           `${loginPath}?redirect=${encodeURIComponent(location.pathname + location.search + location.hash)}`,
         );
