@@ -50,6 +50,8 @@ import {
   lifecycleNotFound,
 } from './lifecycle.repository';
 
+import { receivableBalances, singleAmount } from '../commerce/receivable-aging';
+
 const ROOT_TENANT_ID = 'tenant_root';
 const CSV_CONTENT_TYPE = 'text/csv;charset=utf-8';
 const ACTIVE_POOL_STATUSES: BusinessPoolStatus[] = [
@@ -91,17 +93,13 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
 
   async getSummary(): Promise<BusinessLifecycleSummaryDto> {
     const tenantId = resolveCurrentTenantId();
-    const openReceivableWhere = {
-      tenantId,
-      status: { in: ['pending', 'partial', 'overdue'] },
-    };
     const [
       poolByStatus,
       customers,
       lifecycleByStage,
       openOpportunities,
       activeContracts,
-      openReceivableAmount,
+      balances,
       duplicateWarnings,
     ] = await Promise.all([
       this.prisma.businessPoolEntry.groupBy({
@@ -128,21 +126,13 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
       this.prisma.businessContract.count({
         where: { tenantId, archivedAt: null, status: 'active' },
       }),
-      this.prisma.businessReceivable.aggregate({
-        _sum: { amount: true, paidAmount: true },
-        where: openReceivableWhere,
-      }),
+      receivableBalances(this.prisma, tenantId, new Date()),
       this.countDuplicateWarnings(tenantId),
     ]);
 
     const poolCounts = new Map(
       poolByStatus.map((row) => [row.status, row._count._all]),
     );
-    const receivableAmount =
-      openReceivableAmount._sum.amount ?? new Prisma.Decimal(0);
-    const paidAmount =
-      openReceivableAmount._sum.paidAmount ?? new Prisma.Decimal(0);
-
     return {
       activeContracts,
       assignedPool: poolCounts.get('assigned') ?? 0,
@@ -155,7 +145,11 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
         key: row.lifecycleStage,
       })),
       openOpportunities,
-      receivableBalance: receivableAmount.minus(paidAmount).toFixed(2),
+      receivableBalance: singleAmount(balances),
+      receivableBalances: balances.map(({ currency, amount }) => ({
+        currency,
+        amount,
+      })),
       recycledPool: poolCounts.get('recycled') ?? 0,
     };
   }

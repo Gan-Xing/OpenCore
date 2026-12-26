@@ -60,6 +60,13 @@ import {
   commerceNotFound,
 } from './commerce.repository';
 
+import {
+  receivableBalances,
+  receivableFilter,
+  receivableTiming,
+  singleAmount,
+} from './receivable-aging';
+
 const ROOT_TENANT_ID = 'tenant_root';
 const CSV_CONTENT_TYPE = 'text/csv;charset=utf-8';
 
@@ -119,66 +126,55 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
 
   async getSummary(): Promise<BusinessCommerceSummaryDto> {
     const tenantId = resolveCurrentTenantId();
-    const openReceivableWhere = {
-      tenantId,
-      status: { in: ['pending', 'partial', 'overdue'] },
-    };
-    const [
-      products,
-      openQuotes,
-      acceptedQuoteAmount,
-      activeContracts,
-      activeContractAmount,
-      openReceivables,
-      openReceivableAmount,
-    ] = await Promise.all([
-      this.prisma.businessProduct.count({
-        where: { tenantId, archivedAt: null, status: { not: 'archived' } },
-      }),
-      this.prisma.businessQuote.count({
-        where: {
-          tenantId,
-          archivedAt: null,
-          status: { in: ['draft', 'sent'] },
-        },
-      }),
-      this.prisma.businessQuote.aggregate({
-        _sum: { totalAmount: true },
-        where: { tenantId, archivedAt: null, status: 'accepted' },
-      }),
-      this.prisma.businessContract.count({
-        where: { tenantId, archivedAt: null, status: 'active' },
-      }),
-      this.prisma.businessContract.aggregate({
-        _sum: { amount: true },
-        where: { tenantId, archivedAt: null, status: 'active' },
-      }),
-      this.prisma.businessReceivable.count({
-        where: openReceivableWhere,
-      }),
-      this.prisma.businessReceivable.aggregate({
-        _sum: { amount: true, paidAmount: true },
-        where: openReceivableWhere,
-      }),
-    ]);
-
-    const receivableAmount =
-      openReceivableAmount._sum.amount ?? new Prisma.Decimal(0);
-    const paidAmount =
-      openReceivableAmount._sum.paidAmount ?? new Prisma.Decimal(0);
-
+    const asOf = new Date();
+    const [products, openQuotes, quotes, contracts, balances] =
+      await Promise.all([
+        this.prisma.businessProduct.count({
+          where: { tenantId, archivedAt: null, status: { not: 'archived' } },
+        }),
+        this.prisma.businessQuote.count({
+          where: {
+            tenantId,
+            archivedAt: null,
+            status: { in: ['draft', 'sent'] },
+          },
+        }),
+        this.prisma.businessQuote.groupBy({
+          by: ['currency'],
+          orderBy: { currency: 'asc' },
+          _sum: { totalAmount: true },
+          where: { tenantId, archivedAt: null, status: 'accepted' },
+        }),
+        this.prisma.businessContract.groupBy({
+          by: ['currency'],
+          orderBy: { currency: 'asc' },
+          _sum: { amount: true },
+          _count: { _all: true },
+          where: { tenantId, archivedAt: null, status: 'active' },
+        }),
+        receivableBalances(this.prisma, tenantId, asOf),
+      ]);
+    const acceptedQuoteAmounts = quotes.map(({ currency, _sum }) => ({
+      currency,
+      amount: _sum.totalAmount?.toFixed(2) ?? '0.00',
+    }));
+    const activeContractAmounts = contracts.map(({ currency, _sum }) => ({
+      currency,
+      amount: _sum.amount?.toFixed(2) ?? '0.00',
+    }));
     return {
-      acceptedQuoteAmount: decimalText(
-        acceptedQuoteAmount._sum.totalAmount ?? new Prisma.Decimal(0),
-      ),
-      activeContractAmount: decimalText(
-        activeContractAmount._sum.amount ?? new Prisma.Decimal(0),
-      ),
-      activeContracts,
+      acceptedQuoteAmounts,
+      acceptedQuoteAmount: singleAmount(acceptedQuoteAmounts),
+      activeContractAmounts,
+      activeContractAmount: singleAmount(activeContractAmounts),
+      activeContracts: contracts.reduce((n, c) => n + c._count._all, 0),
       openQuotes,
-      openReceivables,
+      openReceivables: balances.reduce((n, b) => n + b.count, 0),
+      overdueReceivables: balances.reduce((n, b) => n + b.overdueCount, 0),
+      receivablesAsOf: asOf.toISOString(),
       products,
-      receivableBalance: decimalText(receivableAmount.minus(paidAmount)),
+      receivableBalance: singleAmount(balances),
+      receivableBalances: balances,
     };
   }
 
@@ -213,7 +209,15 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       const page = await this.listQuotes(query);
       return createCsvExportPreview(
         'opencore-business-quotes.csv',
-        ['number', 'name', 'customerName', 'status', 'owner', 'totalAmount'],
+        [
+          'number',
+          'name',
+          'customerName',
+          'status',
+          'owner',
+          'totalAmount',
+          'currency',
+        ],
         page.items.map((row) => [
           row.number,
           row.name,
@@ -221,6 +225,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           row.status,
           row.owner,
           row.totalAmount,
+          row.currency,
         ]),
       );
     }
@@ -229,7 +234,15 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       const page = await this.listContracts(query);
       return createCsvExportPreview(
         'opencore-business-contracts.csv',
-        ['number', 'name', 'customerName', 'status', 'owner', 'amount'],
+        [
+          'number',
+          'name',
+          'customerName',
+          'status',
+          'owner',
+          'amount',
+          'currency',
+        ],
         page.items.map((row) => [
           row.number,
           row.name,
@@ -237,6 +250,7 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           row.status,
           row.owner,
           row.amount,
+          row.currency,
         ]),
       );
     }
@@ -254,6 +268,10 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           'amount',
           'paidAmount',
           'dueAt',
+          'currency',
+          'balance',
+          'isOverdue',
+          'overdueDays',
         ],
         page.items.map((row) => [
           row.number,
@@ -264,6 +282,10 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
           row.amount,
           row.paidAmount,
           row.dueAt,
+          row.currency,
+          row.balance,
+          String(row.isOverdue),
+          String(row.overdueDays),
         ]),
       );
     }
@@ -814,7 +836,8 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
     query: BusinessReceivableQueryDto = {},
   ): Promise<BusinessReceivablePageDto> {
     const tenantId = resolveCurrentTenantId();
-    const where = buildReceivableWhere(tenantId, query);
+    const asOf = new Date();
+    const where = buildReceivableWhere(this.prisma, tenantId, query, asOf);
     const page = normalizeBusinessPageWindow(query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.businessReceivable.findMany({
@@ -827,7 +850,11 @@ export class PrismaCommerceRepository extends BusinessCommerceRepository {
       this.prisma.businessReceivable.count({ where }),
     ]);
 
-    return createBusinessDbPage(rows.map(toReceivableRecord), query, total);
+    return createBusinessDbPage(
+      rows.map((row) => toReceivableRecord(row, asOf)),
+      query,
+      total,
+    );
   }
 
   async getReceivable(id: string): Promise<BusinessReceivableDto> {
@@ -1268,8 +1295,10 @@ function buildContractWhere(
 }
 
 function buildReceivableWhere(
+  prisma: PrismaService,
   tenantId: string,
   query: BusinessReceivableQueryDto,
+  asOf: Date,
 ): Prisma.BusinessReceivableWhereInput {
   const status = parseOptionalReceivableStatus(query.status);
   const keyword = normalizeOptionalText(query.keyword);
@@ -1278,7 +1307,7 @@ function buildReceivableWhere(
 
   return {
     tenantId,
-    ...(status ? { status } : {}),
+    ...receivableFilter(prisma, asOf, status, query.aging),
     ...(customerId ? { customerId } : {}),
     ...(contractId ? { contractId } : {}),
     ...(keyword
@@ -1424,7 +1453,10 @@ function toContractRecord(row: BusinessContractRow): BusinessContractDto {
   };
 }
 
-function toReceivableRecord(row: BusinessReceivableRow): BusinessReceivableDto {
+function toReceivableRecord(
+  row: BusinessReceivableRow,
+  asOf = new Date(),
+): BusinessReceivableDto {
   return {
     amount: decimalText(row.amount),
     canceledAt: toOptionalIso(row.canceledAt),
@@ -1441,7 +1473,7 @@ function toReceivableRecord(row: BusinessReceivableRow): BusinessReceivableDto {
     paidAmount: decimalText(row.paidAmount),
     paidAt: toOptionalIso(row.paidAt),
     remark: row.remark ?? undefined,
-    status: row.status as BusinessReceivableStatus,
+    ...receivableTiming(row, asOf),
     tenantId: row.tenantId,
     updatedAt: row.updatedAt.toISOString(),
   };

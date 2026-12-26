@@ -12593,6 +12593,21 @@
             }
           },
           {
+            "name": "aging",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "current",
+                "days1To30",
+                "days31To60",
+                "days61To90",
+                "over90"
+              ]
+            }
+          },
+          {
             "name": "keyword",
             "required": false,
             "in": "query",
@@ -23529,25 +23544,97 @@
         },
         "required": ["stage"]
       },
+      "BusinessCurrencyAmountDto": {
+        "type": "object",
+        "properties": {
+          "currency": { "type": "string" },
+          "amount": { "type": "string" }
+        },
+        "required": ["currency", "amount"]
+      },
+      "BusinessReceivableBalanceDto": {
+        "type": "object",
+        "properties": {
+          "currency": { "type": "string" },
+          "amount": { "type": "string" },
+          "count": { "type": "number" },
+          "overdueCount": { "type": "number" },
+          "overdueAmount": { "type": "string" },
+          "current": { "type": "string" },
+          "days1To30": { "type": "string" },
+          "days31To60": { "type": "string" },
+          "days61To90": { "type": "string" },
+          "over90": { "type": "string" }
+        },
+        "required": [
+          "currency",
+          "amount",
+          "count",
+          "overdueCount",
+          "overdueAmount",
+          "current",
+          "days1To30",
+          "days31To60",
+          "days61To90",
+          "over90"
+        ]
+      },
       "BusinessCommerceSummaryDto": {
         "type": "object",
         "properties": {
           "products": { "type": "number" },
           "openQuotes": { "type": "number" },
-          "acceptedQuoteAmount": { "type": "string" },
+          "acceptedQuoteAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for mixed currencies; use acceptedQuoteAmounts instead."
+          },
+          "acceptedQuoteAmounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessCurrencyAmountDto"
+            }
+          },
           "activeContracts": { "type": "number" },
-          "activeContractAmount": { "type": "string" },
+          "activeContractAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for mixed currencies; use activeContractAmounts instead."
+          },
+          "activeContractAmounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessCurrencyAmountDto"
+            }
+          },
           "openReceivables": { "type": "number" },
-          "receivableBalance": { "type": "string" }
+          "overdueReceivables": { "type": "number" },
+          "receivablesAsOf": { "type": "string" },
+          "receivableBalance": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for mixed currencies; use receivableBalances instead."
+          },
+          "receivableBalances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessReceivableBalanceDto"
+            }
+          }
         },
         "required": [
           "products",
           "openQuotes",
           "acceptedQuoteAmount",
+          "acceptedQuoteAmounts",
           "activeContracts",
           "activeContractAmount",
+          "activeContractAmounts",
           "openReceivables",
-          "receivableBalance"
+          "overdueReceivables",
+          "receivablesAsOf",
+          "receivableBalance",
+          "receivableBalances"
         ]
       },
       "BusinessCommerceExportPreviewDto": {
@@ -23921,6 +24008,9 @@
           "currency": { "type": "string" },
           "amount": { "type": "string" },
           "paidAmount": { "type": "string" },
+          "balance": { "type": "string" },
+          "isOverdue": { "type": "boolean" },
+          "overdueDays": { "type": "number" },
           "dueAt": { "type": "string" },
           "paidAt": { "type": "string" },
           "canceledAt": { "type": "string" },
@@ -23939,6 +24029,9 @@
           "currency",
           "amount",
           "paidAmount",
+          "balance",
+          "isOverdue",
+          "overdueDays",
           "dueAt",
           "createdAt",
           "updatedAt"
@@ -24014,7 +24107,17 @@
           },
           "openOpportunities": { "type": "number" },
           "activeContracts": { "type": "number" },
-          "receivableBalance": { "type": "string" },
+          "receivableBalance": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null for mixed currencies; use receivableBalances instead."
+          },
+          "receivableBalances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessCurrencyAmountDto"
+            }
+          },
           "duplicateWarnings": { "type": "number" }
         },
         "required": [
@@ -24027,6 +24130,7 @@
           "openOpportunities",
           "activeContracts",
           "receivableBalance",
+          "receivableBalances",
           "duplicateWarnings"
         ]
       },

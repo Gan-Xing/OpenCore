@@ -182,6 +182,24 @@ async function main() {
     const partial = await getReceivable();
     assertEqual(partial.status, 'partial', 'partial payment status');
     assertEqual(partial.paidAmount, '31.25', 'partial payment recorded once');
+    assertEqual(
+      partial.isOverdue,
+      true,
+      'partial payments still have an overdue balance',
+    );
+    assertEqual(partial.balance, '68.75', 'unpaid balance');
+    const overdueForContract = () =>
+      clients.businessCommerce.listReceivables(token, {
+        contractId: activeContract.id,
+        status: 'overdue',
+        aging: 'days1To30',
+        pageSize: 1,
+      });
+    assertEqual(
+      (await overdueForContract()).total,
+      1,
+      'overdue filter includes partial',
+    );
     // Distinct installments from older clients still serialize without lost writes.
     await Promise.all([pay('16.02'), pay('7.73')]);
     assertEqual(
@@ -204,6 +222,16 @@ async function main() {
     const paidReceivable = await pay('45.00', '55.00');
     assertEqual(paidReceivable.status, 'paid', 'paid receivable status');
     assertEqual(paidReceivable.paidAmount, '100.00', 'paid in full');
+    assertEqual(
+      paidReceivable.isOverdue,
+      false,
+      'settlement clears delinquency',
+    );
+    assertEqual(
+      (await overdueForContract()).total,
+      0,
+      'paid items excluded before pagination',
+    );
     await smoke.apiRequest(paymentPath, {
       method: 'PATCH',
       body: { amount: '0.01' },

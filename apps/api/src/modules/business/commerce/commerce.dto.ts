@@ -42,6 +42,49 @@ export type BusinessContractStatus =
 export type BusinessReceivableStatus =
   (typeof BUSINESS_RECEIVABLE_STATUSES)[number];
 
+export const RECEIVABLE_AGING_BUCKETS = [
+  'current',
+  'days1To30',
+  'days31To60',
+  'days61To90',
+  'over90',
+] as const;
+export type ReceivableAgingBucket = (typeof RECEIVABLE_AGING_BUCKETS)[number];
+
+export class BusinessCurrencyAmountDto {
+  @ApiProperty()
+  currency!: string;
+
+  @ApiProperty()
+  amount!: string;
+}
+
+export class BusinessReceivableBalanceDto extends BusinessCurrencyAmountDto {
+  @ApiProperty()
+  count!: number;
+
+  @ApiProperty()
+  overdueCount!: number;
+
+  @ApiProperty()
+  overdueAmount!: string;
+
+  @ApiProperty()
+  current!: string;
+
+  @ApiProperty()
+  days1To30!: string;
+
+  @ApiProperty()
+  days31To60!: string;
+
+  @ApiProperty()
+  days61To90!: string;
+
+  @ApiProperty()
+  over90!: string;
+}
+
 export class BusinessCommerceSummaryDto {
   @ApiProperty()
   products!: number;
@@ -49,20 +92,48 @@ export class BusinessCommerceSummaryDto {
   @ApiProperty()
   openQuotes!: number;
 
-  @ApiProperty()
-  acceptedQuoteAmount!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null for mixed currencies; use acceptedQuoteAmounts instead.',
+  })
+  acceptedQuoteAmount!: string | null;
+
+  @ApiProperty({ type: [BusinessCurrencyAmountDto] })
+  acceptedQuoteAmounts!: readonly BusinessCurrencyAmountDto[];
 
   @ApiProperty()
   activeContracts!: number;
 
-  @ApiProperty()
-  activeContractAmount!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Null for mixed currencies; use activeContractAmounts instead.',
+  })
+  activeContractAmount!: string | null;
+
+  @ApiProperty({ type: [BusinessCurrencyAmountDto] })
+  activeContractAmounts!: readonly BusinessCurrencyAmountDto[];
 
   @ApiProperty()
   openReceivables!: number;
 
   @ApiProperty()
-  receivableBalance!: string;
+  overdueReceivables!: number;
+
+  @ApiProperty()
+  receivablesAsOf!: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null for mixed currencies; use receivableBalances instead.',
+  })
+  receivableBalance!: string | null;
+
+  @ApiProperty({ type: [BusinessReceivableBalanceDto] })
+  receivableBalances!: readonly BusinessReceivableBalanceDto[];
 }
 
 export class BusinessCommerceExportQueryDto extends PageQueryDto {
@@ -133,6 +204,9 @@ export class BusinessContractQueryDto extends PageQueryDto {
 }
 
 export class BusinessReceivableQueryDto extends PageQueryDto {
+  @ApiProperty({ enum: RECEIVABLE_AGING_BUCKETS, required: false })
+  aging?: ReceivableAgingBucket;
+
   @ApiProperty({ required: false })
   keyword?: string;
 
@@ -406,6 +480,15 @@ export class BusinessReceivableDto {
 
   @ApiProperty()
   paidAmount!: string;
+
+  @ApiProperty()
+  balance!: string;
+
+  @ApiProperty()
+  isOverdue!: boolean;
+
+  @ApiProperty()
+  overdueDays!: number;
 
   @ApiProperty()
   dueAt!: string;

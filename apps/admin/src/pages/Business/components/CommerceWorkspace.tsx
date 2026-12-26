@@ -20,6 +20,7 @@ import type {
   BusinessProductSummary,
   BusinessQuoteSummary,
   BusinessReceivableSummary,
+  ReceivableAgingBucket,
 } from '@opencore/sdk';
 import { history, useLocation, useAccess, useIntl, useModel } from '@umijs/max';
 import {
@@ -75,6 +76,12 @@ import {
   type CurrentPageExportColumn,
 } from '../../shared/CurrentPageExportButton';
 import { ReadOnlyDetailDrawer } from '../../shared/ReadOnlyDetailDrawer';
+
+import {
+  agingBuckets,
+  currencyAmounts,
+  ReceivableAging,
+} from './ReceivableOverview';
 
 type DirectoryName = 'customers' | 'products' | 'contracts' | 'quotes';
 type Lookup = (directory: DirectoryName, keyword: string) => void;
@@ -146,16 +153,6 @@ function interpolateMessage(
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
     key in values ? String(values[key]) : match,
   );
-}
-
-function amountText(value: string | undefined, locale: string): string {
-  const number = Number(value ?? '0');
-  if (!Number.isFinite(number)) return value ?? '0.00';
-
-  return new Intl.NumberFormat(locale || undefined, {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 2,
-  }).format(number);
 }
 
 function datePickerValue(value: unknown): Dayjs | undefined {
@@ -333,6 +330,10 @@ function createExportColumns(
       dataIndex: 'name',
     },
     {
+      title: formatMessage(commerceMessageId('fields.currency'), 'Currency'),
+      dataIndex: 'currency',
+    },
+    {
       title: formatMessage(commerceMessageId('fields.status'), 'Status'),
       dataIndex: 'status',
       renderText: (record) => statusText(record, formatMessage),
@@ -363,13 +364,50 @@ function createExportColumns(
       dataIndex: 'customerName',
     },
     {
-      title: formatMessage(commerceMessageId('fields.owner'), 'Owner'),
-      dataIndex: 'owner',
-    },
-    {
       title: formatMessage(commerceMessageId('fields.amount'), 'Amount'),
       dataIndex: resource === 'quotes' ? 'totalAmount' : 'amount',
     },
+    ...(resource === 'receivables'
+      ? [
+          {
+            title: formatMessage(
+              commerceMessageId('fields.contract'),
+              'Contract',
+            ),
+            dataIndex: 'contractName',
+          },
+          {
+            title: formatMessage(
+              commerceMessageId('fields.paidAmount'),
+              'Paid',
+            ),
+            dataIndex: 'paidAmount',
+          },
+          {
+            title: formatMessage(
+              commerceMessageId('fields.balance'),
+              'Outstanding',
+            ),
+            dataIndex: 'balance',
+          },
+          {
+            title: formatMessage(commerceMessageId('fields.dueAt'), 'Due At'),
+            dataIndex: 'dueAt',
+          },
+          {
+            title: formatMessage(
+              commerceMessageId('fields.overdueDays'),
+              'Days overdue',
+            ),
+            dataIndex: 'overdueDays',
+          },
+        ]
+      : [
+          {
+            title: formatMessage(commerceMessageId('fields.owner'), 'Owner'),
+            dataIndex: 'owner',
+          },
+        ]),
   ];
 }
 
@@ -501,6 +539,7 @@ export default function CommerceWorkspace({
       setContracts([...contractPage.items]);
       setLoadError(undefined);
     } catch (error: unknown) {
+      setSummary(undefined);
       setLoadError(
         error instanceof Error
           ? error.message
@@ -794,6 +833,7 @@ export default function CommerceWorkspace({
     }
 
     const result = await pageOpenCoreBusinessReceivables({
+      aging: optionalText(params, 'aging') as ReceivableAgingBucket | undefined,
       contractId,
       customerId,
       keyword,
@@ -853,10 +893,12 @@ export default function CommerceWorkspace({
       valueType: 'select',
     },
     {
-      title: formatMessage(commerceMessageId('fields.tenant'), 'Tenant'),
-      dataIndex: 'tenantId',
-      search: false,
-      width: 150,
+      title: formatMessage(commerceMessageId('fields.aging'), 'Aging'),
+      dataIndex: 'aging',
+      hideInTable: true,
+      search: activeResource === 'receivables' ? undefined : false,
+      valueType: 'select',
+      valueEnum: valueEnum(agingBuckets, formatMessage, 'aging'),
     },
     {
       title:
@@ -905,10 +947,29 @@ export default function CommerceWorkspace({
       search: false,
       width: 130,
       render: (_, record) => (
-        <Tag color={statusColor(getString(record, 'status'))}>
-          {statusText(record, formatMessage)}
-        </Tag>
+        <>
+          {(record.status !== 'overdue' || !record.isOverdue) && (
+            <Tag color={statusColor(getString(record, 'status'))}>
+              {statusText(record, formatMessage)}
+            </Tag>
+          )}
+          {record.isOverdue === true && (
+            <Tag color="red">
+              {formatMessage(
+                commerceMessageId('aging.late'),
+                '{days} days overdue',
+                { days: String(record.overdueDays) },
+              )}
+            </Tag>
+          )}
+        </>
       ),
+    },
+    {
+      title: formatMessage(commerceMessageId('fields.currency'), 'Currency'),
+      dataIndex: 'currency',
+      search: false,
+      width: 90,
     },
     {
       title:
@@ -934,8 +995,16 @@ export default function CommerceWorkspace({
       hideInTable: activeResource !== 'receivables',
     },
     {
+      title: formatMessage(commerceMessageId('fields.balance'), 'Outstanding'),
+      dataIndex: 'balance',
+      search: false,
+      width: 130,
+      hideInTable: activeResource !== 'receivables',
+    },
+    {
       title: formatMessage(commerceMessageId('fields.dueAt'), 'Due At'),
       dataIndex: 'dueAt',
+      valueType: 'dateTime',
       search: false,
       width: 180,
       hideInTable: activeResource !== 'receivables',
@@ -1162,12 +1231,21 @@ export default function CommerceWorkspace({
                 commerceMessageId('stats.receivableBalance'),
                 'Receivable Balance',
               )}
-              value={amountText(summary?.receivableBalance, intl.locale)}
+              value={summary?.receivableBalance ?? '—'}
+              formatter={() =>
+                currencyAmounts(
+                  summary?.receivableBalances,
+                  summary?.receivableBalance,
+                )
+              }
             />
           </Card>
         </Col>
       </Row>
 
+      {activeResource === 'receivables' && summary && !loadError && (
+        <ReceivableAging summary={summary} formatMessage={formatMessage} />
+      )}
       {contractId && (
         <Tag
           color="blue"
@@ -1186,7 +1264,7 @@ export default function CommerceWorkspace({
         pagination={{ pageSize: 10, showSizeChanger: true }}
         request={requestTable}
         rowKey="id"
-        scroll={{ x: 1420 }}
+        scroll={{ x: activeResource === 'receivables' ? 1520 : 1360 }}
         search={{ labelWidth: 'auto' }}
         toolbar={{
           actions: [
@@ -1262,8 +1340,48 @@ export default function CommerceWorkspace({
             label: formatMessage(commerceMessageId('fields.amount'), 'Amount'),
             value:
               getString(selected, 'totalAmount') ??
-              getString(selected, 'amount'),
+              getString(selected, 'amount') ??
+              getString(selected, 'listPrice'),
           },
+          {
+            label: formatMessage(
+              commerceMessageId('fields.currency'),
+              'Currency',
+            ),
+            value: getString(selected, 'currency'),
+          },
+          ...(selected?.resource === 'receivables'
+            ? [
+                {
+                  label: formatMessage(
+                    commerceMessageId('fields.paidAmount'),
+                    'Paid',
+                  ),
+                  value: getString(selected, 'paidAmount'),
+                },
+                {
+                  label: formatMessage(
+                    commerceMessageId('fields.balance'),
+                    'Outstanding',
+                  ),
+                  value: getString(selected, 'balance'),
+                },
+                {
+                  label: formatMessage(
+                    commerceMessageId('fields.dueAt'),
+                    'Due At',
+                  ),
+                  value: getString(selected, 'dueAt'),
+                },
+                {
+                  label: formatMessage(
+                    commerceMessageId('fields.overdueDays'),
+                    'Days overdue',
+                  ),
+                  value: String(selected.overdueDays ?? 0),
+                },
+              ]
+            : []),
           {
             label: formatMessage(
               commerceMessageId('fields.createdAt'),
@@ -1829,7 +1947,7 @@ function CommerceFields({
             );
           }}
           options={contracts.map((contract) => ({
-            label: `${contract.number} ${contract.name}`,
+            label: `${contract.number} ${contract.name} · ${contract.currency}`,
             value: contract.id,
           }))}
         />

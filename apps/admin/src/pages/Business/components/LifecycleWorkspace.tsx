@@ -53,6 +53,8 @@ import {
   transferOpenCoreBusinessPoolEntry,
 } from '@/services/opencore/platform';
 
+import { currencyAmounts } from './ReceivableOverview';
+
 type LifecycleRouteKey = 'lifecycle' | 'pool';
 type FormatMessage = (
   id: string,
@@ -574,7 +576,13 @@ export function LifecycleWorkspace({
                 lifecycleMessageId('summary.receivableBalance'),
                 'Receivable Balance',
               )}
-              value={summary?.receivableBalance ?? '0.00'}
+              value={summary?.receivableBalance ?? '—'}
+              formatter={() =>
+                currencyAmounts(
+                  summary?.receivableBalances,
+                  summary?.receivableBalance,
+                )
+              }
             />
           </Card>
         </Col>

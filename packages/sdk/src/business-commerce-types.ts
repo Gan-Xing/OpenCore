@@ -28,14 +28,36 @@ export type BusinessReceivableStatus =
   | 'partial'
   | 'pending';
 
+export type ReceivableAgingBucket =
+  | 'current'
+  | 'days1To30'
+  | 'days31To60'
+  | 'days61To90'
+  | 'over90';
+export type BusinessCurrencyAmount = { currency: string; amount: string };
+export type BusinessReceivableBalance = BusinessCurrencyAmount &
+  Record<ReceivableAgingBucket, string> & {
+    count: number;
+    overdueCount: number;
+    overdueAmount: string;
+  };
+
 export type BusinessCommerceSummary = {
   products: number;
   openQuotes: number;
-  acceptedQuoteAmount: string;
+  /** Null when multiple currencies are present. */
+  acceptedQuoteAmount: string | null;
+  acceptedQuoteAmounts: readonly BusinessCurrencyAmount[];
   activeContracts: number;
-  activeContractAmount: string;
+  /** Null when multiple currencies are present. */
+  activeContractAmount: string | null;
+  activeContractAmounts: readonly BusinessCurrencyAmount[];
   openReceivables: number;
-  receivableBalance: string;
+  overdueReceivables: number;
+  receivablesAsOf: string;
+  /** Null when multiple currencies are present. */
+  receivableBalance: string | null;
+  receivableBalances: readonly BusinessReceivableBalance[];
 };
 
 export type BusinessCommerceExportPreview = {
@@ -145,6 +167,9 @@ export type BusinessReceivableSummary = {
   currency: string;
   amount: string;
   paidAmount: string;
+  balance: string;
+  isOverdue: boolean;
+  overdueDays: number;
   dueAt: string;
   paidAt?: string;
   canceledAt?: string;
@@ -176,6 +201,7 @@ export type BusinessContractQueryRequest = PageRequest & {
   status?: BusinessContractStatus;
 };
 export type BusinessReceivableQueryRequest = PageRequest & {
+  aging?: ReceivableAgingBucket;
   contractId?: string;
   customerId?: string;
   keyword?: string;

@@ -120,7 +120,10 @@ export const seedBusinessContracts: readonly BusinessContractDto[] = [
   },
 ];
 
-export const seedBusinessReceivables: readonly BusinessReceivableDto[] = [
+export const seedBusinessReceivables: readonly Omit<
+  BusinessReceivableDto,
+  'isOverdue' | 'balance' | 'overdueDays'
+>[] = [
   {
     id: 'business_receivable_northstar_deposit',
     tenantId: 'tenant_root',

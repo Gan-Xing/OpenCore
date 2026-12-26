@@ -1,3 +1,4 @@
+import type { BusinessCurrencyAmount } from './business-commerce-types';
 import type { PageRequest, PageResponse } from './system-management-types';
 
 export type { PageRequest, PageResponse };
@@ -40,7 +41,8 @@ export type BusinessLifecycleSummary = {
   lifecycleByStage: readonly BusinessLifecycleBucket[];
   openOpportunities: number;
   activeContracts: number;
-  receivableBalance: string;
+  receivableBalance: string | null;
+  receivableBalances: readonly BusinessCurrencyAmount[];
   duplicateWarnings: number;
 };
 

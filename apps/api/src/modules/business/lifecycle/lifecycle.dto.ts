@@ -1,3 +1,4 @@
+import { BusinessCurrencyAmountDto } from '../commerce/commerce.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { PageQueryDto } from '../../core/system-management/system-management.dto';
 
@@ -68,8 +69,15 @@ export class BusinessLifecycleSummaryDto {
   @ApiProperty()
   activeContracts!: number;
 
-  @ApiProperty()
-  receivableBalance!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Null for mixed currencies; use receivableBalances instead.',
+  })
+  receivableBalance!: string | null;
+
+  @ApiProperty({ type: [BusinessCurrencyAmountDto] })
+  receivableBalances!: readonly BusinessCurrencyAmountDto[];
 
   @ApiProperty()
   duplicateWarnings!: number;
