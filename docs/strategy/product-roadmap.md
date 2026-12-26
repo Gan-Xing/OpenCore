@@ -11,7 +11,7 @@ OpenCore 是基于 TypeScript 的通用企业管理平台，支持私有化部�
 | 三 · 业务模板与模块化交付         | 复用设备管理、供应商管理、采购申请，按企业绑定本地角色和审批人，保留客户数据及兼容的本地定制 | [管理员操作](../development/business-templates.md) · [验收与边界](../quality-cycle/phase-3/acceptance.md) · [PR #9](https://github.com/Gan-Xing/OpenCore/pull/9)        |
 | 四 · 成套业务模块                 | 从 CRM 合同发货，按缺口采购，通过 OA 核准，仓库收发，财务核对应收和应付                      | [操作手册](../development/business-supply.md) · [第四阶段验收](../quality-cycle/phase-4/acceptance.md) · [PR #10](https://github.com/Gan-Xing/OpenCore/pull/10)         |
 | 五 · 扩展与二次开发               | 在仓库外开发业务扩展，按企业安装升级、配置多人审批、下钻报表和对接外部服务                   | [管理员操作](../development/business-extensions.md) · [开发包](../../tools/extension-kit/README.md) · [验收和兼容](../quality-cycle/phase-5/acceptance.md)              |
-| 六 · 商业发行与客户交付           | 明确授权和分发权，形成正式发行、客户安装、运维和灾备流程                                     | 待立项。[待验证的外部条件](../quality-cycle/phase-2/status.md#未完成事项)单独跟踪                                                                                       |
+| 六 · 商业发行与客户交付           | 逐企业预演升级，一次安装采购套件，批量比较审批规则，存档月结并单独管理外部程序               | [五项交付功能](../development/business-delivery.md) · [验收与发行待办](../quality-cycle/phase-6/acceptance.md)                                                          |
 
 ## 当前交付边界
 
@@ -19,4 +19,4 @@ OpenCore 是基于 TypeScript 的通用企业管理平台，支持私有化部�
 
 第五阶段交付[声明式扩展和外部 TypeScript 接口](../quality-cycle/phase-5/admission.md)。升级前预检启用中的扩展和企业配置，旧版在审单据保留原审批路径。业务模块未接入银行和会计总账，未提供库存预占、批次追踪或自动退款。
 
-第六阶段仍需处理分发许可、正式发行和真实客户环境的交付验收。每次交接以合入 `main` 的代码、对应 PR 的测试记录和未完成项为准。新阶段从已合并的主分支开始。
+第六阶段由[五项研发范围](../quality-cycle/phase-6/admission.md)和商业发行条件组成。五项进入内部候选版，分发许可、正式发行和真实客户环境验收继续单独跟踪。每次交接以合入 `main` 的代码、对应 PR 的测试记录和未完成项为准。新阶段从已合并的主分支开始。
