@@ -64,6 +64,7 @@ import {
   type ChangeTicketStatusRequest,
   type ChangeBusinessLifecycleStageRequest,
   type ChangeBusinessOpportunityStageRequest,
+  type CancelBusinessTaskRequest,
   type CompleteBusinessTaskRequest,
   type ConvertBusinessLeadRequest,
   type ConvertBusinessLeadResult,
@@ -196,7 +197,9 @@ import {
   type PermissionSummary,
   type RbacExportPreview,
   type RbacDeleteResult,
+  type ReassignBusinessTaskRequest,
   type RenderSystemNoticeTemplateRequest,
+  type RescheduleBusinessTaskRequest,
   type RotateSystemConfigSecretRequest,
   type RotateSystemConfigVaultKeyRequest,
   type RoleMenuAssignmentSummary,
@@ -1183,6 +1186,27 @@ export function completeOpenCoreBusinessTask(
   body: CompleteBusinessTaskRequest,
 ): Promise<BusinessTaskSummary> {
   return businessCoreClient.completeTask(getRequiredAdminToken(), id, body);
+}
+
+export function reassignOpenCoreBusinessTask(
+  id: string,
+  body: ReassignBusinessTaskRequest,
+): Promise<BusinessTaskSummary> {
+  return businessCoreClient.reassignTask(getRequiredAdminToken(), id, body);
+}
+
+export function rescheduleOpenCoreBusinessTask(
+  id: string,
+  body: RescheduleBusinessTaskRequest,
+): Promise<BusinessTaskSummary> {
+  return businessCoreClient.rescheduleTask(getRequiredAdminToken(), id, body);
+}
+
+export function cancelOpenCoreBusinessTask(
+  id: string,
+  body: CancelBusinessTaskRequest,
+): Promise<BusinessTaskSummary> {
+  return businessCoreClient.cancelTask(getRequiredAdminToken(), id, body);
 }
 
 export function pageOpenCoreBusinessAttachments(

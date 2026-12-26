@@ -18,6 +18,7 @@ import { AuditOperation } from '@opencore/audit';
 import { RequirePermission } from '../../core/rbac/permissions.decorator';
 import {
   CompleteBusinessTaskDto,
+  CancelBusinessTaskDto,
   CreateBusinessAttachmentDto,
   CreateBusinessContactDto,
   CreateBusinessCustomerDto,
@@ -47,6 +48,8 @@ import {
   BusinessTaskDto,
   BusinessTaskPageDto,
   BusinessTaskQueryDto,
+  ReassignBusinessTaskDto,
+  RescheduleBusinessTaskDto,
   TransferBusinessOwnerDto,
   UpdateBusinessContactDto,
   UpdateBusinessCustomerDto,
@@ -283,6 +286,51 @@ export class BusinessCoreController {
     @Body() body: CompleteBusinessTaskDto,
   ): Promise<BusinessTaskDto> {
     return this.repository.completeTask(id, body);
+  }
+
+  @Patch('tasks/:id/assign')
+  @RequirePermission('business:core:update')
+  @AuditOperation({
+    action: 'assign-task',
+    resource: 'business.core',
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: BusinessTaskDto })
+  reassignTask(
+    @Param('id') id: string,
+    @Body() body: ReassignBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    return this.repository.reassignTask(id, body);
+  }
+
+  @Patch('tasks/:id/reschedule')
+  @RequirePermission('business:core:update')
+  @AuditOperation({
+    action: 'reschedule-task',
+    resource: 'business.core',
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: BusinessTaskDto })
+  rescheduleTask(
+    @Param('id') id: string,
+    @Body() body: RescheduleBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    return this.repository.rescheduleTask(id, body);
+  }
+
+  @Patch('tasks/:id/cancel')
+  @RequirePermission('business:core:update')
+  @AuditOperation({
+    action: 'cancel-task',
+    resource: 'business.core',
+    resourceIdField: 'id',
+  })
+  @ApiOkResponse({ type: BusinessTaskDto })
+  cancelTask(
+    @Param('id') id: string,
+    @Body() body: CancelBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    return this.repository.cancelTask(id, body);
   }
 
   @Get('attachments')

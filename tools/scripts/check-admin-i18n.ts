@@ -186,8 +186,11 @@ const requiredBusinessDynamicLocaleKeys = [
   ...businessLocaleKeys('actionKind', [
     'action',
     'attach',
+    'cancel-task',
     'convert',
     'follow',
+    'reassign-task',
+    'reschedule-task',
     'stage',
     'task',
     'transfer',
@@ -196,6 +199,7 @@ const requiredBusinessDynamicLocaleKeys = [
     'attachment',
     'audit',
     'follow-up',
+    'task',
     'transfer',
   ]),
   ...businessLocaleKeys('customerStatus', ['active', 'inactive', 'churned']),
@@ -230,9 +234,13 @@ const requiredBusinessDynamicLocaleKeys = [
   ...businessLocaleKeys('priority', ['low', 'medium', 'high', 'urgent']),
   ...businessLocaleKeys('targetType', [
     'contact',
+    'contract',
     'customer',
     'lead',
     'opportunity',
+    'product',
+    'quote',
+    'receivable',
   ]),
   ...businessLocaleKeys('taskStatus', ['open', 'done', 'canceled']),
 ];

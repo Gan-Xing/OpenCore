@@ -566,6 +566,7 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
       assignmentEvents,
       ownerTransfers,
       followUps,
+      tasks,
       audits,
     ] = await Promise.all([
       this.prisma.businessLifecycleEvent.findMany({
@@ -584,6 +585,18 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
         where: { tenantId, targetType: 'customer', targetId: customerId },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       }),
+      getRequestContext()?.actorPermissionCodes?.includes('business:core:read')
+        ? this.prisma.businessTask.findMany({
+            where: { tenantId, targetType: 'customer', targetId: customerId },
+            select: {
+              id: true,
+              createdAt: true,
+              createdBy: true,
+              title: true,
+              remark: true,
+            },
+          })
+        : [],
       this.prisma.businessAuditEvent.findMany({
         where: { tenantId, targetType: 'customer', targetId: customerId },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -628,6 +641,14 @@ export class PrismaLifecycleRepository extends BusinessLifecycleRepository {
         id: event.id,
         reason: event.outcome ?? undefined,
         title: event.content,
+      })),
+      ...tasks.map((event) => ({
+        actor: event.createdBy,
+        createdAt: event.createdAt.toISOString(),
+        eventType: 'task' as const,
+        id: event.id,
+        reason: event.remark ?? undefined,
+        title: event.title,
       })),
       ...audits.map((event) => ({
         actor: event.actor,

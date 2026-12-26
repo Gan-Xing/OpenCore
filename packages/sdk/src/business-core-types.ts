@@ -133,6 +133,7 @@ export type BusinessTaskSummary = {
   priority: BusinessTaskPriority;
   dueAt?: string;
   completedAt?: string;
+  canceledAt?: string;
   remark?: string;
   createdBy: string;
   createdAt: string;
@@ -156,7 +157,7 @@ export type BusinessAttachmentSummary = {
 export type BusinessActivitySummary = {
   id: string;
   tenantId: string;
-  activityType: 'attachment' | 'audit' | 'follow-up' | 'transfer';
+  activityType: 'attachment' | 'audit' | 'follow-up' | 'task' | 'transfer';
   targetType: BusinessActivityTargetType;
   targetId: string;
   actor?: string;
@@ -232,6 +233,10 @@ export type BusinessTargetQueryRequest = PageRequest & {
 export type BusinessTaskQueryRequest = BusinessTargetQueryRequest & {
   status?: BusinessTaskStatus;
   assignee?: string;
+  priority?: BusinessTaskPriority;
+  dueFrom?: string;
+  dueTo?: string;
+  overdue?: boolean | 'true' | 'false';
 };
 export type BusinessExportQueryRequest = PageRequest & {
   resource: 'contacts' | 'customers' | 'tasks';
@@ -329,6 +334,15 @@ export type CreateBusinessTaskRequest = Pick<
     Pick<BusinessTaskSummary, 'createdBy' | 'dueAt' | 'priority' | 'remark'>
   >;
 export type CompleteBusinessTaskRequest = { actor?: string };
+export type ReassignBusinessTaskRequest = {
+  assignee: string;
+  reason?: string;
+};
+export type RescheduleBusinessTaskRequest = {
+  dueAt: string;
+  reason?: string;
+};
+export type CancelBusinessTaskRequest = { reason?: string };
 export type CreateBusinessAttachmentRequest = Pick<
   BusinessAttachmentSummary,
   | 'mimeType'

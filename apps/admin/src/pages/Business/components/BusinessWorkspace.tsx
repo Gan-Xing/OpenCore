@@ -1,12 +1,15 @@
 import {
   CheckCircleOutlined,
+  ClockCircleOutlined,
   CloudUploadOutlined,
   CommentOutlined,
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
   ReloadOutlined,
+  StopOutlined,
   SwapOutlined,
+  UserSwitchOutlined,
 } from '@ant-design/icons';
 import {
   type ActionType,
@@ -15,6 +18,7 @@ import {
   type ProColumns,
 } from '@ant-design/pro-components';
 import type {
+  BusinessActivityTargetType,
   BusinessCustomerSummary,
   BusinessLeadSummary,
   BusinessOpenOpportunityStage,
@@ -54,6 +58,7 @@ import {
   archiveOpenCoreBusinessCustomer,
   archiveOpenCoreBusinessLead,
   archiveOpenCoreBusinessOpportunity,
+  cancelOpenCoreBusinessTask,
   changeOpenCoreBusinessOpportunityStage,
   completeOpenCoreBusinessTask,
   convertOpenCoreBusinessLead,
@@ -73,6 +78,8 @@ import {
   pageOpenCoreBusinessOpportunities,
   pageOpenCoreBusinessTags,
   pageOpenCoreBusinessTasks,
+  reassignOpenCoreBusinessTask,
+  rescheduleOpenCoreBusinessTask,
   transferOpenCoreBusinessCustomerOwner,
   transferOpenCoreBusinessLeadOwner,
   transferOpenCoreBusinessOpportunityOwner,
@@ -101,8 +108,11 @@ export type BusinessRouteKey = 'overview' | BusinessSectionKey;
 type EntityKind = 'contact' | 'customer' | 'lead' | 'opportunity' | 'tag';
 type ActionKind =
   | 'attach'
+  | 'cancel-task'
   | 'convert'
   | 'follow'
+  | 'reassign-task'
+  | 'reschedule-task'
   | 'stage'
   | 'task'
   | 'transfer';
@@ -137,6 +147,19 @@ const OPEN_OPPORTUNITY_STAGES = ['qualification', 'proposal', 'negotiation'];
 const TASK_STATUSES = ['open', 'done', 'canceled'];
 const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 const FOLLOW_UP_METHODS = ['call', 'email', 'meeting', 'wechat', 'note'];
+const BUSINESS_TARGET_TYPES: BusinessTargetType[] = [
+  'contact',
+  'customer',
+  'lead',
+  'opportunity',
+];
+const ACTIVITY_TARGET_TYPES: BusinessActivityTargetType[] = [
+  ...BUSINESS_TARGET_TYPES,
+  'product',
+  'quote',
+  'contract',
+  'receivable',
+];
 const DEFAULT_TABLE_SCROLL_X = 1180;
 const OPPORTUNITY_NAME_COLUMN_WIDTH = 260;
 const OPPORTUNITY_TABLE_SCROLL_X = 1420;
@@ -647,6 +670,8 @@ export default function BusinessWorkspace({
     canDeleteBusiness?: boolean;
     canExportBusiness?: boolean;
     canUpdateBusiness?: boolean;
+    canUpdateBusinessCore?: boolean;
+    canReadCommerce?: boolean;
   };
   const [entityForm] = Form.useForm<Record<string, unknown>>();
   const [actionForm] = Form.useForm<Record<string, unknown>>();
@@ -742,7 +767,7 @@ export default function BusinessWorkspace({
     actionForm.resetFields();
     actionForm.setFieldsValue({
       amount: '0',
-      assignee: username,
+      assignee: kind === 'task' ? username : undefined,
       method: 'call',
       mimeType: 'text/plain',
       priority: 'medium',
@@ -940,6 +965,20 @@ export default function BusinessWorkspace({
             'stage',
           ) as BusinessOpportunitySummary['stage'],
         });
+      } else if (actionKind === 'reassign-task') {
+        await reassignOpenCoreBusinessTask(actionTarget.id, {
+          assignee: textValue(values, 'assignee'),
+          reason: optionalText(values, 'reason'),
+        });
+      } else if (actionKind === 'reschedule-task') {
+        await rescheduleOpenCoreBusinessTask(actionTarget.id, {
+          dueAt: dateText(values, 'dueAt') ?? '',
+          reason: optionalText(values, 'reason'),
+        });
+      } else if (actionKind === 'cancel-task') {
+        await cancelOpenCoreBusinessTask(actionTarget.id, {
+          reason: optionalText(values, 'reason'),
+        });
       }
       message.success(
         formatMessage(
@@ -991,6 +1030,20 @@ export default function BusinessWorkspace({
     await reloadBusiness();
   };
 
+  const openTaskAction = (
+    kind: 'reassign-task' | 'reschedule-task' | 'cancel-task',
+    row: BusinessRow,
+  ) => {
+    openAction(kind, {
+      id: row.id,
+      title: getString(row, 'title') ?? row.id,
+      type: row.targetType as BusinessTargetType,
+    });
+    if (kind === 'reschedule-task') {
+      actionForm.setFieldValue('dueAt', datePickerValue(row.dueAt));
+    }
+  };
+
   const requestTable = async (params: Record<string, unknown>) => {
     if (activeTab === 'overview') {
       setTableRows([]);
@@ -1004,6 +1057,15 @@ export default function BusinessWorkspace({
     const status = optionalText(params, 'status');
     const stage = optionalText(params, 'stage');
     const assignee = optionalText(params, 'assignee');
+    const priority = optionalText(params, 'priority');
+    const overdue =
+      params.overdue === 'true' || params.overdue === true
+        ? true
+        : params.overdue === 'false' || params.overdue === false
+          ? false
+          : undefined;
+    const targetId = optionalText(params, 'targetId');
+    const targetType = optionalText(params, 'targetType');
 
     if (activeTab === 'leads') {
       const result = await pageOpenCoreBusinessLeads({
@@ -1055,9 +1117,15 @@ export default function BusinessWorkspace({
     if (activeTab === 'tasks') {
       const result = await pageOpenCoreBusinessTasks({
         assignee,
+        dueFrom: optionalText(params, 'dueFrom'),
+        dueTo: optionalText(params, 'dueTo'),
+        overdue,
         page,
         pageSize,
+        priority: priority as BusinessTaskSummary['priority'] | undefined,
         status: status as BusinessTaskSummary['status'] | undefined,
+        targetId,
+        targetType: BUSINESS_TARGET_TYPES.find((type) => type === targetType),
       });
       const data = rowify('tasks', result.items);
       setTableRows(data);
@@ -1070,7 +1138,12 @@ export default function BusinessWorkspace({
       return { data, success: true, total: result.total };
     }
 
-    const result = await pageOpenCoreBusinessActivities({ page, pageSize });
+    const result = await pageOpenCoreBusinessActivities({
+      page,
+      pageSize,
+      targetId,
+      targetType: ACTIVITY_TARGET_TYPES.find((type) => type === targetType),
+    });
     const data = rowify('activity', result.items);
     setTableRows(data);
 
@@ -1107,6 +1180,71 @@ export default function BusinessWorkspace({
       dataIndex: 'assignee',
       hideInTable: true,
       search: activeTab !== 'tasks' ? false : undefined,
+    },
+    {
+      title: formatMessage(businessMessageId('fields.priority'), 'Priority'),
+      dataIndex: 'priority',
+      width: 110,
+      hideInTable: activeTab !== 'tasks',
+      search: activeTab !== 'tasks' ? false : undefined,
+      valueType: 'select',
+      valueEnum: valueEnum(TASK_PRIORITIES, formatMessage, 'priority'),
+    },
+    {
+      title: formatMessage(businessMessageId('fields.dueAt'), 'Due'),
+      dataIndex: 'dueRange',
+      hideInTable: true,
+      valueType: 'dateRange',
+      search:
+        activeTab === 'tasks'
+          ? {
+              transform: (range) =>
+                range?.length === 2
+                  ? {
+                      dueFrom: dayjs(range[0]).startOf('day').toISOString(),
+                      dueTo: dayjs(range[1]).endOf('day').toISOString(),
+                    }
+                  : {},
+            }
+          : false,
+    },
+    {
+      title: formatMessage(businessMessageId('fields.overdue'), 'Overdue'),
+      dataIndex: 'overdue',
+      hideInTable: true,
+      search: activeTab !== 'tasks' ? false : undefined,
+      valueType: 'select',
+      valueEnum: {
+        false: {
+          text: formatMessage(businessMessageId('values.no'), 'No'),
+        },
+        true: {
+          text: formatMessage(businessMessageId('values.yes'), 'Yes'),
+        },
+      },
+    },
+    {
+      title: formatMessage(
+        businessMessageId('fields.targetType'),
+        'Target Type',
+      ),
+      dataIndex: 'targetType',
+      hideInTable: true,
+      search: !['activity', 'tasks'].includes(activeTab) ? false : undefined,
+      valueType: 'select',
+      valueEnum: valueEnum(
+        activeTab === 'activity' && access.canReadCommerce
+          ? ACTIVITY_TARGET_TYPES
+          : BUSINESS_TARGET_TYPES,
+        formatMessage,
+        'targetType',
+      ),
+    },
+    {
+      title: formatMessage(businessMessageId('fields.targetId'), 'Target ID'),
+      dataIndex: 'targetId',
+      hideInTable: true,
+      search: !['activity', 'tasks'].includes(activeTab) ? false : undefined,
     },
     {
       title: formatMessage(businessMessageId('fields.status'), 'Status'),
@@ -1254,6 +1392,7 @@ export default function BusinessWorkspace({
     {
       title: formatMessage(businessMessageId('fields.dueAt'), 'Due'),
       dataIndex: 'dueAt',
+      valueType: 'dateTime',
       search: false,
       width: 180,
       hideInTable: activeTab !== 'tasks',
@@ -1265,6 +1404,10 @@ export default function BusinessWorkspace({
       render: (_, record) => {
         const target = targetForRow(record);
         const writableTarget = canWriteTarget(record, target);
+        const canChangeTask =
+          access.canUpdateBusinessCore &&
+          record.resource === 'tasks' &&
+          getString(record, 'status') === 'open';
         return [
           <Tooltip
             key="detail"
@@ -1337,7 +1480,7 @@ export default function BusinessWorkspace({
               />
             </Tooltip>
           ) : null,
-          access.canUpdateBusiness && writableTarget ? (
+          access.canUpdateBusinessCore && writableTarget ? (
             <Tooltip
               key="task"
               title={formatMessage(
@@ -1404,24 +1547,40 @@ export default function BusinessWorkspace({
               {formatMessage(businessMessageId('actions.stage'), 'Stage')}
             </Button>
           ) : null,
-          access.canUpdateBusiness &&
-          record.resource === 'tasks' &&
-          getString(record, 'status') === 'open' ? (
-            <Tooltip
-              key="complete"
-              title={formatMessage(
-                businessMessageId('actions.completeTask'),
-                'Complete task',
-              )}
-            >
-              <Button
-                icon={<CheckCircleOutlined />}
-                onClick={() => void completeTask(record)}
-                size="small"
-                type="link"
-              />
-            </Tooltip>
-          ) : null,
+          ...(canChangeTask
+            ? (
+                [
+                  ['complete', CheckCircleOutlined],
+                  ['reassign-task', UserSwitchOutlined],
+                  ['reschedule-task', ClockCircleOutlined],
+                  ['cancel-task', StopOutlined],
+                ] as const
+              ).map(([kind, Icon]) => {
+                const label =
+                  kind === 'complete'
+                    ? formatMessage(
+                        businessMessageId('actions.completeTask'),
+                        'Complete task',
+                      )
+                    : actionLabel(kind, formatMessage);
+                return (
+                  <Tooltip key={kind} title={label}>
+                    <Button
+                      aria-label={label}
+                      danger={kind === 'cancel-task'}
+                      icon={<Icon />}
+                      onClick={() =>
+                        kind === 'complete'
+                          ? void completeTask(record)
+                          : openTaskAction(kind, record)
+                      }
+                      size="small"
+                      type="link"
+                    />
+                  </Tooltip>
+                );
+              })
+            : []),
           access.canDeleteBusiness &&
           ['leads', 'customers', 'contacts', 'opportunities'].includes(
             record.resource,
@@ -1591,11 +1750,7 @@ export default function BusinessWorkspace({
           params={{ activeTab }}
           request={requestTable}
           rowKey="id"
-          search={
-            ['activity', 'tags'].includes(activeTab)
-              ? false
-              : { labelWidth: 'auto' }
-          }
+          search={activeTab === 'tags' ? false : { labelWidth: 'auto' }}
           scroll={{
             x:
               activeTab === 'opportunities'
@@ -1780,7 +1935,15 @@ export default function BusinessWorkspace({
 
       <Modal
         destroyOnClose
-        okButtonProps={{ loading: submitting }}
+        okButtonProps={{
+          loading: submitting,
+          danger: actionKind === 'cancel-task',
+        }}
+        okText={
+          actionKind === 'cancel-task'
+            ? actionLabel(actionKind, formatMessage)
+            : undefined
+        }
         onCancel={closeActionModal}
         onOk={() => void submitAction()}
         open={Boolean(actionKind)}
@@ -2283,6 +2446,44 @@ function ActionFields({
         <Form.Item
           label={formatMessage(businessMessageId('fields.remark'), 'Remark')}
           name="remark"
+        >
+          <Input.TextArea rows={3} />
+        </Form.Item>
+      </>
+    );
+  }
+
+  if (
+    actionKind === 'reassign-task' ||
+    actionKind === 'reschedule-task' ||
+    actionKind === 'cancel-task'
+  ) {
+    return (
+      <>
+        {actionKind === 'reassign-task' && (
+          <Form.Item
+            label={formatMessage(
+              businessMessageId('fields.assignee'),
+              'Assignee',
+            )}
+            name="assignee"
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input />
+          </Form.Item>
+        )}
+        {actionKind === 'reschedule-task' && (
+          <Form.Item
+            label={formatMessage(businessMessageId('fields.dueAt'), 'Due At')}
+            name="dueAt"
+            rules={[{ required: true }]}
+          >
+            <DatePicker showTime style={{ width: '100%' }} />
+          </Form.Item>
+        )}
+        <Form.Item
+          label={formatMessage(businessMessageId('fields.reason'), 'Reason')}
+          name="reason"
         >
           <Input.TextArea rows={3} />
         </Form.Item>

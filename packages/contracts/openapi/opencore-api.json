@@ -10842,6 +10842,33 @@
             "required": false,
             "in": "query",
             "schema": { "type": "string" }
+          },
+          {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["low", "medium", "high", "urgent"]
+            }
+          },
+          {
+            "name": "dueFrom",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "dueTo",
+            "required": false,
+            "in": "query",
+            "schema": { "format": "date-time", "type": "string" }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "schema": { "type": "string", "enum": ["true", "false"] }
           }
         ],
         "responses": {
@@ -10900,6 +10927,109 @@
               "schema": {
                 "$ref": "#/components/schemas/CompleteBusinessTaskDto"
               }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BusinessTaskDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Core"]
+      }
+    },
+    "/api/business/core/tasks/{id}/assign": {
+      "patch": {
+        "operationId": "BusinessCoreController_reassignTask",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignBusinessTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BusinessTaskDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Core"]
+      }
+    },
+    "/api/business/core/tasks/{id}/reschedule": {
+      "patch": {
+        "operationId": "BusinessCoreController_rescheduleTask",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleBusinessTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BusinessTaskDto" }
+              }
+            }
+          }
+        },
+        "security": [{ "bearer": [] }],
+        "tags": ["Business Core"]
+      }
+    },
+    "/api/business/core/tasks/{id}/cancel": {
+      "patch": {
+        "operationId": "BusinessCoreController_cancelTask",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CancelBusinessTaskDto" }
             }
           }
         },
@@ -22771,7 +22901,7 @@
           "tenantId": { "type": "string" },
           "activityType": {
             "type": "string",
-            "enum": ["follow-up", "attachment", "transfer", "audit"]
+            "enum": ["follow-up", "attachment", "transfer", "audit", "task"]
           },
           "targetType": {
             "type": "string",
@@ -22899,6 +23029,7 @@
           },
           "dueAt": { "type": "string" },
           "completedAt": { "type": "string" },
+          "canceledAt": { "type": "string" },
           "remark": { "type": "string" },
           "createdBy": { "type": "string" },
           "createdAt": { "type": "string" },
@@ -22955,6 +23086,26 @@
       "CompleteBusinessTaskDto": {
         "type": "object",
         "properties": { "actor": { "type": "string", "deprecated": true } }
+      },
+      "ReassignBusinessTaskDto": {
+        "type": "object",
+        "properties": {
+          "assignee": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "required": ["assignee"]
+      },
+      "RescheduleBusinessTaskDto": {
+        "type": "object",
+        "properties": {
+          "dueAt": { "type": "string", "format": "date-time" },
+          "reason": { "type": "string" }
+        },
+        "required": ["dueAt"]
+      },
+      "CancelBusinessTaskDto": {
+        "type": "object",
+        "properties": { "reason": { "type": "string" } }
       },
       "BusinessAttachmentDto": {
         "type": "object",
@@ -24109,7 +24260,8 @@
               "audit",
               "follow_up",
               "lifecycle",
-              "owner_transfer"
+              "owner_transfer",
+              "task"
             ]
           },
           "title": { "type": "string" },

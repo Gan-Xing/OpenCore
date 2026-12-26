@@ -461,6 +461,9 @@ export class BusinessTaskDto {
   completedAt?: string;
 
   @ApiProperty({ required: false })
+  canceledAt?: string;
+
+  @ApiProperty({ required: false })
   remark?: string;
 
   @ApiProperty()
@@ -571,9 +574,9 @@ export class BusinessActivityDto {
   tenantId!: string;
 
   @ApiProperty({
-    enum: ['follow-up', 'attachment', 'transfer', 'audit'],
+    enum: ['follow-up', 'attachment', 'transfer', 'audit', 'task'],
   })
-  activityType!: 'follow-up' | 'attachment' | 'transfer' | 'audit';
+  activityType!: 'follow-up' | 'attachment' | 'transfer' | 'audit' | 'task';
 
   @ApiProperty({ enum: BUSINESS_ACTIVITY_TARGET_TYPES })
   targetType!: BusinessActivityTargetType;
@@ -821,6 +824,18 @@ export class BusinessTaskQueryDto extends BusinessTargetQueryDto {
 
   @ApiProperty({ required: false })
   assignee?: string;
+
+  @ApiProperty({ enum: BUSINESS_TASK_PRIORITIES, required: false })
+  priority?: BusinessTaskPriority;
+
+  @ApiProperty({ required: false, format: 'date-time' })
+  dueFrom?: string;
+
+  @ApiProperty({ required: false, format: 'date-time' })
+  dueTo?: string;
+
+  @ApiProperty({ required: false, enum: ['true', 'false'] })
+  overdue?: string;
 }
 
 export class BusinessExportQueryDto extends PageQueryDto {
@@ -1235,6 +1250,27 @@ export class CreateBusinessTaskDto {
 export class CompleteBusinessTaskDto {
   @ApiProperty({ required: false, deprecated: true })
   actor?: string;
+}
+
+export class ReassignBusinessTaskDto {
+  @ApiProperty()
+  assignee!: string;
+
+  @ApiProperty({ required: false })
+  reason?: string;
+}
+
+export class RescheduleBusinessTaskDto {
+  @ApiProperty({ format: 'date-time' })
+  dueAt!: string;
+
+  @ApiProperty({ required: false })
+  reason?: string;
+}
+
+export class CancelBusinessTaskDto {
+  @ApiProperty({ required: false })
+  reason?: string;
 }
 
 export class CreateBusinessAttachmentDto {

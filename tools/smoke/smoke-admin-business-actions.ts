@@ -224,11 +224,31 @@ true;
     await openRowAction(page, fixtures.taskTitle, 0, 'task detail');
     await waitForDrawer(page, fixtures.taskTitle);
     await closeDrawer(page);
+    for (const [index, label] of [
+      [2, '转派任务'],
+      [3, '修改截止时间'],
+      [4, '取消任务'],
+    ] as const) {
+      await openRowAction(page, fixtures.taskTitle, index, label);
+      await waitForModal(page, label);
+      await waitForExpression(
+        page,
+        `document.querySelector('.ant-modal-title')?.textContent.includes(${JSON.stringify(label)}) &&
+          !document.querySelector('.ant-modal input#actor')`,
+        `task dialog: ${label}`,
+      );
+      await closeModal(page);
+    }
     await openRowAction(page, fixtures.taskTitle, 1, 'task complete');
     await waitForExpression(
       page,
       `${rowByTextExpression(fixtures.taskTitle)}?.innerText.includes('已完成') === true`,
       'completed task status',
+    );
+    await waitForExpression(
+      page,
+      `${rowByTextExpression(fixtures.taskTitle)}?.querySelectorAll('td:last-child button').length === 1`,
+      'completed task only has a detail action',
     );
     await assertHealthy(page, browserFailures, networkFailures, 'task actions');
 
@@ -284,6 +304,7 @@ true;
           'admin.business-actions.transfer-follow-task-attach-modals',
           'admin.business-actions.convert-stage-modals',
           'admin.business-actions.archive-popconfirm',
+          'admin.business-actions.reassign-reschedule-cancel-task-modals',
           'admin.business-actions.complete-task',
           'admin.business-actions.activity-detail',
           'admin.business-actions.no-browser-errors',

@@ -97,6 +97,7 @@ export default function access(initialState: InitialState = {}) {
     canExportCommerce: hasPermission('business:commerce:export'),
     canReadBusinessSales: hasPermission('business:sales:read'),
     canReadBusinessCore: hasPermission('business:core:read'),
+    canUpdateBusinessCore: hasPermission('business:core:update'),
     canReadProcurement: hasPermission('business:procurement:read'),
     canReadFulfillment: hasPermission('business:fulfillment:read'),
     canReadInventory: hasPermission('business:inventory:read'),

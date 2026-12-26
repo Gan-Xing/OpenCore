@@ -2,13 +2,14 @@ import { lockBusinessWrites, protectCustomer } from '../trading-constraints';
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { createApiErrorBody } from '@opencore/common';
-import { Prisma } from '@prisma/client';
+import { type BusinessTask, Prisma } from '@prisma/client';
 import { getRequestContext } from '@opencore/core';
 import {
   PrismaService,
   type PrismaTransactionClient,
 } from '@opencore/database';
 import type {
+  CancelBusinessTaskDto,
   ChangeBusinessOpportunityStageDto,
   ConvertBusinessLeadDto,
   ConvertBusinessLeadResultDto,
@@ -56,6 +57,8 @@ import type {
   BusinessTaskDto,
   BusinessTaskPageDto,
   BusinessTaskQueryDto,
+  ReassignBusinessTaskDto,
+  RescheduleBusinessTaskDto,
   TransferBusinessOwnerDto,
   UpdateBusinessContactDto,
   UpdateBusinessCustomerDto,
@@ -108,7 +111,7 @@ type BusinessOpportunityRow = Prisma.SalesOpportunityGetPayload<{
 type BusinessActivityRow = {
   id: string;
   tenantId: string;
-  activityType: 'follow-up' | 'attachment' | 'transfer' | 'audit';
+  activityType: BusinessActivityDto['activityType'];
   targetType: string;
   targetId: string;
   actor: string | null;
@@ -1347,6 +1350,18 @@ export class PrismaBusinessRepository extends BusinessRepository {
           SELECT
             "id",
             "tenantId",
+            'task' AS "activityType",
+            "targetType",
+            "targetId",
+            "createdBy" AS "actor",
+            "title",
+            "createdAt"
+          FROM "BusinessTask"
+          ${whereSql}
+          UNION ALL
+          SELECT
+            "id",
+            "tenantId",
             'attachment' AS "activityType",
             "targetType",
             "targetId",
@@ -1387,6 +1402,8 @@ export class PrismaBusinessRepository extends BusinessRepository {
       this.prisma.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(*)::bigint AS "count" FROM (
           SELECT "id" FROM "BusinessFollowUp" ${whereSql}
+          UNION ALL
+          SELECT "id" FROM "BusinessTask" ${whereSql}
           UNION ALL
           SELECT "id" FROM "BusinessAttachment" ${whereSql}
           UNION ALL
@@ -1532,25 +1549,106 @@ export class PrismaBusinessRepository extends BusinessRepository {
     return toTaskRecord(task);
   }
 
-  async completeTask(id: string): Promise<BusinessTaskDto> {
-    const tenantId = resolveCurrentTenantId();
-    const existing = await this.findTask(id);
-    if (existing.status !== 'open') {
-      return existing;
-    }
-    const task = await this.prisma.businessTask.update({
-      where: { tenantId_id: { tenantId, id } },
-      data: { status: 'done', completedAt: new Date() },
+  completeTask(id: string): Promise<BusinessTaskDto> {
+    return this.changeTask(id, 'complete-task', {
+      status: 'done',
+      completedAt: new Date(),
+      canceledAt: null,
     });
-    await this.writeAudit(
-      tenantId,
-      task.targetType as BusinessTargetType,
-      task.targetId,
-      'complete-task',
-      { taskId: task.id },
-    );
+  }
 
-    return toTaskRecord(task);
+  async reassignTask(
+    id: string,
+    body: ReassignBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    const assignee = requireText(body?.assignee, 'assignee');
+    return this.changeTask(id, 'assign-task', { assignee }, body.reason);
+  }
+
+  async rescheduleTask(
+    id: string,
+    body: RescheduleBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    const dueAt = parseDate(requireText(body?.dueAt, 'dueAt'), 'dueAt');
+    return this.changeTask(id, 'reschedule-task', { dueAt }, body.reason);
+  }
+
+  cancelTask(
+    id: string,
+    body: CancelBusinessTaskDto,
+  ): Promise<BusinessTaskDto> {
+    return this.changeTask(
+      id,
+      'cancel-task',
+      {
+        status: 'canceled',
+        canceledAt: new Date(),
+        completedAt: null,
+      },
+      body?.reason,
+    );
+  }
+
+  private async changeTask(
+    id: string,
+    action: 'assign-task' | 'reschedule-task' | 'cancel-task' | 'complete-task',
+    data: Partial<
+      Pick<
+        BusinessTask,
+        'assignee' | 'dueAt' | 'status' | 'completedAt' | 'canceledAt'
+      >
+    >,
+    reason?: string,
+  ): Promise<BusinessTaskDto> {
+    const tenantId = resolveCurrentTenantId();
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize task edits so the audit reflects the actual previous values,
+      // and completion and cancellation cannot both win.
+      const [existing] = await tx.$queryRaw<BusinessTask[]>`
+        SELECT * FROM "BusinessTask"
+        WHERE "tenantId" = ${tenantId} AND "id" = ${id}
+        FOR UPDATE
+      `;
+      if (!existing) {
+        throw businessNotFound(
+          'BUSINESS_PLATFORM_TASK_NOT_FOUND',
+          'business task not found.',
+          { id },
+        );
+      }
+      if (existing.status !== 'open') {
+        if (existing.status === data.status) return toTaskRecord(existing);
+        throw businessBadRequest(
+          'BUSINESS_PLATFORM_TASK_NOT_OPEN',
+          'Only open tasks can be changed.',
+          { id, status: existing.status },
+        );
+      }
+      const task = await tx.businessTask.update({
+        where: { tenantId_id: { tenantId, id } },
+        data,
+      });
+      await tx.businessAuditEvent.create({
+        data: {
+          tenantId,
+          targetType: task.targetType,
+          targetId: task.targetId,
+          action,
+          actor: businessActor(),
+          detail: toInputJson({
+            taskId: id,
+            reason: normalizeOptionalText(reason),
+            ...(action === 'assign-task'
+              ? { fromAssignee: existing.assignee, toAssignee: task.assignee }
+              : {}),
+            ...(action === 'reschedule-task'
+              ? { fromDueAt: existing.dueAt, toDueAt: task.dueAt }
+              : {}),
+          }),
+        },
+      });
+      return toTaskRecord(task);
+    });
   }
 
   async listAttachments(
@@ -1760,24 +1858,6 @@ export class PrismaBusinessRepository extends BusinessRepository {
     }
 
     return toOpportunityRecord(opportunity);
-  }
-
-  private async findTask(id: string): Promise<BusinessTaskDto> {
-    const tenantId = resolveCurrentTenantId();
-    const task = await this.prisma.businessTask.findUnique({
-      where: { tenantId_id: { tenantId, id } },
-    });
-    if (!task) {
-      throw businessNotFound(
-        'BUSINESS_PLATFORM_TASK_NOT_FOUND',
-        'business task not found.',
-        {
-          id,
-        },
-      );
-    }
-
-    return toTaskRecord(task);
   }
 
   private async normalizeTags(
@@ -2185,16 +2265,48 @@ function buildOpportunityWhere(
   };
 }
 
-function buildTaskWhere(tenantId: string, query: BusinessTaskQueryDto) {
-  return {
-    ...buildTargetWhere(tenantId, query),
-    ...(query.status === undefined
-      ? {}
-      : {
-          status: parseChoice(query.status, BUSINESS_TASK_STATUSES, 'status'),
-        }),
-    ...(query.assignee === undefined ? {} : { assignee: query.assignee }),
-  };
+function buildTaskWhere(
+  tenantId: string,
+  query: BusinessTaskQueryDto,
+): Prisma.BusinessTaskWhereInput {
+  const where: Prisma.BusinessTaskWhereInput = buildTargetWhere(
+    tenantId,
+    query,
+  );
+  if (query.status !== undefined) {
+    where.status = parseChoice(query.status, BUSINESS_TASK_STATUSES, 'status');
+  }
+  if (query.priority !== undefined) {
+    where.priority = parseChoice(
+      query.priority,
+      BUSINESS_TASK_PRIORITIES,
+      'priority',
+    );
+  }
+  if (query.assignee !== undefined) where.assignee = query.assignee;
+  const dueFrom = parseOptionalDate(query.dueFrom, 'dueFrom');
+  const dueTo = parseOptionalDate(query.dueTo, 'dueTo');
+  if (dueFrom && dueTo && dueFrom > dueTo) {
+    throw businessBadRequest(
+      'BUSINESS_PLATFORM_DATE_INVALID',
+      'dueFrom must not be later than dueTo.',
+      { field: 'dueFrom' },
+    );
+  }
+  if (dueFrom || dueTo) where.dueAt = { gte: dueFrom, lte: dueTo };
+
+  const overdue = parseOptionalBoolean(query.overdue);
+  if (overdue === true) {
+    where.AND = { status: 'open', dueAt: { lt: new Date() } };
+  } else if (overdue === false) {
+    // NOT (dueAt < now) alone excludes undated tasks in SQL.
+    where.OR = [
+      { status: { not: 'open' } },
+      { dueAt: null },
+      { dueAt: { gte: new Date() } },
+    ];
+  }
+  return where;
 }
 
 function allowedActivityTargets(query: BusinessActivityQueryDto): string[] {
@@ -2721,22 +2833,7 @@ function toFollowUpRecord(row: {
   };
 }
 
-function toTaskRecord(row: {
-  id: string;
-  tenantId: string;
-  targetType: string;
-  targetId: string;
-  title: string;
-  assignee: string;
-  status: string;
-  priority: string;
-  dueAt: Date | null;
-  completedAt: Date | null;
-  remark: string | null;
-  createdBy: string;
-  createdAt: Date;
-  updatedAt: Date;
-}): BusinessTaskDto {
+function toTaskRecord(row: BusinessTask): BusinessTaskDto {
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -2748,6 +2845,7 @@ function toTaskRecord(row: {
     priority: parseChoice(row.priority, BUSINESS_TASK_PRIORITIES, 'priority'),
     dueAt: row.dueAt?.toISOString(),
     completedAt: row.completedAt?.toISOString(),
+    canceledAt: row.canceledAt?.toISOString(),
     remark: row.remark ?? undefined,
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),

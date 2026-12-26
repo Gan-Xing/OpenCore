@@ -262,14 +262,22 @@ export class BusinessLifecycleTimelineEventDto {
   id!: string;
 
   @ApiProperty({
-    enum: ['assignment', 'audit', 'follow_up', 'lifecycle', 'owner_transfer'],
+    enum: [
+      'assignment',
+      'audit',
+      'follow_up',
+      'lifecycle',
+      'owner_transfer',
+      'task',
+    ],
   })
   eventType!:
     | 'assignment'
     | 'audit'
     | 'follow_up'
     | 'lifecycle'
-    | 'owner_transfer';
+    | 'owner_transfer'
+    | 'task';
 
   @ApiProperty()
   title!: string;

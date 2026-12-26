@@ -22,6 +22,7 @@ import type {
   BusinessTaskPage,
   BusinessTaskQueryRequest,
   BusinessTaskSummary,
+  CancelBusinessTaskRequest,
   CompleteBusinessTaskRequest,
   CreateBusinessAttachmentRequest,
   CreateBusinessContactRequest,
@@ -30,6 +31,8 @@ import type {
   CreateBusinessTagRequest,
   CreateBusinessTaskRequest,
   PageRequest,
+  ReassignBusinessTaskRequest,
+  RescheduleBusinessTaskRequest,
   TransferBusinessOwnerRequest,
   UpdateBusinessContactRequest,
   UpdateBusinessCustomerRequest,
@@ -113,6 +116,21 @@ export type BusinessCoreClient = {
     token: string,
     id: string,
     body: CompleteBusinessTaskRequest,
+  ) => Promise<BusinessTaskSummary>;
+  reassignTask: (
+    token: string,
+    id: string,
+    body: ReassignBusinessTaskRequest,
+  ) => Promise<BusinessTaskSummary>;
+  rescheduleTask: (
+    token: string,
+    id: string,
+    body: RescheduleBusinessTaskRequest,
+  ) => Promise<BusinessTaskSummary>;
+  cancelTask: (
+    token: string,
+    id: string,
+    body: CancelBusinessTaskRequest,
   ) => Promise<BusinessTaskSummary>;
   listAttachments: (
     token: string,
@@ -251,6 +269,21 @@ export function createBusinessCoreClient(
     completeTask: (token, id, body) =>
       request<BusinessTaskSummary>(
         `/business/core/tasks/${encodeURIComponent(id)}/complete`,
+        { method: 'PATCH', body, token },
+      ),
+    reassignTask: (token, id, body) =>
+      request<BusinessTaskSummary>(
+        `/business/core/tasks/${encodeURIComponent(id)}/assign`,
+        { method: 'PATCH', body, token },
+      ),
+    rescheduleTask: (token, id, body) =>
+      request<BusinessTaskSummary>(
+        `/business/core/tasks/${encodeURIComponent(id)}/reschedule`,
+        { method: 'PATCH', body, token },
+      ),
+    cancelTask: (token, id, body) =>
+      request<BusinessTaskSummary>(
+        `/business/core/tasks/${encodeURIComponent(id)}/cancel`,
         { method: 'PATCH', body, token },
       ),
     listAttachments: (token, query) =>

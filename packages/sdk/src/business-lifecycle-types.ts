@@ -121,7 +121,8 @@ export type BusinessLifecycleTimelineEventSummary = {
     | 'audit'
     | 'follow_up'
     | 'lifecycle'
-    | 'owner_transfer';
+    | 'owner_transfer'
+    | 'task';
   title: string;
   actor?: string;
   fromValue?: string;

@@ -16,6 +16,7 @@ const ROOT_TENANT_ID = 'tenant_root';
 const FOREIGN_TENANT_ID = 'tenant_business_smoke_foreign';
 const FOREIGN_LEAD_ID = `business_foreign_lead_${runSafeId}`;
 const FOREIGN_CUSTOMER_ID = `business_foreign_customer_${runSafeId}`;
+const FOREIGN_TASK_ID = `business_foreign_task_${runSafeId}`;
 
 type CreatedBusinessIds = {
   contacts: string[];
@@ -59,7 +60,10 @@ async function main() {
         '/api/business/core/activity',
         '/api/business/core/follow-ups',
         '/api/business/core/tasks',
+        '/api/business/core/tasks/{id}/assign',
+        '/api/business/core/tasks/{id}/reschedule',
         '/api/business/core/tasks/{id}/complete',
+        '/api/business/core/tasks/{id}/cancel',
         '/api/business/core/attachments',
         '/api/business/core/owner-transfers',
         '/api/business/core/audit-events',
@@ -223,6 +227,77 @@ async function main() {
       'done',
       'completed business task status',
     );
+    const pastDue = new Date(Date.now() - 86400000).toISOString();
+    const nextDue = new Date(Date.now() + 86400000).toISOString();
+    const leadTaskForActions = await clients.businessCore.createTask(token, {
+      assignee: username,
+      dueAt: pastDue,
+      priority: 'medium',
+      targetId: lead.id,
+      targetType: 'lead',
+      title: `Actionable lead task ${runId}`,
+    });
+    const reassignedLeadTask = await clients.businessCore.reassignTask(
+      token,
+      leadTaskForActions.id,
+      { assignee: 'ops', reason: 'Handoff' },
+    );
+    assertEqual(
+      reassignedLeadTask.assignee,
+      'ops',
+      'reassigned business task assignee',
+    );
+    const overdue = await clients.businessCore.listTasks(token, {
+      targetId: lead.id,
+      targetType: 'lead',
+      assignee: 'ops',
+      priority: 'medium',
+      dueFrom: pastDue,
+      dueTo: pastDue,
+      overdue: true,
+    });
+    assertEqual(overdue.total, 1, 'task filter total');
+    assertEqual(overdue.items[0]?.id, leadTaskForActions.id, 'overdue task');
+    const rescheduledLeadTask = await clients.businessCore.rescheduleTask(
+      token,
+      leadTaskForActions.id,
+      { dueAt: nextDue },
+    );
+    assertEqual(
+      rescheduledLeadTask.dueAt,
+      nextDue,
+      'rescheduled business task due at',
+    );
+    const canceledLeadTask = await clients.businessCore.cancelTask(
+      token,
+      leadTaskForActions.id,
+      { reason: 'Smoke cleanup.' },
+    );
+    assertEqual(
+      canceledLeadTask.status,
+      'canceled',
+      'canceled business task status',
+    );
+    assertString(canceledLeadTask.canceledAt, 'task cancellation timestamp');
+    assertEqual(
+      canceledLeadTask.completedAt,
+      undefined,
+      'canceled not completed',
+    );
+    const retry = await clients.businessCore.cancelTask(
+      token,
+      leadTaskForActions.id,
+      {},
+    );
+    assertEqual(
+      retry.canceledAt,
+      canceledLeadTask.canceledAt,
+      'idempotent cancellation',
+    );
+    await smoke.apiRequest(
+      `/business/core/tasks/${encodeURIComponent(leadTaskForActions.id)}/complete`,
+      { token, method: 'PATCH', body: {}, expected: [400] },
+    );
 
     const leadAttachment = await clients.businessCore.createAttachment(token, {
       mimeType: 'text/plain',
@@ -257,7 +332,7 @@ async function main() {
     });
     assertNumberAtLeast(
       leadActivities.total,
-      4,
+      5,
       'business unified activity feed total',
     );
     assertEqual(leadFollowUp.createdBy, username, 'follow-up creator');
@@ -270,6 +345,7 @@ async function main() {
       'attachment',
       'audit',
       'follow-up',
+      'task',
       'transfer',
     ]) {
       if (
@@ -382,6 +458,33 @@ async function main() {
     const customer = await clients.businessCore.getCustomer(
       token,
       converted.customer.id,
+    );
+    const undated = await clients.businessCore.createTask(token, {
+      targetType: 'customer',
+      targetId: customer.id,
+      title: `Review customer ${runId}`,
+      assignee: username,
+    });
+    const current = await clients.businessCore.listTasks(token, {
+      targetType: 'customer',
+      targetId: customer.id,
+      overdue: false,
+    });
+    assertEqual(
+      current.items[0]?.id,
+      undated.id,
+      'undated task is not overdue',
+    );
+    const timeline = await clients.businessLifecycle.listCustomerTimeline(
+      token,
+      customer.id,
+    );
+    assertEqual(
+      timeline.items.some(
+        (event) => event.eventType === 'task' && event.id === undated.id,
+      ),
+      true,
+      'customer timeline includes the task',
     );
     assertEqual(customer.name, converted.customer.name, 'converted customer');
     await smoke.apiRequest(
@@ -544,10 +647,18 @@ async function main() {
       'business owner transfer ledger',
     );
     const auditEvents = await clients.businessCore.listAuditEvents(token, {
+      pageSize: 50,
       targetId: lead.id,
       targetType: 'lead',
     });
     assertArray(auditEvents.items, 'business audit event items');
+    for (const action of ['assign-task', 'reschedule-task', 'cancel-task']) {
+      const records = auditEvents.items.filter(
+        (event) => event.action === action,
+      );
+      assertEqual(records.length, 1, `${action} audit count`);
+      assertEqual(records[0]?.actor, username, `${action} audit actor`);
+    }
     if (
       !auditEvents.items.some((event) => event.action === 'create-follow-up')
     ) {
@@ -807,9 +918,28 @@ async function seedForeignTenantBusiness() {
       status: 'active',
     },
   });
+  await prisma.businessTask.create({
+    data: {
+      id: FOREIGN_TASK_ID,
+      tenantId: FOREIGN_TENANT_ID,
+      targetType: 'lead',
+      targetId: FOREIGN_LEAD_ID,
+      title: 'Foreign task',
+      assignee: 'foreign-admin',
+      createdBy: 'foreign-admin',
+    },
+  });
 }
 
 async function assertForeignTenantBusinessHidden(rootToken: string) {
+  const tasks = await clients.businessCore.listTasks(rootToken, {
+    targetId: FOREIGN_LEAD_ID,
+  });
+  assertEqual(tasks.total, 0, 'foreign task not listed');
+  await smoke.apiRequest(
+    `/business/core/tasks/${encodeURIComponent(FOREIGN_TASK_ID)}/cancel`,
+    { token: rootToken, method: 'PATCH', body: {}, expected: [404] },
+  );
   const leads = await clients.businessSales.listLeads(rootToken, {
     status: 'new',
   });

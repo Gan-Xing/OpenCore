@@ -3,6 +3,7 @@ import { createApiErrorBody } from '@opencore/common';
 import type {
   ChangeBusinessOpportunityStageDto,
   CompleteBusinessTaskDto,
+  CancelBusinessTaskDto,
   ConvertBusinessLeadDto,
   ConvertBusinessLeadResultDto,
   CreateBusinessAttachmentDto,
@@ -43,6 +44,8 @@ import type {
   BusinessTaskDto,
   BusinessTaskPageDto,
   BusinessTaskQueryDto,
+  ReassignBusinessTaskDto,
+  RescheduleBusinessTaskDto,
   TransferBusinessOwnerDto,
   UpdateBusinessContactDto,
   UpdateBusinessCustomerDto,
@@ -167,6 +170,18 @@ export abstract class BusinessRepository {
   abstract completeTask(
     id: string,
     body: CompleteBusinessTaskDto,
+  ): Promise<BusinessTaskDto>;
+  abstract reassignTask(
+    id: string,
+    body: ReassignBusinessTaskDto,
+  ): Promise<BusinessTaskDto>;
+  abstract rescheduleTask(
+    id: string,
+    body: RescheduleBusinessTaskDto,
+  ): Promise<BusinessTaskDto>;
+  abstract cancelTask(
+    id: string,
+    body: CancelBusinessTaskDto,
   ): Promise<BusinessTaskDto>;
 
   abstract listAttachments(

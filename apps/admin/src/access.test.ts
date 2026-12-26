@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import access from './access';
 
 describe('access', () => {
+  it('only exposes business task actions to core editors', () => {
+    expect(
+      access({
+        permissions: [
+          'business:core:read',
+          'business:commerce:update',
+          'business:lifecycle:update',
+          'business:sales:update',
+        ],
+      }).canUpdateBusinessCore,
+    ).toBe(false);
+    expect(
+      access({ permissions: ['business:core:update'] }).canUpdateBusinessCore,
+    ).toBe(true);
+  });
+
   it.each(['Procurement', 'Fulfillment', 'Inventory', 'Payables', 'Commerce'])(
     'separates %s menus from other business grants',
     (name) => {

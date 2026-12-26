@@ -1195,6 +1195,7 @@ model BusinessTask {
   priority    String    @default("medium")
   dueAt       DateTime?
   completedAt DateTime?
+  canceledAt  DateTime?
   remark      String?
   createdBy   String
   createdAt   DateTime  @default(now())
